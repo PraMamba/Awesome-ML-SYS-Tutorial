@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "generated": "2026-09-20",
+  "generated": "2026-12-25",
   "articles": [
     {
       "id": "slime-vlm-multi-turn",
@@ -89,7 +89,12 @@
         "rlhf/slime/fp8/readme.md",
         "rlhf/slime/fsdp/readme.md"
       ],
-      "referenced_by": [],
+      "referenced_by": [
+        "rlhf/agent-harness-rl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/labs-molt/readme.md",
+        "torch/training-precision-alignment/readme.md"
+      ],
       "series": "slime",
       "series_order": 3,
       "prerequisites": [
@@ -120,7 +125,12 @@
         "rlhf/sys-design/readme-2.md"
       ],
       "referenced_by": [
-        "rlhf/slime/mismatch/blog-cn.md"
+        "rlhf/slime/mismatch/blog-cn.md",
+        "rlhf/slime/fsdp2-internals/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/labs-molt/readme.md",
+        "torch/parallel-dims-lab/parallel-dims-source-walkthrough.md",
+        "torch/fsdp2/readme.md"
       ],
       "series": "slime",
       "series_order": 4,
@@ -222,7 +232,11 @@
         "rlhf/slime/fp8/readme.md",
         "rlhf/slime/spec/readme.md",
         "rlhf/slime/fsdp/readme.md",
-        "rlhf/slime/mismatch/blog-cn.md"
+        "rlhf/slime/mismatch/blog-cn.md",
+        "rlhf/slime/fsdp2-internals/readme.md",
+        "rlhf/agent-harness-rl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/vime/readme.md"
       ],
       "series": "slime",
       "series_order": 7,
@@ -250,9 +264,16 @@
       "status": "published",
       "language": "bilingual",
       "references_to": [],
-      "referenced_by": [],
-      "series": null,
-      "series_order": null,
+      "referenced_by": [
+        "rlhf/areal/v2-service/readme.md",
+        "rlhf/areal/async-admission/readme.md",
+        "rlhf/areal/archon/readme.md",
+        "rlhf/agent-harness-rl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/awex-weight-exchange/readme.md"
+      ],
+      "series": "areal",
+      "series_order": 1,
       "prerequisites": [
         "rlhf/verl/readme.md"
       ],
@@ -278,7 +299,11 @@
       "language": "bilingual",
       "references_to": [],
       "referenced_by": [
-        "sglang/scheduler/readme.md"
+        "sglang/scheduler/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/parallel-dims-lab/parallel-dims-source-walkthrough.md",
+        "torch/fsdp2/readme.md",
+        "torch/deepep/deep-dive.md"
       ],
       "series": "rl-sys-deep-dive",
       "series_order": 4,
@@ -307,7 +332,15 @@
       "language": "bilingual",
       "references_to": [],
       "referenced_by": [
-        "sglang/scheduler/readme.md"
+        "sglang/scheduler/readme.md",
+        "rlhf/areal/v2-service/readme.md",
+        "rlhf/areal/async-admission/readme.md",
+        "rlhf/areal/archon/readme.md",
+        "rlhf/agent-harness-rl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/awex-weight-exchange/readme.md",
+        "torch/megatron-bridge/readme.md"
       ],
       "series": "rl-sys-deep-dive",
       "series_order": 1,
@@ -339,7 +372,10 @@
       "references_to": [],
       "referenced_by": [
         "rlhf/slime/fsdp/readme.md",
-        "sglang/scheduler/readme.md"
+        "sglang/scheduler/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/parallel-dims-lab/parallel-dims-source-walkthrough.md",
+        "torch/fsdp2/readme.md"
       ],
       "series": "rl-sys-deep-dive",
       "series_order": 2,
@@ -419,7 +455,8 @@
       "references_to": [],
       "referenced_by": [
         "rlhf/verl/readme.md",
-        "rlhf/sys-design/readme-1.md"
+        "rlhf/sys-design/readme-1.md",
+        "rlhf/async-rl-training-landscape/readme.md"
       ],
       "series": null,
       "series_order": null,
@@ -444,7 +481,9 @@
       "status": "published",
       "language": "bilingual",
       "references_to": [],
-      "referenced_by": [],
+      "referenced_by": [
+        "rlhf/training-backend-landscape/readme.md"
+      ],
       "series": null,
       "series_order": null,
       "prerequisites": [],
@@ -497,7 +536,8 @@
         "sglang/code-walk-through/readme.md"
       ],
       "referenced_by": [
-        "torch/cuda-graph/readme.md"
+        "torch/cuda-graph/readme.md",
+        "transformers/compressed_sparse_attention/deep-dive.md"
       ],
       "series": "verl-code-walk-through",
       "series_order": 1,
@@ -528,7 +568,9 @@
       "references_to": [
         "rlhf/verl/multi-turn/code-walk-through/readme.md"
       ],
-      "referenced_by": [],
+      "referenced_by": [
+        "rlhf/verl/async-rollout-recovery/readme.md"
+      ],
       "series": "verl-code-walk-through",
       "series_order": 2,
       "prerequisites": [
@@ -556,7 +598,9 @@
       "references_to": [
         "rlhf/verl/multi-turn/code-walk-through/readme.md"
       ],
-      "referenced_by": [],
+      "referenced_by": [
+        "rlhf/agent-harness-rl/readme.md"
+      ],
       "series": "verl-code-walk-through",
       "series_order": 6,
       "prerequisites": [
@@ -578,7 +622,9 @@
       "status": "published",
       "language": "bilingual",
       "references_to": [],
-      "referenced_by": [],
+      "referenced_by": [
+        "rlhf/agent-harness-rl/readme.md"
+      ],
       "series": "verl-code-walk-through",
       "series_order": 5,
       "prerequisites": [
@@ -605,7 +651,9 @@
       "status": "published",
       "language": "bilingual",
       "references_to": [],
-      "referenced_by": [],
+      "referenced_by": [
+        "rlhf/agent-harness-rl/readme.md"
+      ],
       "series": "verl-code-walk-through",
       "series_order": 4,
       "prerequisites": [
@@ -632,7 +680,9 @@
       "status": "published",
       "language": "bilingual",
       "references_to": [],
-      "referenced_by": [],
+      "referenced_by": [
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
       "series": null,
       "series_order": null,
       "prerequisites": [
@@ -743,7 +793,9 @@
         "rlhf/verl/multi-turn/code-walk-through/readme.md",
         "rlhf/verl/server-based/veRL-server-based-rollout.md",
         "rlhf/sys-design/readme-1.md",
-        "rlhf/slime/code-walk-through/readme.md"
+        "rlhf/slime/code-walk-through/readme.md",
+        "rlhf/verl/async-rollout-recovery/readme.md",
+        "rlhf/online-distillation/readme.md"
       ],
       "series": null,
       "series_order": null,
@@ -770,7 +822,12 @@
       "language": "cn",
       "references_to": [],
       "referenced_by": [
-        "sglang/dots3-note/readme.md"
+        "sglang/dots3-note/readme.md",
+        "rlhf/verl/async-rollout-recovery/readme.md",
+        "rlhf/areal/async-admission/readme.md",
+        "rlhf/agent-harness-rl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "transformers/kda_linear_attention/deep-dive.md"
       ],
       "series": null,
       "series_order": null,
@@ -854,7 +911,10 @@
         "rlhf/sys-design/readme-2.md"
       ],
       "referenced_by": [
-        "sglang/sglang-omni/tts-optimization.md"
+        "sglang/sglang-omni/tts-optimization.md",
+        "transformers/compressed_sparse_attention/deep-dive.md",
+        "transformers/gated_residual/deep-dive.md",
+        "transformers/kda_linear_attention/deep-dive.md"
       ],
       "series": null,
       "series_order": null,
@@ -888,7 +948,8 @@
       "referenced_by": [
         "sglang/sglang-omni/why-sglang-omni.md",
         "sglang/dots3-note/readme.md",
-        "sglang/sglang-omni/cpu-first-class-citizen.md"
+        "sglang/sglang-omni/cpu-first-class-citizen.md",
+        "transformers/compressed_sparse_attention/deep-dive.md"
       ],
       "series": null,
       "series_order": null,
@@ -929,7 +990,8 @@
       "referenced_by": [
         "sglang/sglang-omni/tts-optimization.md",
         "sglang/sglang-omni/cpu-first-class-citizen.md",
-        "sglang/sglang-omni/batch.md"
+        "sglang/sglang-omni/batch.md",
+        "transformers/compressed_sparse_attention/deep-dive.md"
       ],
       "series": null,
       "series_order": null,
@@ -962,7 +1024,8 @@
         "rlhf/slime/code-walk-through/readme.md",
         "sglang/scheduler/readme.md",
         "sglang/diffusion-llm/readme.md",
-        "sglang/code-walk-through/sgl_diffusion.md"
+        "sglang/code-walk-through/sgl_diffusion.md",
+        "transformers/compressed_sparse_attention/deep-dive.md"
       ],
       "series": null,
       "series_order": null,
@@ -987,7 +1050,9 @@
       "status": "published",
       "language": "bilingual",
       "references_to": [],
-      "referenced_by": [],
+      "referenced_by": [
+        "transformers/compressed_sparse_attention/deep-dive.md"
+      ],
       "series": null,
       "series_order": null,
       "prerequisites": [
@@ -1097,7 +1162,11 @@
       ],
       "referenced_by": [
         "sglang/sglang-omni/why-sglang-omni.md",
-        "sglang/sglang-omni/tts-optimization.md"
+        "sglang/sglang-omni/tts-optimization.md",
+        "torch/parallel-dims-lab/parallel-dims-source-walkthrough.md",
+        "transformers/compressed_sparse_attention/deep-dive.md",
+        "transformers/gated_residual/deep-dive.md",
+        "transformers/omni/readme.md"
       ],
       "series": "cuda-graph",
       "series_order": 2,
@@ -1125,7 +1194,11 @@
       "language": "bilingual",
       "references_to": [],
       "referenced_by": [
-        "rlhf/sys-design/readme-5.md"
+        "rlhf/sys-design/readme-5.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/parallel-dims-lab/parallel-dims-source-walkthrough.md",
+        "torch/deepep/deep-dive.md",
+        "torch/dualpipe/deep-dive.md"
       ],
       "series": null,
       "series_order": null,
@@ -1151,7 +1224,12 @@
       "language": "cn",
       "references_to": [],
       "referenced_by": [
-        "rlhf/sys-design/readme-2.md"
+        "rlhf/sys-design/readme-2.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/parallel-dims-lab/parallel-dims-source-walkthrough.md",
+        "torch/fsdp2/readme.md",
+        "torch/deepep/deep-dive.md",
+        "torch/dualpipe/deep-dive.md"
       ],
       "series": null,
       "series_order": null,
@@ -1254,7 +1332,9 @@
         "torch/cuda-graph/readme-2.md",
         "sglang/sglang-omni/why-sglang-omni.md"
       ],
-      "referenced_by": [],
+      "referenced_by": [
+        "sglang/sglang-omni/llm-backbone-with-rvq-zh.md"
+      ],
       "series": null,
       "series_order": null,
       "prerequisites": [
@@ -1297,7 +1377,10 @@
         "rlhf/partial-rollout/readme.md",
         "sglang/kvcache-code-walk-through/mem-fraction-static.md"
       ],
-      "referenced_by": [],
+      "referenced_by": [
+        "rlhf/agent-harness-rl/readme.md",
+        "transformers/compressed_sparse_attention/deep-dive.md"
+      ],
       "series": null,
       "series_order": null,
       "prerequisites": [
@@ -1397,6 +1480,1199 @@
         "github_en": "sglang/sglang-omni/batch-en.md",
         "github_cn": "sglang/sglang-omni/batch.md"
       }
+    },
+    {
+      "id": "slime-fsdp2-internals",
+      "path": "rlhf/slime/fsdp2-internals/readme.md",
+      "title": "被移除的FSDP2后端：slime最后一个成熟快照的机制走读",
+      "topics": [
+        "slime",
+        "FSDP2",
+        "training-backend",
+        "weight-sync",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/slime/fsdp/readme.md",
+        "rlhf/vime/readme.md",
+        "torch/fsdp2/readme.md",
+        "rlhf/slime/code-walk-through/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "slime",
+      "series_order": 8,
+      "prerequisites": [
+        "rlhf/slime/code-walk-through/readme.md",
+        "rlhf/slime/fsdp/readme.md",
+        "torch/fsdp2/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "verl-async-rollout-recovery",
+      "path": "rlhf/verl/async-rollout-recovery/readme.md",
+      "title": "verl异步rollout的恢复、版本准入与权重同步：一条64K CoT撞上权重更新之后",
+      "topics": [
+        "verl",
+        "async-rollout",
+        "weight-sync",
+        "version-admission",
+        "long-context",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/verl/multi-turn/code-walk-through/readme-2.md",
+        "rlhf/verl/readme.md",
+        "rlhf/partial-rollout/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "referenced_by": [
+        "rlhf/online-distillation/readme.md"
+      ],
+      "series": "verl-code-walk-through",
+      "series_order": 7,
+      "prerequisites": [
+        "rlhf/verl/readme.md",
+        "rlhf/verl/multi-turn/code-walk-through/readme-2.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "areal-v2-service",
+      "path": "rlhf/areal/v2-service/readme.md",
+      "title": "AReaL V2：微服务化与权重更新",
+      "topics": [
+        "AReaL",
+        "microservices",
+        "weight-sync",
+        "async-rl",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/sys-design/readme-1.md",
+        "rlhf/areal/async-admission/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/awex-weight-exchange/readme.md"
+      ],
+      "referenced_by": [
+        "rlhf/areal/async-admission/readme.md"
+      ],
+      "series": "areal",
+      "series_order": 2,
+      "prerequisites": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "areal-async-admission",
+      "path": "rlhf/areal/async-admission/readme.md",
+      "title": "AReaL的staleness、软暂停与解耦损失：旧数据如何变成可定价的梯度方差",
+      "topics": [
+        "AReaL",
+        "staleness",
+        "admission-control",
+        "decoupled-loss",
+        "async-rl",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/areal/v2-service/readme.md",
+        "rlhf/partial-rollout/readme.md",
+        "rlhf/sys-design/readme-1.md"
+      ],
+      "referenced_by": [
+        "rlhf/areal/v2-service/readme.md"
+      ],
+      "series": "areal",
+      "series_order": 3,
+      "prerequisites": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "areal-archon",
+      "path": "rlhf/areal/archon/readme.md",
+      "title": "Archon训练引擎的并行初始化：TP、CP、AC、compile、FSDP，以及不在主序列里的PP与EP",
+      "topics": [
+        "AReaL",
+        "Archon",
+        "FSDP2",
+        "TP",
+        "CP",
+        "PP",
+        "EP",
+        "torch-compile"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/sys-design/readme-1.md"
+      ],
+      "referenced_by": [],
+      "series": "areal",
+      "series_order": 4,
+      "prerequisites": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "agent-harness-rl",
+      "path": "rlhf/agent-harness-rl/readme.md",
+      "title": "Agent Harness 如何接入 RL：2026 年开源基础设施的真实架构版图",
+      "topics": [
+        "agent-harness",
+        "agentic-rl",
+        "tokenization",
+        "API-boundary",
+        "survey",
+        "reinforcement-learning"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/verl/multi-turn/code-walk-through/readme-6.md",
+        "rlhf/slime/code-walk-through/readme.md",
+        "rlhf/sys-design/readme-1.md",
+        "rlhf/verl/multi-turn/fast_tokenization/multiturn_tokenization_and_masking_ZH.md",
+        "sglang/dots3-note/readme.md",
+        "rlhf/partial-rollout/readme.md",
+        "rlhf/slime/mismatch/blog-cn.md",
+        "rlhf/verl/multi-turn/code-walk-through/readme-5.md"
+      ],
+      "referenced_by": [
+        "rlhf/labs-molt/readme.md"
+      ],
+      "series": "rl-infra-landscape",
+      "series_order": 1,
+      "prerequisites": [
+        "rlhf/verl/multi-turn/fast_tokenization/multiturn_tokenization_and_masking_ZH.md",
+        "rlhf/slime/mismatch/blog-cn.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "async-rl-training-landscape",
+      "path": "rlhf/async-rl-training-landscape/readme.md",
+      "title": "把生成和训练拆开之后：异步 RL 训练基础设施的设计决策与框架实现",
+      "topics": [
+        "async-rl",
+        "weight-sync",
+        "staleness",
+        "admission-control",
+        "survey",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/sys-design/readme-1.md",
+        "rlhf/slime/code-walk-through/readme.md",
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/OpenRLHF/readme.md",
+        "rlhf/partial-rollout/readme.md",
+        "rlhf/verl/multi-turn/tool_examples/profile.md",
+        "rlhf/slime/mismatch/blog-cn.md"
+      ],
+      "referenced_by": [
+        "rlhf/slime/fsdp2-internals/readme.md",
+        "rlhf/verl/async-rollout-recovery/readme.md",
+        "rlhf/areal/v2-service/readme.md",
+        "rlhf/areal/async-admission/readme.md",
+        "rlhf/areal/archon/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/awex-weight-exchange/readme.md",
+        "rlhf/rl-kernel/readme.md",
+        "rlhf/labs-molt/readme.md",
+        "rlhf/vime/readme.md",
+        "rlhf/online-distillation/readme.md",
+        "torch/training-precision-alignment/readme.md",
+        "torch/unsloth/readme.md"
+      ],
+      "series": "rl-infra-landscape",
+      "series_order": 2,
+      "prerequisites": [
+        "rlhf/sys-design/readme-1.md",
+        "rlhf/slime/code-walk-through/readme.md",
+        "rlhf/areal/code-walk-through_CN.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "training-backend-landscape",
+      "path": "rlhf/training-backend-landscape/readme.md",
+      "title": "同一个设计问题，五种工程答案：Megatron-LM、DeepSpeed、torchtitan、AutoModel、pith-train 的逐方法横向调研",
+      "topics": [
+        "Megatron-LM",
+        "DeepSpeed",
+        "TorchTitan",
+        "NeMo-AutoModel",
+        "pith-train",
+        "distributed-training",
+        "survey"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/async-rl-training-landscape/readme.md",
+        "torch/nccl/readme.md",
+        "torch/torch-distributed/readme.md",
+        "torch/mem-snapshot/readme.md",
+        "rlhf/sys-design/readme-1.md",
+        "rlhf/sys-design/readme-2.md",
+        "rlhf/sys-design/readme-4.md",
+        "rlhf/slime/fsdp/readme.md"
+      ],
+      "referenced_by": [
+        "rlhf/areal/v2-service/readme.md",
+        "rlhf/areal/archon/readme.md",
+        "rlhf/rl-kernel/readme.md",
+        "rlhf/labs-molt/readme.md",
+        "torch/torchtitan-runtime/readme.md",
+        "torch/automodel-dcp/readme.md",
+        "torch/axolotl-parallelism/readme.md",
+        "torch/axolotl-loss-optimizer/readme.md",
+        "torch/sequence-packing/readme.md",
+        "torch/megatron-bridge/readme.md",
+        "torch/ms-swift-parallelism/readme.md",
+        "torch/pith-train/readme.md",
+        "torch/veomni-dynamic-batching/readme.md",
+        "torch/training-precision-alignment/readme.md",
+        "torch/unsloth/readme.md"
+      ],
+      "series": "rl-infra-landscape",
+      "series_order": 3,
+      "prerequisites": [
+        "torch/torch-distributed/readme.md",
+        "torch/nccl/readme.md",
+        "rlhf/sys-design/readme-2.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "awex-weight-exchange",
+      "path": "rlhf/awex-weight-exchange/readme.md",
+      "title": "Awex的零冗余权重交换：把不一致的并行布局算成超矩形交集，再把数据写进推理端已有的显存",
+      "topics": [
+        "Awex",
+        "weight-sync",
+        "resharding",
+        "RDMA",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/sys-design/readme-1.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "referenced_by": [
+        "rlhf/areal/v2-service/readme.md"
+      ],
+      "series": "rl-execution-and-weight-sync",
+      "series_order": 1,
+      "prerequisites": [
+        "rlhf/sys-design/readme-1.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "rl-kernel",
+      "path": "rlhf/rl-kernel/readme.md",
+      "title": "RL-Kernel：RL执行层的算子调度、执行合约与权重桥",
+      "topics": [
+        "RL-Kernel",
+        "CUDA",
+        "operator-dispatch",
+        "weight-bridge",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "rl-execution-and-weight-sync",
+      "series_order": 2,
+      "prerequisites": [
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "labs-molt",
+      "path": "rlhf/labs-molt/readme.md",
+      "title": "labs-molt：Agent契约、FSDP2与vLLM之间的状态所有权",
+      "topics": [
+        "labs-molt",
+        "agentic-rl",
+        "FSDP2",
+        "vLLM",
+        "state-ownership",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/slime/fsdp/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/agent-harness-rl/readme.md",
+        "rlhf/slime/mismatch/blog-cn.md"
+      ],
+      "referenced_by": [],
+      "series": "rl-execution-and-weight-sync",
+      "series_order": 3,
+      "prerequisites": [
+        "rlhf/agent-harness-rl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "vime-source-walkthrough",
+      "path": "rlhf/vime/readme.md",
+      "title": "Vime源码走读：Agent适配层、双引擎后端与Ray编排的状态边界",
+      "topics": [
+        "Vime",
+        "Ray",
+        "Megatron",
+        "agentic-rl",
+        "state-ownership",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/slime/code-walk-through/readme.md"
+      ],
+      "referenced_by": [
+        "rlhf/slime/fsdp2-internals/readme.md"
+      ],
+      "series": "rl-execution-and-weight-sync",
+      "series_order": 4,
+      "prerequisites": [
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/slime/code-walk-through/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "online-distillation",
+      "path": "rlhf/online-distillation/readme.md",
+      "title": "在线蒸馏的三条路线：verl MOPD、KDFlow与ms-swift DFT/Channel Loss",
+      "topics": [
+        "online-distillation",
+        "MOPD",
+        "KDFlow",
+        "DFT",
+        "verl",
+        "ms-swift",
+        "reinforcement-learning"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/verl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/verl/async-rollout-recovery/readme.md",
+        "torch/ms-swift-parallelism/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "rl-execution-and-weight-sync",
+      "series_order": 5,
+      "prerequisites": [
+        "rlhf/verl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "parallel-dims-walkthrough",
+      "path": "torch/parallel-dims-lab/parallel-dims-source-walkthrough.md",
+      "title": "TorchTitan ParallelDims 源码走读：同一批 rank 的多种 mesh 身份",
+      "topics": [
+        "TorchTitan",
+        "ParallelDims",
+        "DeviceMesh",
+        "distributed-training",
+        "PyTorch"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/slime/fsdp/readme.md",
+        "rlhf/sys-design/readme-2.md",
+        "torch/nccl/readme.md",
+        "torch/torch-distributed/readme.md",
+        "rlhf/sys-design/readme-4.md",
+        "torch/cuda-graph/readme-2.md"
+      ],
+      "referenced_by": [],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 1,
+      "prerequisites": [
+        "torch/torch-distributed/readme.md",
+        "torch/nccl/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "torchtitan-runtime",
+      "path": "torch/torchtitan-runtime/readme.md",
+      "title": "TorchTitan的并行执行与数值控制：从并行化顺序到FP8与梯度累积",
+      "topics": [
+        "TorchTitan",
+        "FP8",
+        "FSDP2",
+        "TP",
+        "CP",
+        "gradient-accumulation",
+        "distributed-training"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/fsdp2/readme.md",
+        "torch/dualpipe/deep-dive.md",
+        "torch/deepep/deep-dive.md"
+      ],
+      "referenced_by": [],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 2,
+      "prerequisites": [
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "automodel-dcp",
+      "path": "torch/automodel-dcp/readme.md",
+      "title": "DCP 分片与 HuggingFace SafeTensors 之间：NeMo AutoModel 分布式 checkpoint 的三层表示",
+      "topics": [
+        "NeMo-AutoModel",
+        "DCP",
+        "SafeTensors",
+        "checkpoint",
+        "FSDP2",
+        "distributed-training"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 3,
+      "prerequisites": [
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "axolotl-parallelism",
+      "path": "torch/axolotl-parallelism/readme.md",
+      "title": "Axolotl 的多维并行：从 ParallelismConfig 的 DeviceMesh 到 FSDP2、TP 与 CP 的组合",
+      "topics": [
+        "Axolotl",
+        "DeviceMesh",
+        "FSDP2",
+        "TP",
+        "CP",
+        "distributed-training"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/axolotl-loss-optimizer/readme.md"
+      ],
+      "referenced_by": [
+        "torch/axolotl-loss-optimizer/readme.md"
+      ],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 4,
+      "prerequisites": [
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "axolotl-loss-optimizer",
+      "path": "torch/axolotl-loss-optimizer/readme.md",
+      "title": "Axolotl 的 loss、优化器与恢复语义：CCE、Liger FLCE、Distributed Muon 与 FSDP2 checkpoint",
+      "topics": [
+        "Axolotl",
+        "CCE",
+        "Liger-Kernel",
+        "Muon",
+        "FSDP2",
+        "checkpoint"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "torch/axolotl-parallelism/readme.md",
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "referenced_by": [
+        "torch/axolotl-parallelism/readme.md"
+      ],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 5,
+      "prerequisites": [
+        "torch/axolotl-parallelism/readme.md",
+        "torch/fsdp2/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "sequence-packing",
+      "path": "torch/sequence-packing/readme.md",
+      "title": "把多条样本装进一个序列：NeMo AutoModel与Axolotl的sequence packing对照",
+      "topics": [
+        "sequence-packing",
+        "NeMo-AutoModel",
+        "Axolotl",
+        "attention-mask",
+        "loss-normalization"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 6,
+      "prerequisites": [
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "megatron-bridge",
+      "path": "torch/megatron-bridge/readme.md",
+      "title": "Megatron Bridge：HuggingFace 与 Megatron-Core 之间的并行感知权重转换",
+      "topics": [
+        "Megatron-Bridge",
+        "Megatron-Core",
+        "HuggingFace",
+        "weight-conversion",
+        "resharding"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/sys-design/readme-1.md",
+        "torch/fsdp2/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 7,
+      "prerequisites": [
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/sys-design/readme-1.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "ms-swift-parallelism",
+      "path": "torch/ms-swift-parallelism/readme.md",
+      "title": "ms-swift的MCore Bridge与多维并行：从HF权重到Megatron执行",
+      "topics": [
+        "ms-swift",
+        "MCore-Bridge",
+        "Megatron",
+        "HuggingFace",
+        "distributed-training"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/fsdp2/readme.md"
+      ],
+      "referenced_by": [
+        "rlhf/online-distillation/readme.md"
+      ],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 8,
+      "prerequisites": [
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/fsdp2/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "pith-train",
+      "path": "torch/pith-train/readme.md",
+      "title": "把MoE的通信藏进另一方向的计算：pith-train的算子层与DualPipeV执行",
+      "topics": [
+        "pith-train",
+        "MoE",
+        "DualPipeV",
+        "compute-comm-overlap",
+        "distributed-training"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/dualpipe/deep-dive.md",
+        "torch/deepep/deep-dive.md",
+        "kernels/forgetrain/readme.md"
+      ],
+      "referenced_by": [
+        "kernels/forgetrain/readme.md"
+      ],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 9,
+      "prerequisites": [
+        "torch/dualpipe/deep-dive.md",
+        "torch/deepep/deep-dive.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "veomni-dynamic-batching",
+      "path": "torch/veomni-dynamic-batching/readme.md",
+      "title": "VeOmni的序列长度均衡：动态batching、Ulysses与Group GEMM",
+      "topics": [
+        "VeOmni",
+        "dynamic-batching",
+        "Ulysses",
+        "Group-GEMM",
+        "MoE",
+        "sequence-parallelism"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/training-backend-landscape/readme.md",
+        "torch/fsdp2/readme.md",
+        "torch/deepep/deep-dive.md"
+      ],
+      "referenced_by": [],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 10,
+      "prerequisites": [
+        "torch/deepep/deep-dive.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "training-precision-alignment",
+      "path": "torch/training-precision-alignment/readme.md",
+      "title": "训练精度对齐的六个层级：对照对象、容差来源与各框架留下的调试接口",
+      "topics": [
+        "precision-alignment",
+        "numerics",
+        "determinism",
+        "FP8",
+        "BF16",
+        "debugging"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/slime/mismatch/blog-cn.md",
+        "rlhf/training-backend-landscape/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "torch/fsdp2/readme.md",
+        "torch/dualpipe/deep-dive.md"
+      ],
+      "referenced_by": [],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 11,
+      "prerequisites": [
+        "rlhf/slime/mismatch/blog-cn.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "unsloth-acceleration",
+      "path": "torch/unsloth/readme.md",
+      "title": "Unsloth的加速账本：单卡微调中的kernel、显存、精度与并行边界",
+      "topics": [
+        "Unsloth",
+        "Triton",
+        "LoRA",
+        "quantization",
+        "memory-optimization",
+        "fine-tuning"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "torch/fsdp2/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 12,
+      "prerequisites": [
+        "torch/fsdp2/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "forgetrain-kernel-contract",
+      "path": "kernels/forgetrain/readme.md",
+      "title": "自研kernel的接入契约：ForgeTrain的配置选择、张量ABI与训练流水线",
+      "topics": [
+        "ForgeTrain",
+        "CUDA",
+        "Triton",
+        "kernel-ABI",
+        "operator-dispatch"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "torch/pith-train/readme.md"
+      ],
+      "referenced_by": [
+        "torch/pith-train/readme.md"
+      ],
+      "series": "distributed-training-source-walkthrough",
+      "series_order": 13,
+      "prerequisites": [
+        "torch/pith-train/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "deepseek-v4-csa",
+      "path": "transformers/compressed_sparse_attention/deep-dive.md",
+      "title": "从「压缩记忆」到「稀疏读取」：DeepSeek-V4 CSA（Compressed Sparse Attention）深度解析",
+      "topics": [
+        "DeepSeek-V4",
+        "CSA",
+        "sparse-attention",
+        "KV-cache",
+        "long-context",
+        "Transformer"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "sglang/dots3-note/readme.md",
+        "sglang/scheduler/readme.md",
+        "sglang/sglang-omni/why-sglang-omni.md",
+        "sglang/code-walk-through/readme.md",
+        "sglang/kvcache-code-walk-through/mem-fraction-static.md",
+        "torch/cuda-graph/readme-2.md",
+        "rlhf/verl/multi-turn/code-walk-through/readme.md",
+        "sglang/quantization/quantization_architecture.md"
+      ],
+      "referenced_by": [],
+      "series": "transformer-architecture-deep-dive",
+      "series_order": 1,
+      "prerequisites": [
+        "sglang/dots3-note/readme.md",
+        "sglang/scheduler/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "gated-residual-mhc",
+      "path": "transformers/gated_residual/deep-dive.md",
+      "title": "给残差更新装一只阀门，还是把残差流拓成多车道？——Gated Residual、mHC 与 Qwen3.8-Flash-Next",
+      "topics": [
+        "gated-residual",
+        "mHC",
+        "Hyper-Connections",
+        "Qwen3.8-Flash-Next",
+        "Transformer"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "sglang/scheduler/readme.md",
+        "torch/cuda-graph/readme-2.md",
+        "transformers/omni/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "transformer-architecture-deep-dive",
+      "series_order": 2,
+      "prerequisites": [
+        "transformers/omni/readme.md",
+        "sglang/scheduler/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "kda-linear-attention",
+      "path": "transformers/kda_linear_attention/deep-dive.md",
+      "title": "KDA 线性注意力：从 Delta Rule 快权重到 Kimi Linear 生产内核",
+      "topics": [
+        "KDA",
+        "Kimi-Linear",
+        "linear-attention",
+        "delta-rule",
+        "Triton",
+        "Transformer"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/partial-rollout/readme.md",
+        "sglang/scheduler/readme.md"
+      ],
+      "referenced_by": [],
+      "series": "transformer-architecture-deep-dive",
+      "series_order": 3,
+      "prerequisites": [
+        "sglang/scheduler/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "ultra-scale-playbook",
+      "path": "torch/ultra-scale-playbook/The UltraScale Playbook.md",
+      "title": "The UltraScale Playbook：超大规模 GPU 集群训练操作手册",
+      "topics": [
+        "UltraScale",
+        "5D-parallelism",
+        "DP",
+        "TP",
+        "PP",
+        "CP",
+        "EP",
+        "playbook"
+      ],
+      "depth": "summary",
+      "status": "published",
+      "language": "cn",
+      "references_to": [],
+      "referenced_by": [],
+      "series": "distributed-training-playbooks",
+      "series_order": 1,
+      "prerequisites": [
+        "torch/torch-distributed/readme.md",
+        "torch/nccl/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "smol-training-playbook",
+      "path": "torch/smol-training-playbook/readme.md",
+      "title": "Smol 训练实战手册： 打造世界级 LLM 的秘诀",
+      "topics": [
+        "SmolLM",
+        "pre-training",
+        "data-mixture",
+        "cluster-training",
+        "playbook"
+      ],
+      "depth": "summary",
+      "status": "published",
+      "language": "cn",
+      "references_to": [],
+      "referenced_by": [],
+      "series": "distributed-training-playbooks",
+      "series_order": 2,
+      "prerequisites": [
+        "torch/ultra-scale-playbook/The UltraScale Playbook.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "ultimate-moe-handbook",
+      "path": "torch/ultimate-moe-handbook/readme.md",
+      "title": "MoE 训练终极手册",
+      "topics": [
+        "MoE",
+        "EP",
+        "load-balancing",
+        "large-scale-training",
+        "handbook"
+      ],
+      "depth": "summary",
+      "status": "published",
+      "language": "cn",
+      "references_to": [],
+      "referenced_by": [],
+      "series": "distributed-training-playbooks",
+      "series_order": 3,
+      "prerequisites": [
+        "torch/deepep/deep-dive.md",
+        "rlhf/sys-design/readme-4.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "vllm-moe-playbook",
+      "path": "torch/vllm-moe-playbook/readme.md",
+      "title": "The vLLM MoE Playbook: A Practical Guide to TP, DP, PP and Expert Parallelism",
+      "topics": [
+        "vLLM",
+        "MoE",
+        "inference",
+        "TP",
+        "DP",
+        "PP",
+        "EP",
+        "playbook"
+      ],
+      "depth": "summary",
+      "status": "published",
+      "language": "en",
+      "references_to": [],
+      "referenced_by": [],
+      "series": "distributed-training-playbooks",
+      "series_order": 4,
+      "prerequisites": [
+        "torch/deepep/deep-dive.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "torch-fsdp2-tutorial",
+      "path": "torch/fsdp2/readme.md",
+      "title": "FSDP2 系统学习教程",
+      "topics": [
+        "FSDP2",
+        "DTensor",
+        "DeviceMesh",
+        "distributed-training",
+        "checkpoint",
+        "tutorial"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "rlhf/sys-design/readme-2.md",
+        "rlhf/slime/fsdp/readme.md",
+        "torch/torch-distributed/readme.md",
+        "rlhf/sys-design/readme-4.md"
+      ],
+      "referenced_by": [
+        "rlhf/slime/fsdp2-internals/readme.md",
+        "torch/torchtitan-runtime/readme.md",
+        "torch/automodel-dcp/readme.md",
+        "torch/axolotl-parallelism/readme.md",
+        "torch/axolotl-loss-optimizer/readme.md",
+        "torch/sequence-packing/readme.md",
+        "torch/megatron-bridge/readme.md",
+        "torch/ms-swift-parallelism/readme.md",
+        "torch/veomni-dynamic-batching/readme.md",
+        "torch/training-precision-alignment/readme.md",
+        "torch/unsloth/readme.md",
+        "torch/deepep/deep-dive.md",
+        "torch/dualpipe/deep-dive.md"
+      ],
+      "series": null,
+      "series_order": null,
+      "prerequisites": [
+        "torch/torch-distributed/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "torch-deepep",
+      "path": "torch/deepep/deep-dive.md",
+      "title": "DeepEP 深度学习笔记：从 MoE 的 token 搬运，到拓扑、显存布局与计算通信重叠",
+      "topics": [
+        "DeepEP",
+        "MoE",
+        "EP",
+        "all-to-all",
+        "NVLink",
+        "RDMA",
+        "memory-layout"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "torch/torch-distributed/readme.md",
+        "torch/nccl/readme.md",
+        "torch/fsdp2/readme.md",
+        "rlhf/sys-design/readme-4.md"
+      ],
+      "referenced_by": [
+        "torch/torchtitan-runtime/readme.md",
+        "torch/pith-train/readme.md",
+        "torch/veomni-dynamic-batching/readme.md",
+        "torch/dualpipe/deep-dive.md"
+      ],
+      "series": null,
+      "series_order": null,
+      "prerequisites": [
+        "torch/torch-distributed/readme.md",
+        "torch/nccl/readme.md",
+        "rlhf/sys-design/readme-4.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "torch-dualpipe",
+      "path": "torch/dualpipe/deep-dive.md",
+      "title": "DualPipe 深度解析：当流水线填满之后，通信躲到哪里去了",
+      "topics": [
+        "DualPipe",
+        "DualPipeV",
+        "pipeline-parallelism",
+        "compute-comm-overlap",
+        "distributed-training"
+      ],
+      "depth": "understand-reproduce",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "torch/deepep/deep-dive.md",
+        "torch/torch-distributed/readme.md",
+        "torch/nccl/readme.md",
+        "torch/fsdp2/readme.md"
+      ],
+      "referenced_by": [
+        "torch/torchtitan-runtime/readme.md",
+        "torch/pith-train/readme.md",
+        "torch/training-precision-alignment/readme.md"
+      ],
+      "series": null,
+      "series_order": null,
+      "prerequisites": [
+        "torch/torch-distributed/readme.md",
+        "torch/nccl/readme.md"
+      ],
+      "external_links": {}
+    },
+    {
+      "id": "transformers-omni",
+      "path": "transformers/omni/readme.md",
+      "title": "Codec、RVQ、Dual AR、Thinker-Talker——深入 Qwen3-Omni 与 S2 Pro 的 Omni 模型推理流程",
+      "topics": [
+        "Omni",
+        "Qwen3-Omni",
+        "S2-Pro",
+        "RVQ",
+        "Dual-AR",
+        "Thinker-Talker",
+        "codec"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "bilingual",
+      "references_to": [
+        "torch/cuda-graph/readme-2.md"
+      ],
+      "referenced_by": [
+        "transformers/gated_residual/deep-dive.md",
+        "sglang/sglang-omni/llm-backbone-with-rvq-zh.md"
+      ],
+      "series": null,
+      "series_order": null,
+      "prerequisites": [],
+      "external_links": {
+        "zhihu": "https://zhuanlan.zhihu.com/p/2023413564229042799",
+        "github_en": "transformers/omni/readme-en.md"
+      }
+    },
+    {
+      "id": "sglang-omni-llm-backbone-rvq",
+      "path": "sglang/sglang-omni/llm-backbone-with-rvq-zh.md",
+      "title": "LLM Backbone + RVQ 多码本自回归生成：跨领域迁移设计笔记",
+      "topics": [
+        "SGLang-Omni",
+        "LLM-backbone",
+        "RVQ",
+        "multi-codebook",
+        "autoregressive",
+        "design-pattern"
+      ],
+      "depth": "modify-extend",
+      "status": "published",
+      "language": "cn",
+      "references_to": [
+        "sglang/sglang-omni/tts-optimization.md",
+        "transformers/omni/readme.md"
+      ],
+      "referenced_by": [],
+      "series": null,
+      "series_order": null,
+      "prerequisites": [
+        "transformers/omni/readme.md",
+        "sglang/sglang-omni/tts-optimization.md"
+      ],
+      "external_links": {}
     }
   ],
   "series": {
@@ -1410,7 +2686,8 @@
         "rlhf/slime/fsdp/readme.md",
         "rlhf/slime/fp8/readme.md",
         "rlhf/slime/spec/readme.md",
-        "rlhf/slime/code-walk-through/readme.md"
+        "rlhf/slime/code-walk-through/readme.md",
+        "rlhf/slime/fsdp2-internals/readme.md"
       ]
     },
     "verl-code-walk-through": {
@@ -1421,7 +2698,8 @@
         "rlhf/verl/multi-turn/code-walk-through/readme-2.md",
         "rlhf/verl/multi-turn/fast_tokenization/multiturn_tokenization_and_masking_ZH.md",
         "rlhf/verl/multi-turn/code-walk-through/readme-5.md",
-        "rlhf/verl/multi-turn/code-walk-through/readme-6.md"
+        "rlhf/verl/multi-turn/code-walk-through/readme-6.md",
+        "rlhf/verl/async-rollout-recovery/readme.md"
       ]
     },
     "rl-sys-deep-dive": {
@@ -1448,6 +2726,74 @@
       "articles": [
         "torch/cuda-graph/readme.md",
         "torch/cuda-graph/readme-2.md"
+      ]
+    },
+    "areal": {
+      "name": "AReaL 框架",
+      "description": "AReaL 异步 RL 框架源码走读系列，涵盖整体架构、V2 微服务化、staleness 准入控制与 Archon 训练引擎并行初始化",
+      "articles": [
+        "rlhf/areal/code-walk-through_CN.md",
+        "rlhf/areal/v2-service/readme.md",
+        "rlhf/areal/async-admission/readme.md",
+        "rlhf/areal/archon/readme.md"
+      ]
+    },
+    "rl-infra-landscape": {
+      "name": "RL 与训练基础设施横向调研系列",
+      "description": "固定 commit 源码级横向调研，涵盖 Agent Harness 接入、16 个异步 RL 框架与 5 个大模型训练后端",
+      "articles": [
+        "rlhf/agent-harness-rl/readme.md",
+        "rlhf/async-rl-training-landscape/readme.md",
+        "rlhf/training-backend-landscape/readme.md"
+      ]
+    },
+    "rl-execution-and-weight-sync": {
+      "name": "RL 执行层、权重交换与异步系统走读系列",
+      "description": "聚焦 RL 执行层的零冗余权重交换、算子调度合约、Agent 状态所有权、双引擎编排与在线蒸馏路线",
+      "articles": [
+        "rlhf/awex-weight-exchange/readme.md",
+        "rlhf/rl-kernel/readme.md",
+        "rlhf/labs-molt/readme.md",
+        "rlhf/vime/readme.md",
+        "rlhf/online-distillation/readme.md"
+      ]
+    },
+    "distributed-training-source-walkthrough": {
+      "name": "开源训练框架与算子源码走读系列",
+      "description": "覆盖 TorchTitan、NeMo AutoModel、Axolotl、Megatron Bridge、ms-swift、pith-train、VeOmni、Unsloth 与 ForgeTrain 等框架与算子的机制走读",
+      "articles": [
+        "torch/parallel-dims-lab/parallel-dims-source-walkthrough.md",
+        "torch/torchtitan-runtime/readme.md",
+        "torch/automodel-dcp/readme.md",
+        "torch/axolotl-parallelism/readme.md",
+        "torch/axolotl-loss-optimizer/readme.md",
+        "torch/sequence-packing/readme.md",
+        "torch/megatron-bridge/readme.md",
+        "torch/ms-swift-parallelism/readme.md",
+        "torch/pith-train/readme.md",
+        "torch/veomni-dynamic-batching/readme.md",
+        "torch/training-precision-alignment/readme.md",
+        "torch/unsloth/readme.md",
+        "kernels/forgetrain/readme.md"
+      ]
+    },
+    "transformer-architecture-deep-dive": {
+      "name": "现代 Transformer 架构与注意力内核深度解析",
+      "description": "深入解析 DeepSeek-V4 CSA、Gated Residual 与 mHC/Qwen3.8-Flash-Next 以及 KDA 线性注意力生产内核",
+      "articles": [
+        "transformers/compressed_sparse_attention/deep-dive.md",
+        "transformers/gated_residual/deep-dive.md",
+        "transformers/kda_linear_attention/deep-dive.md"
+      ]
+    },
+    "distributed-training-playbooks": {
+      "name": "大模型分布式训练与 MoE 实战手册",
+      "description": "汇总 UltraScale Playbook、Smol 训练实战手册、MoE 训练终极手册与 vLLM MoE 推理并行指南",
+      "articles": [
+        "torch/ultra-scale-playbook/The UltraScale Playbook.md",
+        "torch/smol-training-playbook/readme.md",
+        "torch/ultimate-moe-handbook/readme.md",
+        "torch/vllm-moe-playbook/readme.md"
       ]
     }
   }
