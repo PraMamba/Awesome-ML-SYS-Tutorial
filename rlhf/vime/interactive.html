@@ -1,0 +1,2313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vime 源码图解 · Agent 适配层、双引擎与 Ray 状态边界</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.46;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.4px solid var(--sage-entry);
+    background: var(--node-light);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover {
+    background: var(--plate);
+    border-color: var(--sage-solid);
+  }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    font-family: var(--font-mono);
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    flex-shrink: 1;
+  }
+  .tab-btn {
+    padding: 5px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 2.38fr) minmax(300px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 13px 16px 10px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 60px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 14.8px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.2px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lavender { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 13px;
+    font-size: 11.2px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-header.rust { background: var(--rust); }
+  .rc-body {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 3.5px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); color: #FFFFFF; }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); color: #FFFFFF; }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); color: #FFFFFF; }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.26;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.48;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 4px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 6px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.4px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .metric-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .metric-box {
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    padding: 6px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-box.rust { border-color: var(--rust); background: #F3E9E4; }
+  .metric-k { font-size: 10.5px; font-weight: 700; color: var(--ink-sub); }
+  .metric-v { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--ink-deep); }
+  .metric-box.rust .metric-v { color: var(--rust); }
+
+  .gbar-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 10px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+  }
+  .gbar-row {
+    display: grid;
+    grid-template-columns: 126px minmax(0, 1fr) 88px;
+    gap: 8px;
+    align-items: center;
+    font-size: 11.2px;
+  }
+  .gbar-track {
+    height: 14px;
+    border-radius: 4px;
+    background: var(--plate);
+    overflow: hidden;
+  }
+  .gbar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.25s ease;
+  }
+
+  .fault-group-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 1px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3.5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_shift { border-left-color: var(--terra); }
+  .fault-item.unimpl_bound { border-left-color: var(--lavender); }
+  .fault-item.fault-dim { opacity: 0.52; }
+  .fault-item.fault-dim:hover { opacity: 0.9; }
+  .fault-item.active {
+    opacity: 1;
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_shift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.unimpl_bound.active {
+    background: #EBE8F0;
+    border-color: var(--lavender);
+    color: #463C57;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_shift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.unimpl_bound { background: var(--lavender); color: #FFFFFF; }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 15px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3.2px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.42; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 286px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.4px;
+    line-height: 1.4;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 400px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 11px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+  .drawer-body {
+    padding: 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1100px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">Vime · fa0b6e90</span>
+    <h1>Vime 状态边界图解</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="arch">状态剧场</button>
+    <button class="tab-btn" data-view="agent">Agent与DP</button>
+    <button class="tab-btn" data-view="lifecycle">驻留时序</button>
+    <button class="tab-btn" data-view="weight">权重与边界</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="暴露真实源码边界失效与代价">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验看图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">四类独立状态靠三条显式通信边界交接</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>协议/计算</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>引擎/显存与备份</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>显式边界/调度</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>失效/峰值警报</span>
+      <span class="lg"><i class="sw dash"></i>气泡/未实现边界</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：Vime 无共享内存直读，Agent/Rollout/Megatron/vLLM 四类状态全经 Ray Box、CPU 备份与 IPC/NCCL 交接。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const URLS = {
+    pgAlloc: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/placement_group.py#L80-L109",
+    pgSort: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/placement_group.py#L42-L77",
+    pgTrain: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/placement_group.py#L112-L120",
+    srvStart: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/rollout.py#L105-L133",
+    argsColoc: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/utils/arguments.py#L1762-L1791",
+    needsOff: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/rollout.py#L1069-L1076",
+    trainLoop: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/train.py#L67-L99",
+    trainOnload: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/train.py#L91-L96",
+    actorWake: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/actor.py#L383-L403",
+    asyncLoop: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/train_async.py#L35-L43",
+    asyncSync: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/train_async.py#L69-L73",
+    pushCfg: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/train_actor.py#L121-L124",
+    actorCfg: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/actor.py#L92-L97",
+    rmGen: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/rollout.py#L482-L495",
+    dpSched: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/utils/dp_schedule.py#L66-L191",
+    convData: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/rollout.py#L649-L744",
+    rewNorm: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/rollout.py#L622-L647",
+    getRoll: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/actor.py#L201-L280",
+    procData: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/utils/data.py#L285-L296",
+    genState: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/rollout/vllm_rollout.py#L101-L163",
+    genAsync: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/rollout/vllm_rollout.py#L575-L666",
+    baseAdapt: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/agent/adapters/common.py#L38-L73",
+    callVllm: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/agent/adapters/common.py#L222-L285",
+    sessId: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/agent/adapters/common.py#L108-L132",
+    mergeTurns: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/agent/trajectory.py#L85-L151",
+    fanOut: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/agent/trajectory.py#L177-L208",
+    anthAdapt: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/agent/adapters/anthropic.py#L56-L83",
+    parsing: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/agent/parsing.py#L24-L56",
+    backuper: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/utils/tensor_backper.py#L42-L74",
+    trainActor: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/actor.py#L433-L558",
+    cpMean: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/cp_utils.py#L53-L138",
+    lossDeadlock: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/loss.py#L1208-L1209",
+    lossFunc: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/loss.py#L1140-L1242",
+    hfBase: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/update_weight/hf_weight_iterator_base.py#L4-L29",
+    hfDirect: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/update_weight/hf_weight_iterator_direct.py#L18-L103",
+    hfBridge: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/update_weight/hf_weight_iterator_bridge.py#L39-L80",
+    loadCkpt: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/checkpoint.py#L97-L152",
+    actorUpd: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/actor.py#L587-L646",
+    keepOld: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/actor.py#L632-L641",
+    updIpc: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/update_weight/update_weight_from_tensor.py#L127-L383",
+    updDist: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/update_weight/update_weight_from_distributed.py#L43-L482",
+    updPacked: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/megatron_utils/update_weight/update_weight_from_distributed.py#L174-L179",
+    vllmEng: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/vllm_utils/vllm_engine.py#L496-L620",
+    vllmTags: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/rollout.py#L18-L21",
+    vllmSleep: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/vllm_utils/vllm_engine.py#L826-L835",
+    onloadW: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/rollout.py#L328-L341",
+    onloadKv: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/ray/rollout.py#L343-L348",
+    vllmCfg: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime/backends/vllm_utils/vllm_config.py#L11-L100",
+    bufApi: "https://github.com/vllm-project/vime/blob/fa0b6e909bfb578d72afc58011348ed902daf2e4/vime_plugins/rollout_buffer/buffer.py#L259-L329",
+  };
+
+  const ARCH_NODES = [
+    { id: "driver", plane: "cpu", x: 24, y: 44, w: 132, h: 52, kind: "entry", label: "Ray Driver 编排", micro: "train.py / async", status: "Vime 自有", url: URLS.trainLoop, file: "train.py#L67-L99", detail: "训练循环位于 driver 函数而非单例 Actor；同步循环串行编排 generate→offload→train→update，异步循环提前发下一轮 future（assert not colocate）。", drillView: "lifecycle", drillLabel: "查看双形态时序" },
+    { id: "pg", plane: "cpu", x: 184, y: 44, w: 144, h: 52, kind: "entry", label: "PlacementGroup", micro: "0.4 / 0.2 分数预约", status: "Vime 自有", url: URLS.pgAlloc, file: "placement_group.py#L80-L109", detail: "PACK 策略建组并用 InfoActor 查节点 IP + 物理 GPU ID 排序。训练 Actor 约 0.4 GPU、vLLM Actor 约 0.2 GPU 仅作 Ray 准入记账。", drillView: "lifecycle", drillLabel: "查看 GPU 驻留" },
+    { id: "adapter", plane: "cpu", x: 360, y: 44, w: 152, h: 52, kind: "slate", label: "Agent HTTP 适配", micro: "OpenAI / Anthropic", status: "Vime 自有 + 委托解析", url: URLS.baseAdapt, file: "adapters/common.py#L38-L73", detail: "在 API 边界截获逐轮 prompt_ids/output_ids/logprob，维持 Session.lock 与 x-session-id；tool/reasoning 解析委托 vLLM parser。", drillView: "agent", drillLabel: "查看轨迹与漂移" },
+    { id: "rm", plane: "cpu", x: 544, y: 44, w: 146, h: 52, kind: "slate", label: "RolloutManager", micro: "DataSource + RM", status: "Vime 自有", url: URLS.rmGen, file: "ray/rollout.py#L482-L495", detail: "持有 DataSource 游标、GenerateState 信号量与 RM 分发；先于训练侧启动，但 DP 切分参数由 Megatron 事后回传。", drillView: "agent", drillLabel: "查看奖励与装箱" },
+    { id: "dpsched", plane: "cpu", x: 718, y: 44, w: 138, h: 52, kind: "terra", label: "DP 调度与 Box", micro: "list[Box] · KK 均衡", status: "Vime 自有契约", url: URLS.dpSched, file: "utils/dp_schedule.py#L66-L191", detail: "先按 rollout_id 装箱、补齐 dp×mb_group、再按 KK/轮转分给各 DP rank 一只 Box；预计算 rollout_mask_sums 防 fan-out 权重膨胀。", drillView: "agent", drillLabel: "打开 DP 装箱网格" },
+
+    { id: "router", plane: "cpu", x: 360, y: 152, w: 152, h: 48, kind: "lavender", label: "vllm-router", micro: "consistent hash", status: "委托上游 vLLM", url: URLS.sessId, file: "adapters/common.py#L108-L132", detail: "由 start_rollout_servers 拉起，按 x-session-id 做一致性哈希，将同一 Agent 会话尽量路由至同一引擎命中 prefix cache。" },
+    { id: "buf", plane: "cpu", x: 544, y: 152, w: 146, h: 48, kind: "lavender", label: "RolloutBuffer 插件", micro: "独立 FastAPI 服务", status: "可选离线扩展", url: URLS.bufApi, file: "rollout_buffer/buffer.py#L259-L329", detail: "提供 /buffer/write、/get_rollout_data、/start_rollout，使外部 Agent 轨迹生成脱离训练 GPU 生命周期。" },
+
+    { id: "vllm", plane: "gpu", x: 24, y: 296, w: 158, h: 66, kind: "sage", label: "VLLMEngine 子进程", micro: "weights / kv / graph", status: "委托 vLLM + Vime 启停", url: URLS.vllmEng, file: "vllm_engine.py#L496-L620", detail: "推理与 PagedAttention 全委托 vLLM 子进程；Vime 控启停、3-tag 显存释放(/sleep?level=2)与两段式恢复(onload_weights→onload_kv)。", drillView: "lifecycle", drillLabel: "查看三 Tag 切换" },
+    { id: "train_actor", plane: "gpu", x: 214, y: 296, w: 168, h: 66, kind: "slate", label: "MegatronTrainActor", micro: "TP/PP/CP/EP 活模型", status: "委托 Megatron + Vime 封装", url: URLS.trainActor, file: "megatron_utils/actor.py#L433-L558", detail: "持有活模型/optimizer 与并行组；按 dp_rank 解包 Box 做 CP 切片与 per-rollout loss 缩放；内含 wake_up/sleep 控制。", drillView: "weight", drillLabel: "查看权重与边界" },
+    { id: "backuper", plane: "gpu", x: 414, y: 296, w: 148, h: 66, kind: "sage", label: "TensorBackuper", micro: "CPU Pinned 多 Tag", status: "Vime 自有", url: URLS.backuper, file: "tensor_backper.py#L42-L74", detail: "在 pinned CPU 内存按 tag 维护 actor/ref/teacher/old_actor 副本；既供 _switch_model 换权重，也是 update_weights 的数据源。", drillView: "weight", drillLabel: "测算 CPU 备份账" },
+    { id: "hf_iter", plane: "gpu", x: 594, y: 296, w: 124, h: 66, kind: "terra", label: "HfWeightIterator", micro: "raw / bridge 分桶", status: "Vime + Bridge", url: URLS.hfBase, file: "hf_weight_iterator_base.py#L4-L29", detail: "按 update_weight_buffer_size 分桶做 TP/PP/EP gather，经 convert_to_hf(raw) 或 AutoBridge(bridge) 转为 HF 命名块。", drillView: "weight", drillLabel: "对比 raw / bridge" },
+    { id: "sync", plane: "gpu", x: 744, y: 296, w: 112, h: 66, kind: "terra", label: "IPC / NCCL 同步", micro: "句柄表 / 广播", status: "Vime 传输编排", url: URLS.updIpc, file: "update_weight_from_tensor.py#L127-L383", detail: "Colocate 走 CUDA IPC(all_gather_object 汇至 slot 源 rank)；非 Colocate 走按 PP 建组的 NCCL 广播，支持混合部署。", drillView: "weight", drillLabel: "对比 IPC / NCCL" },
+
+    { id: "guard", plane: "gpu", x: 24, y: 414, w: 832, h: 48, kind: "lavender", label: "GPU 驻留与版本契约：torch_memory_saver · PG 销毁/重建 · weight_version（仅校验，无异步准入）", micro: "单可更新模型 · 故障恢复三段衔接", status: "当前已实现边界", url: URLS.actorUpd, file: "megatron_utils/actor.py#L587-L646", detail: "sleep 时销毁 Megatron 通信组、update_weights 前 reload；weight_version 仅作 CI 校验；多模型仅支持一个 update_weights=True。", drillView: "weight", drillLabel: "打开边界故障沙盒" },
+  ];
+
+  const EXTRA_NODES = {
+    ag_t1: { title: "Turn 1 · 首次模型调用", plane: "AGENT", micro: "prompt_ids + out1", status: "已实现", url: URLS.callVllm, file: "adapters/common.py#L222-L285", detail: "call_vllm_generate 向 /inference/v1/generate 发请求，同步捕获 token_ids 与逐 token output_log_probs（恒 <= 0）。" },
+    ag_t2: { title: "Turn 2 · 工具回注 / 前缀漂移", plane: "AGENT", micro: "merge_turns()", status: "已实现", url: URLS.mergeTurns, file: "agent/trajectory.py#L85-L151", detail: "若本轮 prompt 以历史为前缀，增量工具文本设 loss_mask=0；若前缀分岔落在历史输出内，截断 [matched_len:] 并将保留前缀 mask 与 logp 置 0。" },
+    ag_t3: { title: "Fan-Out 切片与共享 rollout_id", plane: "AGENT", micro: "fan_out_sample_segments()", status: "已实现", url: URLS.fanOut, file: "agent/trajectory.py#L177-L208", detail: "一条压缩/subagent 轨迹拆出 k 个 Sample，reward 均分为 R/k，共享 rollout_id，第 0 段复用原 Sample、其余浅拷贝。" },
+    ag_norm: { title: "奖励组归一化与分母广播", plane: "ROLLOUT", micro: "rollout_mask_sums", status: "已实现", url: URLS.rewNorm, file: "ray/rollout.py#L622-L647", detail: "形状等于 n*bs 时按组 reshape(-1, n) 归一化，fan-out 导致长度不齐时退回 (1, N) 整批归一化；rollout_mask_sums 广播至所有 sibling。" },
+    ag_dp: { title: "build_dp_schedule 装箱与均衡", plane: "ROLLOUT", micro: "pack first, distribute second", status: "已实现", url: URLS.dpSched, file: "utils/dp_schedule.py#L66-L191", detail: "按 global_batch_size 切步（丢弃不足一步的尾部 rollout），每 bin <= max_tokens*cp，补齐 dp*mb_group，KK 均衡后每 rank 一只 Box。" },
+    ag_loss: { title: "CP Loss 归约与缩放因子", plane: "TRAIN", micro: "loss.py:1211-1220", status: "源码注释差异", url: URLS.lossFunc, file: "megatron_utils/loss.py#L1140-L1242", detail: "per-rollout 用 rollout_mask_sums 作分母并乘 dp_with_cp；per-token 乘 cp_size（注意 L1211 注释写 divide 实为乘法）。" },
+
+    lc_coloc: { title: "Sync Colocate 时分复用循环", plane: "LIFECYCLE", micro: "train.py:67-99", status: "已实现", url: URLS.trainLoop, file: "train.py#L67-L99", detail: "同卡分时：generate → offload_rollout(/sleep?level=2) → async_train(内含 wake_up/sleep) → onload_weights → update_weights → onload_kv。" },
+    lc_tags: { title: "vLLM 三 Tag 分段恢复", plane: "LIFECYCLE", micro: "weights / kv_cache / cuda_graph", status: "已实现", url: URLS.trainOnload, file: "train.py#L91-L96", detail: "先 onload_weights 再 update_weights，最后 onload_kv 恢复 kv_cache 与 cuda_graph，避开权重同步与 KV 峰值叠加。" },
+    lc_async: { title: "Async Disaggregated 流水线", plane: "LIFECYCLE", micro: "train_async.py:35-43", status: "已实现(1-step)", url: URLS.asyncLoop, file: "train_async.py#L35-L43", detail: "assert not args.colocate；训练与推理分卡隔离，needs_offload=False，第 i 步训练与第 i+1 步生成重叠。" },
+    lc_barrier: { title: "权重更新同步栅栏", plane: "LIFECYCLE", micro: "train_async.py:69-73", status: "未实现并发准入", url: URLS.asyncSync, file: "train_async.py#L69-L73", detail: "每逢 update_weights_interval 更新前必须 ray.get 同步完在途 rollout，不支持权重更新期间继续生成，也无版本准入协议。" },
+
+    wt_cpu: { title: "TensorBackuper CPU Pinned 仓库", plane: "MEMORY", micro: "actor / ref / teacher / old_actor", status: "已实现(无上限校验)", url: URLS.backuper, file: "tensor_backper.py#L42-L74", detail: "每 tag 占一份本地参数 pinned CPU 内存；训练结束 D2H 备份 actor，切换 ref/teacher/old_actor 时全量 H2D；keep_old_actor 队列式拷贝无内存上限检查。" },
+    wt_iter: { title: "HfWeightIterator 分桶转换", plane: "CONVERT", micro: "raw Direct vs bridge AutoBridge", status: "已实现", url: URLS.hfDirect, file: "hf_weight_iterator_direct.py#L18-L103", detail: "raw 走 megatron_to_hf 按模型注册函数（先 TP/PP/EP gather 再转换）；bridge 走 Megatron AutoBridge 任务图并把 GPT-OSS 专家缓存放 CPU。" },
+    wt_ipc: { title: "Colocate CUDA IPC 路径", plane: "TRANSFER", micro: "UpdateWeightFromTensor", status: "已实现(限同机)", url: URLS.updIpc, file: "update_weight_from_tensor.py#L127-L383", detail: "按 GPU UUID 建 IPC 句柄，经 monkey-patched all_gather_object 汇至 slot 源 rank；消费前保持 weight_refs，结束后 ipc_collect。（测算面板按 1.5× 单桶作示意估算，反映 weight_refs 持活暂存开销；hybrid 同机分支同样计入。）" },
+    wt_nccl: { title: "Disaggregated NCCL 广播路径", plane: "TRANSFER", micro: "UpdateWeightFromDistributed", status: "已实现(可跨机)", url: URLS.updDist, file: "update_weight_from_distributed.py#L43-L482", detail: "按 PP stage 建 vime-pp_{pp_rank} NCCL 组，在 rollout_engine_lock 下 pause→flush→broadcast→continue；非 MoE 无压缩时支持 packed 模式。" },
+    wt_vllm: { title: "vLLM 接收端与单模型更新限制", plane: "ENGINE", micro: "load_weights + flush_cache", status: "仅单可更新模型", url: URLS.vllmCfg, file: "vllm_config.py#L11-L100", detail: "支持多模型部署与 PD/encoder 分离，但 _get_updatable_server 只取首个 update_weights=True 的 server；更新后刷 prefix cache。" },
+  };
+
+  const STEPS = [
+    {
+      id: "s0", title: "PG 分数预约与物理卡排序", sym: "create_placement_groups()",
+      active: ["pg", "driver"], context: ["vllm", "train_actor"], edges: ["e-drv-pg", "e-pg-vllm", "e-pg-tr"],
+      snippet: "pg", hl: [2, 5, 6], badNote: "不按 IP+GPU 排序，TP/PP 物理卡序飘移",
+      summary: "结论：0.4/0.2 GPU 仅是 Ray 准入记账，InfoActor 排序才锁定确定性 rank→物理卡映射。",
+    },
+    {
+      id: "s1", title: "训练并行参数回传 Rollout", sym: "set_rollout_manager()",
+      active: ["train_actor", "rm", "dpsched"], context: ["driver"], edges: ["e-tr-rm", "e-rm-dp"],
+      snippet: "cfg", hl: [2, 3, 6], badNote: "rollout 先启但调度参数须等 Megatron 回传",
+      summary: "结论：RolloutManager 先于训练启动，但 dp/cp/vpp 切分规则必须等 Megatron 回传后才定型。",
+    },
+    {
+      id: "s2", title: "API 边界截获 token 与 logp", sym: "call_vllm_generate()",
+      active: ["adapter", "router", "vllm"], context: ["rm"], edges: ["e-ad-rt", "e-rt-vllm"],
+      snippet: "agent", hl: [2, 4, 6], badNote: "仅回传文本重分词会丢逐 token logp 且偏 template",
+      summary: "结论：只有在 HTTP 适配层截获 /inference/v1/generate，才能同时锁住多轮 token 序列与逐 token logprob。",
+    },
+    {
+      id: "s3", title: "轨迹漂移处理与 Fan-Out", sym: "fan_out_sample_segments()",
+      active: ["adapter", "rm", "dpsched"], context: ["buf"], edges: ["e-ad-rm", "e-rm-dp"],
+      snippet: "fanout", hl: [2, 3, 6], badNote: "不共享 rollout_id 时拆分轨迹在 batch 权重膨胀 k×",
+      summary: "结论：前缀漂移触发截断与清零，压缩拆出的 k 段均分 reward 并共享 rollout_id 保住总权重。",
+    },
+    {
+      id: "s4", title: "先装箱后分发：每 DP 一 Box", sym: "build_dp_schedule()",
+      active: ["rm", "dpsched", "train_actor"], context: ["driver"], edges: ["e-rm-dp", "e-dp-tr"],
+      snippet: "dpsched", hl: [2, 4, 6], badNote: "未补齐 dp×mb_group 会导致 PP 同步死锁",
+      summary: "结论：Rollout 侧按先装箱后分发产出每 DP rank 一只 Box，训练侧再解包并执行 CP 切片。",
+    },
+    {
+      id: "s5", title: "多 Tag 切换与 CP Loss 缩放", sym: "train_actor / loss_function",
+      active: ["train_actor", "backuper"], context: ["dpsched"], edges: ["e-tr-bk"],
+      snippet: "loss", hl: [3, 5, 7], badNote: "loss.py:1211 注释写除 cp_size 实代码为乘法",
+      summary: "结论：ref/teacher/old_actor 共用活模型内存按 tag H2D 切换，per-rollout 乘 dp_with_cp 抵消平均。",
+    },
+    {
+      id: "s6", title: "从 CPU 备份分桶同步权重", sym: "update_weights()",
+      active: ["backuper", "hf_iter", "sync"], context: ["train_actor", "vllm"], edges: ["e-bk-hf", "e-hf-sync", "e-sync-vllm"],
+      snippet: "sync", hl: [2, 4, 7], badNote: "用 gather_object 而非 all_gather_object 重建 PG 后崩",
+      summary: "结论：权重同步从 TensorBackuper 读 CPU 备份，经 HF 分桶转换后走 CUDA IPC 或 NCCL 广播入 vLLM。",
+    },
+    {
+      id: "s7", title: "三 Tag 恢复与版本校验边界", sym: "onload_weights / onload_kv",
+      active: ["sync", "vllm", "guard"], context: ["driver", "router"], edges: ["e-sync-vllm", "e-vllm-gd"],
+      snippet: "onload", hl: [2, 3, 4], badNote: "weight_version 仅作 CI 校验，不解决并发准入",
+      summary: "结论：先恢复 weights 再同步权重、最后恢复 kv_cache/cuda_graph 压平峰值；多模型仅单可更新。",
+    },
+  ];
+
+  const SNIPPETS = {
+    pg: {
+      title: "placement_group.py & rollout.py",
+      links: [
+        { label: "placement_group#L80-109", url: URLS.pgAlloc },
+        { label: "placement_group#L112-120", url: URLS.pgTrain },
+        { label: "rollout#L105-133", url: URLS.srvStart },
+      ],
+      lines: [
+        { code: "# [placement_group.py#L80-109,112-120]", nodes: ["pg"] },
+        { code: "pg = placement_group(bundles, strategy='PACK')", nodes: ["pg"] },
+        { code: "order = sort_by_ip_and_gpu_id(info_actors)", nodes: ["pg"] },
+        { code: "train_actor.options(num_gpus=0.4)  # 调度记账", nodes: ["pg", "train_actor"] },
+        { code: "# [ray/rollout.py#L105-133]", nodes: ["vllm"] },
+        { code: "vllm_actor.options(num_gpus=0.2, num_cpus=0.2)", nodes: ["pg", "vllm"] },
+        { code: "needs_offload = off_roll and start < train_gpus", nodes: ["driver", "vllm"] },
+      ],
+    },
+    cfg: {
+      title: "train_actor.py & megatron actor.py",
+      links: [
+        { label: "train_actor#L121-124", url: URLS.pushCfg },
+        { label: "actor#L92-97", url: URLS.actorCfg },
+      ],
+      lines: [
+        { code: "# [megatron_utils/actor.py#L92-97]", nodes: ["train_actor"] },
+        { code: "cfg = {'dp_size': dp, 'cp_size': cp,", nodes: ["train_actor"] },
+        { code: "       'vpp_size': vpp, 'mb_group': mb_grp}", nodes: ["train_actor", "dpsched"] },
+        { code: "# [ray/train_actor.py#L121-124]", nodes: ["rm"] },
+        { code: "if is_rank0:", nodes: ["train_actor"] },
+        { code: "    rm.set_train_parallel_config.remote(cfg)", nodes: ["rm", "dpsched"] },
+      ],
+    },
+    agent: {
+      title: "agent/adapters/common.py",
+      links: [
+        { label: "common#L108-132", url: URLS.sessId },
+        { label: "common#L222-285", url: URLS.callVllm },
+      ],
+      lines: [
+        { code: "# [adapters/common.py#L108-132,222-285]", nodes: ["adapter"] },
+        { code: "sid = request_session_id(req, body)", nodes: ["adapter"] },
+        { code: "if sid and sid != 'default':", nodes: ["adapter", "router"] },
+        { code: "    headers['x-session-id'] = sid", nodes: ["router"] },
+        { code: "resp = post(vllm_url + '/inference/v1/generate')", nodes: ["router", "vllm"] },
+        { code: "return TurnRecord(prompt_ids, out_ids, logprobs)", nodes: ["adapter", "vllm"] },
+      ],
+    },
+    fanout: {
+      title: "agent/trajectory.py",
+      links: [
+        { label: "trajectory#L85-151", url: URLS.mergeTurns },
+        { label: "trajectory#L177-208", url: URLS.fanOut },
+      ],
+      lines: [
+        { code: "# [agent/trajectory.py#L177-208]", nodes: ["adapter"] },
+        { code: "k = len(segments)", nodes: ["adapter"] },
+        { code: "per_seg_reward = float(reward) / max(1, k)", nodes: ["adapter", "rm"] },
+        { code: "shared_rid = sample.index if rid is None else rid", nodes: ["rm", "dpsched"] },
+        { code: "for i, seg in enumerate(segments):", nodes: ["adapter"] },
+        { code: "    sub = sample if i == 0 else copy.copy(sample)", nodes: ["adapter", "dpsched"] },
+        { code: "    sub.rollout_id = shared_rid", nodes: ["dpsched"] },
+      ],
+    },
+    dpsched: {
+      title: "utils/dp_schedule.py & ray/rollout.py",
+      links: [
+        { label: "dp_schedule#L66-191", url: URLS.dpSched },
+        { label: "rollout#L649-744", url: URLS.convData },
+      ],
+      lines: [
+        { code: "# [utils/dp_schedule.py#L66-191]", nodes: ["dpsched"] },
+        { code: "groups = group_by_rollout_id(samples)", nodes: ["rm", "dpsched"] },
+        { code: "bins = pack_first_fit(step, max_tok * cp_size)", nodes: ["dpsched"] },
+        { code: "pad_to_multiple(bins, dp * mb_group_if_vpp)", nodes: ["dpsched"] },
+        { code: "assign = kk_balance(bins, dp) if bal else rr", nodes: ["dpsched"] },
+        { code: "return [Box(ray.put(shard)) for shard in assign]", nodes: ["dpsched", "train_actor"] },
+      ],
+    },
+    loss: {
+      title: "megatron_utils/actor.py & loss.py",
+      links: [
+        { label: "actor#L433-558", url: URLS.trainActor },
+        { label: "loss#L1140-1242", url: URLS.lossFunc },
+      ],
+      lines: [
+        { code: "# [megatron_utils/actor.py#L433-558]", nodes: ["train_actor", "backuper"] },
+        { code: "self._switch_model('ref')  # H2D restore", nodes: ["backuper", "train_actor"] },
+        { code: "self._switch_model('actor')", nodes: ["backuper", "train_actor"] },
+        { code: "# [megatron_utils/loss.py#L1211-1220]", nodes: ["train_actor"] },
+        { code: "if not args.calculate_per_token_loss:", nodes: ["train_actor"] },
+        { code: "    loss = loss * n_mb / step_gbs * dp_with_cp", nodes: ["train_actor"] },
+        { code: "else: loss = loss * cp_size  # 注释误写 divide", nodes: ["train_actor"] },
+      ],
+    },
+    sync: {
+      title: "actor.py & update_weight_from_tensor.py",
+      links: [
+        { label: "actor#L587-646", url: URLS.actorUpd },
+        { label: "from_tensor#L127-383", url: URLS.updIpc },
+      ],
+      lines: [
+        { code: "# [megatron_utils/actor.py#L587-646]", nodes: ["train_actor", "backuper"] },
+        { code: "if offload_train: reload_process_groups()", nodes: ["train_actor", "guard"] },
+        { code: "local_w = weights_backuper.get('actor')", nodes: ["backuper", "hf_iter"] },
+        { code: "# [update_weight_from_tensor.py#L367-383]", nodes: ["sync"] },
+        { code: "info, refs = _build_ipc_update_info(hf_chunk)", nodes: ["hf_iter", "sync"] },
+        { code: "dist.all_gather_object(gathered, payload, grp)", nodes: ["sync"] },
+        { code: "engine.update_weights_from_tensor.remote(merged)", nodes: ["sync", "vllm"] },
+      ],
+    },
+    onload: {
+      title: "train.py & ray/rollout.py",
+      links: [
+        { label: "train#L91-96", url: URLS.trainOnload },
+        { label: "rollout#L328-341", url: URLS.onloadW },
+        { label: "rollout#L343-348", url: URLS.onloadKv },
+      ],
+      lines: [
+        { code: "# [train.py#L91-96] 三 Tag 两段恢复防峰值叠加", nodes: ["driver", "vllm"] },
+        { code: "rollout_mgr.onload_weights.remote()  # weights", nodes: ["vllm", "guard"] },
+        { code: "actor_model.update_weights()         # 灌新权", nodes: ["sync", "vllm"] },
+        { code: "rollout_mgr.onload_kv.remote()       # kv+graph", nodes: ["vllm", "guard"] },
+        { code: "# weight_version 仅作 CI 校验，不控并发准入", nodes: ["guard"] },
+      ],
+    },
+  };
+
+  const AGENT_SNIPPET = {
+    title: "trajectory.py & dp_schedule.py",
+    links: [
+      { label: "trajectory#L85-151", url: URLS.mergeTurns },
+      { label: "trajectory#L177-208", url: URLS.fanOut },
+      { label: "dp_schedule#L66-191", url: URLS.dpSched },
+    ],
+    lines: [
+      { code: "# [trajectory.py#L85-151] 前缀漂移截断清零", nodes: ["ag_t1", "ag_t2"] },
+      { code: "if diverged_inside_prev_output:", nodes: ["ag_t2"] },
+      { code: "    del ids[matched_len:]; mask[s:m] = 0", nodes: ["ag_t2"] },
+      { code: "# [trajectory.py#L177-208] Fan-Out 共享 rid", nodes: ["ag_t3"] },
+      { code: "per_seg_r = float(reward) / max(1, k)", nodes: ["ag_t3", "ag_norm"] },
+      { code: "rollout_mask_sums = sum_sibling_masks(rid)", nodes: ["ag_norm", "ag_loss"] },
+      { code: "boxes = build_dp_schedule(groups, dp, vpp)", nodes: ["ag_dp"] },
+    ],
+  };
+
+  const LIFECYCLE_SNIPPET = {
+    title: "train.py & train_async.py",
+    links: [
+      { label: "train#L67-99", url: URLS.trainLoop },
+      { label: "train_async#L35-43", url: URLS.asyncLoop },
+      { label: "train_async#L69-73", url: URLS.asyncSync },
+    ],
+    lines: [
+      { code: "# [train.py#L67-99] Sync Colocate 时分复用", nodes: ["lc_coloc"] },
+      { code: "data = rm.generate(rid); rm.offload_rollout()", nodes: ["lc_coloc"] },
+      { code: "actor.async_train(rid, data)  # 内含 wake/sleep", nodes: ["lc_coloc"] },
+      { code: "rm.onload_weights(); actor.update_weights()", nodes: ["lc_tags"] },
+      { code: "rm.onload_kv()  # 最后恢复 kv_cache+cuda_graph", nodes: ["lc_tags"] },
+      { code: "# [train_async.py#L35-43,69-73] Disagg 重叠", nodes: ["lc_async"] },
+      { code: "assert not args.colocate  # 与时分复用互斥", nodes: ["lc_async"] },
+      { code: "ray.get(next_future)      # 更新前必排空在途", nodes: ["lc_barrier"] },
+    ],
+  };
+
+  const WEIGHT_SNIPPET = {
+    title: "tensor_backper.py & update_weight/*",
+    links: [
+      { label: "backper#L42-74", url: URLS.backuper },
+      { label: "from_tensor#L127-383", url: URLS.updIpc },
+      { label: "from_dist#L43-482", url: URLS.updDist },
+    ],
+    lines: [
+      { code: "# [tensor_backper.py#L42-74] CPU Pinned 备份", nodes: ["wt_cpu"] },
+      { code: "cpu_t = empty_like(p, device='cpu', pin=True)", nodes: ["wt_cpu"] },
+      { code: "# [hf_weight_iterator_*] raw / bridge 分桶", nodes: ["wt_iter"] },
+      { code: "chunks = hf_iter.get_hf_weight_chunks(local_w)", nodes: ["wt_cpu", "wt_iter"] },
+      { code: "# [from_tensor] Colocate: all_gather_object", nodes: ["wt_ipc"] },
+      { code: "dist.all_gather_object(out, ipc_pay, grp)", nodes: ["wt_ipc", "wt_vllm"] },
+      { code: "# [from_distributed] 跨机: NCCL 按 PP 广播", nodes: ["wt_nccl"] },
+      { code: "nccl_engine.trainer_send_weights(bucket)", nodes: ["wt_nccl", "wt_vllm"] },
+    ],
+  };
+
+  const FAULTS = [
+    { cat: "hard_error", combo: "train_async.py + colocate=True", target: ["wt_nccl", "wt_ipc"], url: URLS.asyncLoop, reason: "train_async.py 显式 assert not args.colocate，流水线重叠与同卡时分复用互斥。", fix: "改用独立推理卡（disaggregated）或切回 train.py 同步循环。" },
+    { cat: "hard_error", combo: "重载 PG 后调 gather_object", target: ["wt_ipc"], url: URLS.updIpc, reason: "仅 all_gather_object 为 ReloadableProcessGroup 打了补丁，gather_object 在重建后失败。", fix: "保持源码的 dist.all_gather_object 汇集 IPC payload。" },
+    { cat: "hard_error", combo: "allgather_cp 某 rank 无 token", target: ["wt_cpu"], url: URLS.lossDeadlock, reason: "空 loss rank 若跳过 backward，会导致其他 CP rank 在 gather 反向时死锁。", fix: "loss.py:1208 注入 0 * logits.sum() 强制参与反向。" },
+    { cat: "hard_error", combo: "HF 权重走 raw 模式加载 ckpt", target: ["wt_iter"], url: URLS.loadCkpt, reason: "load_checkpoint 的 HF 路径只支持 megatron_to_hf_mode == 'bridge'。", fix: "从 HF 初始化时切 bridge 模式，或离线转 torch_dist。" },
+    { cat: "silent_shift", combo: "loss.py:1211 注释与实现相反", target: ["wt_cpu"], url: URLS.lossFunc, reason: "注释写 'divide by cp_size'，实际代码执行乘法抵消 DP×CP 梯度平均。", fix: "改写自定义 loss 缩放时以代码乘法逻辑和 cp_utils 归约为准。" },
+    { cat: "silent_shift", combo: "keep_old_actor 叠多份 CPU 副本", target: ["wt_cpu"], url: URLS.keepOld, reason: "actor/ref/teacher/old_actor/rollout_actor 均驻留 pinned CPU，且无内存上限检查。", fix: "按模型参数量×tag 数预留主机内存，避免 Host OOM。" },
+    { cat: "silent_shift", combo: "Fan-Out 样本长度不齐触发组退化", target: ["wt_vllm"], url: URLS.rewNorm, reason: "rewards.shape[-1] != n*bs 时 _post_process_rewards 退回 (1, N) 整批单组归一化。", fix: "Agent fan-out 后关注归一化粒度，必要时自定义 RM/advantage。" },
+    { cat: "silent_shift", combo: "onload_kv 早于 update_weights", target: ["wt_vllm", "wt_ipc"], url: URLS.trainOnload, reason: "KV cache 与 CUDA Graph 提前占满显存，与权重同步临时桶叠加易 OOM。", fix: "严守 train.py:91-96 顺序：onload_weights→update→onload_kv。" },
+    { cat: "unimpl_bound", combo: "多模型同时接收权重更新", target: ["wt_vllm"], url: URLS.vllmCfg, reason: "_get_updatable_server 只取首个 update_weights=True 服务，源码注明暂不支持多模型更新。", fix: "冻结 ref/reward 模型（update_weights=False），只更新单个 actor。" },
+    { cat: "unimpl_bound", combo: "权重更新与生成并发/版本准入", target: ["wt_nccl", "wt_vllm"], url: URLS.asyncSync, reason: "train_async 更新前强制 ray.get 排空；weight_version 仅作 CI 校验无准入协议。", fix: "需真全异步版本准入时须在 rollout 队列外另建版本门控。" },
+  ];
+
+  // --- Pure domain calculation functions (exported on globalThis.__VISUAL_MODEL__) ---
+
+  function computePlacement(nTrainGpus, nRolloutGpus, colocate) {
+    const trainGpus = Math.max(1, Number(nTrainGpus) || 8);
+    const rolloutGpus = colocate ? trainGpus : Math.max(1, Number(nRolloutGpus) || 8);
+    const totalGpus = colocate ? trainGpus : trainGpus + rolloutGpus;
+    const rolloutOffset = colocate ? 0 : trainGpus;
+    return {
+      totalGpus,
+      trainGpus,
+      rolloutGpus,
+      rolloutOffset,
+      trainActorGpuReq: 0.4,
+      vllmActorGpuReq: 0.2,
+      needsOffload: Boolean(colocate),
+      enableMemorySaver: Boolean(colocate),
+      mode: colocate ? "sync_colocate" : "disaggregated",
+    };
+  }
+
+  function simulateTrajectory(mode, kSegments, baseReward) {
+    const k = mode === "compact_fanout" ? Math.max(2, Math.min(4, Number(kSegments) || 2)) : 1;
+    const reward = Number(baseReward);
+    const turns = [
+      { id: "T1", promptTok: 120, outTok: 48, meanLogp: -0.42, toolTok: 0 },
+      { id: "T2", promptTok: 210, outTok: 64, meanLogp: -0.31, toolTok: 42 },
+      { id: "T3", promptTok: 310, outTok: 52, meanLogp: -0.58, toolTok: 36 },
+    ];
+    let segments = [];
+    if (mode === "normal") {
+      segments = [{
+        segIdx: 0,
+        promptTok: 120,
+        respTok: 48 + 42 + 64 + 36 + 52,
+        maskOnes: 48 + 64 + 52,
+        maskZeros: 42 + 36,
+        meanLogp: -0.43,
+        reward,
+      }];
+    } else if (mode === "drift_mid") {
+      // Prefix diverged inside T1 output at matched_len=28; truncated tail and masked [0:28]
+      segments = [{
+        segIdx: 0,
+        promptTok: 120,
+        respTok: 28 + 38 + 64 + 36 + 52,
+        maskOnes: 64 + 52,
+        maskZeros: 28 + 38 + 36,
+        truncatedTok: 20,
+        maskedPrefixTok: 28,
+        meanLogp: -0.44,
+        reward,
+      }];
+    } else {
+      const perR = reward / k;
+      const baseMasks = [48, 64, 52, 40];
+      for (let i = 0; i < k; i++) {
+        const m1 = baseMasks[i % baseMasks.length];
+        segments.push({
+          segIdx: i,
+          promptTok: 120 + i * 70,
+          respTok: m1 + 32,
+          maskOnes: m1,
+          maskZeros: 32,
+          meanLogp: Number((-0.35 - 0.09 * i).toFixed(2)),
+          reward: perR,
+        });
+      }
+    }
+    const rolloutMaskSum = segments.reduce((a, s) => a + s.maskOnes, 0);
+    const allLogpNonPositive = turns.every((t) => t.meanLogp <= 0) && segments.every((s) => s.meanLogp <= 0);
+    return {
+      mode,
+      k,
+      baseReward: reward,
+      perSegmentReward: reward / k,
+      rolloutMaskSum,
+      naiveWeightInflation: k,
+      turns,
+      segments,
+      allLogpNonPositive,
+    };
+  }
+
+  function computeDpSchedule(numRollouts, globalBatchSize, dpSize, vppSize, mbGroup, segLengths, maxTokensPerGpu, cpSize, balanceData) {
+    const gbs = Math.max(1, globalBatchSize);
+    const dp = Math.max(1, dpSize);
+    const alignUnit = dp * (vppSize > 1 ? Math.max(1, mbGroup) : 1);
+    const numSteps = Math.floor(numRollouts / gbs);
+    const keptRollouts = numSteps * gbs;
+    const droppedRollouts = numRollouts - keptRollouts;
+    const cap = Math.max(64, maxTokensPerGpu * Math.max(1, cpSize));
+
+    const activeLengths = segLengths.length > keptRollouts ? segLengths.slice(0, keptRollouts) : [...segLengths];
+    const droppedLengths = segLengths.length > keptRollouts ? segLengths.slice(keptRollouts) : [];
+    const keptTokenSum = activeLengths.reduce((a, x) => a + x, 0);
+    const droppedTokenSum = droppedLengths.reduce((a, x) => a + x, 0);
+
+    const sorted = [...activeLengths].sort((a, b) => b - a);
+    const bins = [];
+    for (const len of sorted) {
+      let placed = false;
+      for (let i = 0; i < bins.length; i++) {
+        if (bins[i].sum + len <= cap) {
+          bins[i].items.push(len);
+          bins[i].sum += len;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) bins.push({ items: [len], sum: len, pad: false });
+    }
+    const rawBins = bins.length;
+    while (bins.length % alignUnit !== 0) {
+      bins.push({ items: [], sum: 0, pad: true });
+    }
+    const mbPerRank = bins.length / dp;
+    const rankBins = Array.from({ length: dp }, () => []);
+    const rankSums = Array.from({ length: dp }, () => 0);
+
+    if (balanceData) {
+      // Greedy LPT / KK-style balanced assignment respecting equal mbPerRank
+      const ordered = [...bins].sort((a, b) => b.sum - a.sum);
+      for (const b of ordered) {
+        let bestR = -1;
+        let bestSum = Infinity;
+        for (let r = 0; r < dp; r++) {
+          if (rankBins[r].length < mbPerRank && rankSums[r] < bestSum) {
+            bestSum = rankSums[r];
+            bestR = r;
+          }
+        }
+        rankBins[bestR].push(b);
+        rankSums[bestR] += b.sum;
+      }
+    } else {
+      bins.forEach((b, idx) => {
+        const r = idx % dp;
+        rankBins[r].push(b);
+        rankSums[r] += b.sum;
+      });
+    }
+
+    const maxLoad = Math.max(...rankSums, 1);
+    const avgLoad = rankSums.reduce((a, x) => a + x, 0) / dp;
+    return {
+      numSteps,
+      keptRollouts,
+      droppedRollouts,
+      activeLengths,
+      droppedLengths,
+      keptTokenSum,
+      droppedTokenSum,
+      cap,
+      alignUnit,
+      rawBins,
+      paddedBins: bins.length,
+      mbPerRank,
+      rankBins,
+      rankSums,
+      imbalanceRatio: avgLoad > 0 ? maxLoad / avgLoad : 1,
+    };
+  }
+
+  function computeLossScale(numMicrobatches, stepGlobalBatchSize, dpSize, cpSize, perTokenLoss) {
+    const dpWithCp = dpSize * cpSize;
+    if (!perTokenLoss) {
+      return {
+        mode: "per_rollout_mean",
+        factor: (numMicrobatches / stepGlobalBatchSize) * dpWithCp,
+        dpWithCp,
+        commentMismatch: true,
+      };
+    }
+    return {
+      mode: "per_token_loss",
+      factor: cpSize,
+      dpWithCp,
+      commentMismatch: true,
+    };
+  }
+
+  function computeLifecycleMetrics(colocate, interval, nTrainGpus, nRolloutGpus) {
+    const place = computePlacement(nTrainGpus, nRolloutGpus, colocate);
+    const updInt = Math.max(1, Number(interval) || 1);
+    return {
+      colocate: Boolean(colocate),
+      asyncAllowed: !colocate,
+      totalGpus: place.totalGpus,
+      needsOffload: place.needsOffload,
+      updateInterval: colocate ? 1 : updInt,
+      maxStaleness: colocate ? 0 : updInt - 1,
+      offloadSwitchesPerStep: colocate ? 4 : 0,
+      hasVersionAdmission: false,
+    };
+  }
+
+  function computeWeightSyncLedger(modelParamsB, activeTags, bufferMiB, tpSize, ppSize, pathMode) {
+    const paramsB = Math.max(1, Number(modelParamsB) || 32);
+    const fullModelGiB = paramsB * 2; // BF16 2B/param schematic estimate
+    const shardFactor = Math.max(1, (Number(tpSize) || 2) * (Number(ppSize) || 2));
+    const localShardGiB = fullModelGiB / shardFactor;
+    const tags = Array.isArray(activeTags) && activeTags.length ? activeTags : ["actor"];
+    const cpuBackupPerRankGiB = localShardGiB * tags.length;
+    const totalCpuClusterGiB = fullModelGiB * tags.length;
+    const bufGiB = Math.max(64, Number(bufferMiB) || 512) / 1024;
+    const numBuckets = Math.max(1, Math.ceil(fullModelGiB / bufGiB));
+    const isIpc = pathMode === "ipc";
+    const usesIpc = pathMode === "ipc" || pathMode === "hybrid";
+    const stagingFactor = usesIpc ? 1.5 : 1.0; // Illustrative 1.5x staging for IPC weight_refs hold until ipc_collect
+    return {
+      modelParamsB: paramsB,
+      fullModelGiB,
+      localShardGiB,
+      numTags: tags.length,
+      tags,
+      cpuBackupPerRankGiB,
+      totalCpuClusterGiB,
+      bufferMiB: Math.max(64, Number(bufferMiB) || 512),
+      numBuckets,
+      pathMode,
+      stagingFactor,
+      transportLabel: isIpc ? "CUDA IPC (同机句柄)" : (pathMode === "nccl" ? "NCCL Broadcast (跨机)" : "IPC + NCCL 混合"),
+      peakTransferBufGiB: Math.min(fullModelGiB, bufGiB * stagingFactor),
+    };
+  }
+
+  globalThis.__VISUAL_MODEL__ = {
+    VIEWS: ["arch", "agent", "lifecycle", "weight"],
+    STEPS,
+    SNIPPETS,
+    AGENT_SNIPPET,
+    LIFECYCLE_SNIPPET,
+    WEIGHT_SNIPPET,
+    FAULTS,
+    ARCH_NODES,
+    EXTRA_NODES,
+    URLS,
+    computePlacement,
+    simulateTrajectory,
+    computeDpSchedule,
+    computeLossScale,
+    computeLifecycleMetrics,
+    computeWeightSyncLedger,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "arch",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    // View 2: Agent & DP
+    trajMode: "compact_fanout",
+    kSeg: 2,
+    dpSize: 2,
+    vppSize: 2,
+    balanceData: true,
+    // View 3: Lifecycle
+    lcInterval: 2,
+    lcTrainGpus: 8,
+    lcRolloutGpus: 8,
+    // View 4: Weight & Faults
+    modelB: 32,
+    tagRef: true,
+    tagTeacher: false,
+    tagOld: true,
+    syncPath: "ipc",
+    hfMode: "raw",
+    bufMiB: 512,
+    faultIdx: 0,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (["arch", "agent", "lifecycle", "weight"].includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (["normal", "drift_mid", "compact_fanout"].includes(q.get("tmode"))) state.trajMode = q.get("tmode");
+    if ([2, 3, 4].includes(Number(q.get("k")))) state.kSeg = Number(q.get("k"));
+    if ([2, 4].includes(Number(q.get("dp")))) state.dpSize = Number(q.get("dp"));
+    if ([1, 2].includes(Number(q.get("vpp")))) state.vppSize = Number(q.get("vpp"));
+    if (q.has("bal")) state.balanceData = q.get("bal") !== "0";
+    if ([1, 2, 4].includes(Number(q.get("int")))) state.lcInterval = Number(q.get("int"));
+    if ([7, 32, 72].includes(Number(q.get("mb")))) state.modelB = Number(q.get("mb"));
+    if (q.has("ref")) state.tagRef = q.get("ref") !== "0";
+    if (q.has("tea")) state.tagTeacher = q.get("tea") === "1";
+    if (q.has("old")) state.tagOld = q.get("old") !== "0";
+    if (["ipc", "nccl", "hybrid"].includes(q.get("path"))) state.syncPath = q.get("path");
+    if (["raw", "bridge"].includes(q.get("hf"))) state.hfMode = q.get("hf");
+    if ([256, 512, 1024].includes(Number(q.get("buf")))) state.bufMiB = Number(q.get("buf"));
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function formatUrlFile(url) {
+    const m = String(url || "").match(/\/blob\/[0-9a-f]{40}\/(.+)$/);
+    if (!m) return "GitHub";
+    const parts = m[1].split("/");
+    return parts.length > 2 ? parts.slice(-2).join("/") : m[1];
+  }
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function renderCodeWindow(sn, hlList) {
+    const hlSet = new Set(hlList || []);
+    const linksHtml = (sn.links || []).map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.label)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>${esc(sn.title)}</span>
+          <div class="code-links">${linksHtml}</div>
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码边界详情";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "跳转视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>应对：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2400);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderArchView() {
+    const st = STEPS[state.step];
+    const activeSet = new Set(st.active);
+    const contextSet = new Set(st.context);
+    const edgeSet = new Set(st.edges);
+
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : `<span class="badge terra">4 类状态 · 3 条显式交界</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const edges = [
+      { id: "e-drv-pg", d: "M 156 70 L 184 70" },
+      { id: "e-pg-vllm", d: "M 224 96 L 224 255 L 84 255 L 84 296" },
+      { id: "e-pg-tr", d: "M 284 96 L 284 296" },
+      { id: "e-ad-rt", d: "M 436 96 L 436 152" },
+      { id: "e-rt-vllm", d: "M 360 176 L 148 176 L 148 296" },
+      { id: "e-ad-rm", d: "M 512 62 L 544 62" },
+      { id: "e-rm-dp", d: "M 690 70 L 718 70" },
+      { id: "e-tr-rm", d: "M 326 296 L 326 220 L 528 220 L 528 82 L 544 82" },
+      { id: "e-dp-tr", d: "M 838 96 L 838 255 L 354 255 L 354 296" },
+      { id: "e-tr-bk", d: "M 382 329 L 414 329" },
+      { id: "e-bk-hf", d: "M 562 329 L 594 329" },
+      { id: "e-hf-sync", d: "M 718 329 L 744 329" },
+      { id: "e-sync-vllm", d: "M 838 362 L 838 398 L 136 398 L 136 362" },
+      { id: "e-vllm-gd", d: "M 68 362 L 68 414" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? "#B5765C" : "#849D87";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 1.8}" opacity="${on ? 1 : 0.28}" class="${on ? "flow-line" : ""}" marker-end="url(#arr-${on ? "on" : "dim"})"/>`;
+    }).join("");
+
+    const badBugs = state.bad ? [
+      { x: 26, y: 118, w: 148, txt: "PG 未排序→TP/PP 错卡", steps: [0] },
+      { x: 700, y: 120, w: 128, txt: "未共享 rid→权重 ×k", steps: [3, 4] },
+      { x: 214, y: 370, w: 168, txt: "注释写除实为乘 cp_size", steps: [5] },
+      { x: 668, y: 370, w: 156, txt: "gather_obj 重建 PG 崩", steps: [6, 7] },
+    ].map((b) => {
+      const on = b.steps.includes(state.step);
+      return `
+      <g class="${on ? "fault-pulse" : ""}" opacity="${on ? 1 : 0.26}">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="18" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 12.5}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `;
+    }).join("") : "";
+
+    const nodesSvg = ARCH_NODES.map((n) => {
+      const col = PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet);
+      const tkey = regTip(`n_${n.id}`, n.label, [["归属", n.status], ["平面", n.plane.toUpperCase()], ["符号", n.micro]]);
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + (n.h > 56 ? 26 : 21)}" text-anchor="middle" font-size="11.4" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + (n.h > 56 ? 46 : 38)}" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 482" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="202" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="29" font-size="11.2" font-weight="700" fill="#172B1C">CPU 控制面与协议边界 · Ray 编排 / Agent HTTP 适配 / RolloutManager 与 DP 调度</text>
+
+        <rect x="10" y="266" width="860" height="206" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="856" y="285" text-anchor="end" font-size="11.2" font-weight="700" fill="#0C1E11">GPU 执行面与显存边界 · vLLM / Megatron / TensorBackuper / 权重同步</text>
+
+        <line x1="20" y1="238" x2="860" y2="238" stroke="#C68E74" stroke-width="1.3" stroke-dasharray="6 4"/>
+        <rect x="336" y="229" width="208" height="17" rx="8" fill="#B5765C"/>
+        <text x="440" y="241" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">显式通信边界：Ray Box · HTTP · IPC/NCCL</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBugs}
+      </svg>
+    `;
+    document.getElementById("canvas-extra").innerHTML = "";
+
+    const sn = SNIPPETS[st.snippet];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>状态交接剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">${renderCodeWindow(sn, st.hl)}</div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderAgentView() {
+    const tr = simulateTrajectory(state.trajMode, state.kSeg, 1.0);
+    // Concrete synthetic rollout lengths (tagged 示意数据) for 10 rollouts, gbs=8 -> 8 kept, 2 trailing dropped
+    const baseLens = tr.mode === "compact_fanout"
+      ? [320, 280, 510, 440, 260, 390, 470, 310, 240, 360]
+      : [480, 620, 540, 390, 710, 420, 580, 460, 290, 350];
+    const sched = computeDpSchedule(10, 8, state.dpSize, state.vppSize, 2, baseLens, 1024, 1, state.balanceData);
+    const lossScale = computeLossScale(sched.mbPerRank, 8, state.dpSize, 2, false);
+    const unsharedBad = state.bad && tr.k > 1;
+
+    document.getElementById("canvas-l0").textContent = tr.mode === "compact_fanout"
+      ? (unsharedBad ? `拆出 k=${tr.k} 段若未共享 rid，轨迹权重膨胀 ${tr.k}.0×` : `压缩拆出 k=${tr.k} 段共享 rollout_id，先装箱后分 DP Box`)
+      : (tr.mode === "drift_mid" ? "前缀漂移截断旧输出并清零 mask/logp" : "多轮连续前缀合并，工具返回设 loss_mask=0");
+
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">示意数据 · logp≤0</span>`,
+      `<span class="badge terra">k=${tr.k} · mask总和=${tr.rolloutMaskSum}</span>`,
+      `<span class="badge sage">DP=${state.dpSize} · 每rank ${sched.mbPerRank} mbs</span>`,
+      unsharedBad ? `<span class="badge rust">未共享 rid=0..${tr.k - 1}→权重膨胀 ${tr.naiveWeightInflation}.0×</span>` : (state.bad ? `<span class="badge rust">坏状态对照：单组归一化退化</span>` : ""),
+    ].join("");
+    document.getElementById("summary-bar").textContent = unsharedBad
+      ? `结论：坏状态下 ${tr.k} 段各自独立 rid=0..${tr.k - 1} 并以自身 mask 作分母，轨迹总权重膨胀至 ${tr.k}.0×；DP 装箱丢弃尾部 ${sched.droppedRollouts} 条（${sched.droppedTokenSum} tok），保留 ${sched.keptTokenSum} tok 补齐至 ${sched.paddedBins} 个微批。`
+      : `结论：Fan-Out 拆出 ${tr.k} 段均分 R/${tr.k} 并共享 rid=0 与 rollout_mask_sums=${tr.rolloutMaskSum}，DP 装箱保留 ${sched.keptRollouts} 条（${sched.keptTokenSum} tok，丢弃尾部 ${sched.droppedRollouts} 条）补齐至 ${sched.paddedBins} 个微批（不均比 ${sched.imbalanceRatio.toFixed(2)}×）。`;
+
+    const segY = 128;
+    const segW = Math.min(250, Math.floor((540 - (tr.segments.length - 1) * 10) / tr.segments.length));
+    const segCards = tr.segments.map((sg, idx) => {
+      const x = 24 + idx * (segW + 10);
+      const ridLabel = unsharedBad ? `rid=${idx} (未共享)` : "rid=0 (共享)";
+      const denomVal = unsharedBad ? sg.maskOnes : tr.rolloutMaskSum;
+      const tk = regTip(`seg_${idx}`, `TokenSegment #${idx}`, [
+        ["rollout_id", ridLabel],
+        ["reward", sg.reward.toFixed(2)],
+        ["loss_mask=1", `${sg.maskOnes} tok`],
+        ["loss 分母", unsharedBad ? `${denomVal} (独立→权重×${tr.k})` : `${denomVal} (rollout_mask_sums)`],
+        ["mean logp", `${sg.meanLogp.toFixed(2)} (≤0)`],
+      ]);
+      const col = unsharedBad ? PAL.rust : PAL.terra;
+      const narrow = segW < 150;
+      const line1 = narrow
+        ? `Seg#${idx} ${unsharedBad ? `rid=${idx}(未共享)` : "rid=0(共享)"}`
+        : `Seg #${idx} · ${unsharedBad ? `rid=${idx}(未共享)` : "rid=0(共享)"} · R=${sg.reward.toFixed(2)}`;
+      const line2 = narrow
+        ? `R=${sg.reward.toFixed(2)} | m1:${sg.maskOnes} m0:${sg.maskZeros}`
+        : `mask=1:${sg.maskOnes} | 0:${sg.maskZeros}`;
+      const line3 = narrow
+        ? `lp=${sg.meanLogp.toFixed(2)} | den=${denomVal}`
+        : `logp=${sg.meanLogp.toFixed(2)} | denom=${denomVal}`;
+      return `
+        <g class="fx-node fx-active" data-node-id="ag_t3" data-tip="${tk}">
+          <rect x="${x}" y="${segY}" width="${segW}" height="62" rx="7" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.8"/>
+          <text x="${x + segW / 2}" y="${segY + 18}" text-anchor="middle" font-size="${narrow ? 9.1 : 9.8}" font-weight="700" fill="${col.text}">${esc(line1)}</text>
+          <text x="${x + segW / 2}" y="${segY + 36}" text-anchor="middle" font-size="${narrow ? 8.6 : 9.3}" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(line2)}</text>
+          <text x="${x + segW / 2}" y="${segY + 52}" text-anchor="middle" font-size="${narrow ? 8.6 : 9.1}" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(line3)}</text>
+        </g>
+      `;
+    }).join("");
+
+    const dpColW = Math.floor((832 - (state.dpSize - 1) * 12) / state.dpSize);
+    const maxRankSum = Math.max(...sched.rankSums, 1);
+    const dpCards = sched.rankBins.map((bins, r) => {
+      const x = 24 + r * (dpColW + 12);
+      const y = 264;
+      const sum = sched.rankSums[r];
+      const barW = Math.max(24, Math.round(((dpColW - 24) * sum) / maxRankSum));
+      const tk = regTip(`dpb_${r}`, `DP Rank ${r} · Box`, [
+        ["microbatches", `${bins.length}`],
+        ["token 总和", `${sum}`],
+        ["策略", state.balanceData ? "KK 均衡" : "轮转分配"],
+      ]);
+      const binPills = bins.slice(0, 4).map((b, bi) => {
+        const pw = Math.floor((dpColW - 24 - 12) / Math.min(4, bins.length));
+        const bx = x + 12 + bi * (pw + 4);
+        return `
+          <rect x="${bx}" y="${y + 42}" width="${pw}" height="24" rx="4" fill="${b.pad ? "#E8E6EC" : "#778F7A"}" stroke="${b.pad ? "#9489A6" : "#617764"}" stroke-dasharray="${b.pad ? "3 2" : "none"}"/>
+          <text x="${bx + pw / 2}" y="${y + 57.5}" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" font-weight="700" fill="${b.pad ? "#5E556B" : "#FFFFFF"}">${b.pad ? "PAD" : b.sum}</text>
+        `;
+      }).join("");
+      return `
+        <g class="fx-node fx-active" data-node-id="ag_dp" data-tip="${tk}">
+          <rect x="${x}" y="${y}" width="${dpColW}" height="106" rx="8" fill="#EBECE4" stroke="#829C84" stroke-width="1.6"/>
+          <text x="${x + 12}" y="${y + 20}" font-size="11.2" font-weight="700" fill="#172B1C">Box[DP ${r}]</text>
+          <text x="${x + dpColW - 12}" y="${y + 20}" text-anchor="end" font-size="9.8" font-family="ui-monospace, monospace" font-weight="700" fill="#4D6552">${bins.length} mbs · ${sum} tok</text>
+          ${binPills}
+          <rect x="${x + 12}" y="${y + 78}" width="${dpColW - 24}" height="12" rx="4" fill="#D9DFD2"/>
+          <rect x="${x + 12}" y="${y + 78}" width="${barW}" height="12" rx="4" fill="${sum === maxRankSum && sched.imbalanceRatio > 1.15 ? "#91381E" : "#768C98"}"/>
+        </g>
+      `;
+    }).join("");
+
+    const driftBadge = tr.mode === "drift_mid"
+      ? `<rect x="292" y="88" width="232" height="18" rx="4" fill="#91381E"/><text x="408" y="100.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">分岔截断 20 tok · 保留前缀 28 tok 清零</text>`
+      : "";
+    const badNormBadge = state.bad
+      ? `<rect x="594" y="176" width="262" height="20" rx="4" fill="#91381E" class="fault-pulse"/><text x="725" y="189.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">坏状态：长度不齐退回 (1,N) 单组归一化</text>`
+      : "";
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 412" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="196" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="29" font-size="11.2" font-weight="700" fill="#172B1C">A. Agent 多轮截获 → 前缀合并/漂移 → Fan-Out（示意数据，均满足 logp ≤ 0）</text>
+
+        <g class="fx-node fx-active" data-node-id="ag_t1" data-tip="${regTip("t1", "Turn 1", [["prompt", "120 tok"], ["out1", "48 tok (mask=1)"], ["logp", "-0.42"]])}">
+          <rect x="24" y="42" width="166" height="44" rx="7" fill="#768C98" stroke="#5F7480" stroke-width="1.5"/>
+          <text x="107" y="61" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">Turn 1 · P120 + Out48</text>
+          <text x="107" y="77" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="#EAF0F2">mask=1 · logp=-0.42</text>
+        </g>
+        <path d="M 190 64 L 214 64" stroke="#849D87" stroke-width="2.2" marker-end="url(#arr-ag)"/>
+
+        <g class="fx-node fx-active" data-node-id="ag_t2" data-tip="${regTip("t2", "Turn 2-3 · merge_turns", [["模式", tr.mode], ["工具增量", "mask=0"], ["输出", "Out64 + Out52"]])}">
+          <rect x="216" y="42" width="346" height="44" rx="7" fill="${tr.mode === "drift_mid" ? "#91381E" : "#778F7A"}" stroke="#617764" stroke-width="1.5"/>
+          <text x="389" y="61" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">${tr.mode === "drift_mid" ? "Turn 2 前缀分岔：截断尾部 + 前缀 mask 置 0" : (tr.mode === "compact_fanout" ? "上下文压缩/Subagent：封存主链 + 切子链" : "Turn 2-3 前缀吻合：工具文本 mask=0 + 续拼输出")}</text>
+          <text x="389" y="77" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="#EDF2EE">T2: logp=-0.31 | T3: logp=-0.58</text>
+        </g>
+        ${driftBadge}
+        <path d="M 294 86 L 294 128" stroke="#849D87" stroke-width="2.2" class="flow-line" marker-end="url(#arr-ag)"/>
+        ${segCards}
+
+        <g class="fx-node fx-active" data-node-id="ag_norm" data-tip="${regTip("agn", "rollout_mask_sums", [["广播分母", unsharedBad ? "未共享(各自独立)" : String(tr.rolloutMaskSum)], ["归约", "per-rollout mean"], ["单段权重", unsharedBad ? tr.naiveWeightInflation + "× 膨胀" : "1.0× 守恒"]])}">
+          <rect x="594" y="42" width="262" height="58" rx="8" fill="#EBECE4" stroke="${unsharedBad ? "#91381E" : "#B5765C"}" stroke-width="1.6"/>
+          <text x="608" y="62" font-size="11" font-weight="700" fill="${unsharedBad ? "#91381E" : "#172B1C"}">${unsharedBad ? "rollout_mask_sums 失效 (未共享 rid)" : "rollout_mask_sums 契约"}</text>
+          <text x="608" y="80" font-size="9.5" font-family="ui-monospace, monospace" fill="#4D6552">${unsharedBad ? `denom=独立 · R_seg=${tr.perSegmentReward.toFixed(2)} · Σw=${tr.k}.0×!` : `sum=${tr.rolloutMaskSum} · R_seg=${tr.perSegmentReward.toFixed(2)} · Σw=1.0×`}</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="ag_loss" data-tip="${regTip("agl", "CP Loss 缩放", [["公式", "loss*n_mb/gbs*dp_cp"], ["当前倍率", lossScale.factor.toFixed(2)], ["源码注记", "L1211 注释写除实为乘"]])}">
+          <rect x="594" y="110" width="262" height="58" rx="8" fill="#E8E6EC" stroke="#9489A6" stroke-width="1.6"/>
+          <text x="608" y="130" font-size="11" font-weight="700" fill="#2A2433">Megatron CP Loss 缩放 (CP=2)</text>
+          <text x="608" y="148" font-size="9.5" font-family="ui-monospace, monospace" fill="#5E556B">×(n_mb/8)×dp_cp = ${lossScale.factor.toFixed(2)}× (非 divide)</text>
+        </g>
+        ${badNormBadge}
+
+        <rect x="10" y="218" width="860" height="184" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="238" font-size="11" font-weight="700" fill="#0C1E11">B. build_dp_schedule 物理装箱网格 · 10 条 rollout (gbs=8 → 保留 ${sched.keptRollouts} 条 / 丢弃尾部 ${sched.droppedRollouts} 条)</text>
+        <text x="24" y="254" font-size="9.5" font-family="ui-monospace, monospace" fill="#4D6552">packed=${sched.keptTokenSum} tok | dropped=[${sched.droppedLengths.join(",")}] (${sched.droppedTokenSum} tok) | bins=${sched.rawBins}→${sched.paddedBins} (×${sched.alignUnit}) | mb/rank=${sched.mbPerRank}</text>
+        ${dpCards}
+        <text x="24" y="390" font-size="10" font-weight="700" fill="#4D6552">不变量：所有 DP rank 的 num_microbatches 严格相等（=${sched.mbPerRank}），否则 PP 流水线挂死。</text>
+      </svg>
+    `;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="metric-strip">
+        <div class="metric-box ${state.bad && tr.k > 1 ? "rust" : ""}">
+          <span class="metric-k">轨迹总权重（相对单段）</span>
+          <span class="metric-v">${state.bad ? tr.naiveWeightInflation.toFixed(2) + "× (失真)" : "1.00× (守恒)"}</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-k">尾部裁剪 / 对齐微批</span>
+          <span class="metric-v">丢 ${sched.droppedRollouts} 条 · 补至 ${sched.paddedBins} bin</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-k">DP 负载最大/均值比</span>
+          <span class="metric-v">${sched.imbalanceRatio.toFixed(2)}× (${state.balanceData ? "KK" : "轮转"})</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>轨迹形态与 Fan-Out 模拟</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn slate ${state.trajMode === "normal" ? "active" : ""}" data-tmode="normal">连续前缀</button>
+            <button class="mini-btn rust ${state.trajMode === "drift_mid" ? "active" : ""}" data-tmode="drift_mid">前缀漂移</button>
+            <button class="mini-btn terra ${state.trajMode === "compact_fanout" ? "active" : ""}" data-tmode="compact_fanout">压缩 Fan-Out</button>
+          </div>
+          ${state.trajMode === "compact_fanout" ? `
+            <div class="slider-row">
+              <label>拆分段数 k <span>k = ${state.kSeg}</span></label>
+              <div class="btn-row">${[2, 3, 4].map((v) => `<button class="mini-btn terra ${state.kSeg === v ? "active" : ""}" data-kseg="${v}">k=${v}</button>`).join("")}</div>
+            </div>
+          ` : ""}
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header sage"><span>DP 装箱参数</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>DP Size <span>${state.dpSize}</span></label>
+            <div class="btn-row">${[2, 4].map((v) => `<button class="mini-btn slate ${state.dpSize === v ? "active" : ""}" data-dp="${v}">DP=${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>VPP 阶段对齐 <span>vpp=${state.vppSize}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.vppSize === 1 ? "active" : ""}" data-vpp="1">vpp=1</button>
+              <button class="mini-btn terra ${state.vppSize === 2 ? "active" : ""}" data-vpp="2">vpp=2 (×mb_grp)</button>
+            </div>
+          </div>
+          <button class="mini-btn ${state.balanceData ? "active" : ""}" id="ag-bal">balance_data: ${state.balanceData ? "ON (KK 均衡)" : "OFF (跨步轮转)"}</button>
+        </div>
+      </div>
+      <div class="rail-card">
+        <div class="rc-header terra"><span>契约骨架源码</span></div>
+        <div class="rc-body">${renderCodeWindow(AGENT_SNIPPET, state.trajMode === "drift_mid" ? [2, 3] : [5, 6, 7])}</div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-tmode]").forEach((b) => b.addEventListener("click", () => { state.trajMode = b.getAttribute("data-tmode"); render(); }));
+    document.querySelectorAll("[data-kseg]").forEach((b) => b.addEventListener("click", () => { state.kSeg = Number(b.getAttribute("data-kseg")); render(); }));
+    document.querySelectorAll("[data-dp]").forEach((b) => b.addEventListener("click", () => { state.dpSize = Number(b.getAttribute("data-dp")); render(); }));
+    document.querySelectorAll("[data-vpp]").forEach((b) => b.addEventListener("click", () => { state.vppSize = Number(b.getAttribute("data-vpp")); render(); }));
+    document.getElementById("ag-bal").addEventListener("click", () => { state.balanceData = !state.balanceData; render(); });
+  }
+
+  function renderLifecycleView() {
+    const syncM = computeLifecycleMetrics(true, 1, state.lcTrainGpus, state.lcRolloutGpus);
+    const asyncM = computeLifecycleMetrics(false, state.lcInterval, state.lcTrainGpus, state.lcRolloutGpus);
+
+    document.getElementById("canvas-l0").textContent = "Colocate 时分复用与 Async 分卡流水线互斥";
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">Sync Colocate: ${syncM.totalGpus} 卡 · 4次切换</span>`,
+      `<span class="badge slate">Async 分卡: ${asyncM.totalGpus} 卡 · interval=${asyncM.updateInterval}</span>`,
+      `<span class="badge lavender">未实现：并发权重准入</span>`,
+      state.bad ? `<span class="badge rust">Staleness=${asyncM.maxStaleness} · 误序即 OOM</span>` : "",
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：Colocate 省一半 GPU（${syncM.totalGpus} vs ${asyncM.totalGpus}）但每步须经历 sleep/wake 与 PG 重建；Async 重叠下一步生成但更新前必排空，无版本准入。`;
+
+    // Gantt coordinates: left label 136px, timeline x=144..852 (width=708)
+    const badColoc = state.bad
+      ? `<rect x="596" y="168" width="256" height="20" rx="4" fill="#91381E" class="fault-pulse"/><text x="724" y="181.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">若先 onload_kv 再 update → 峰值叠加 OOM</text>`
+      : "";
+    const badAsync = state.bad
+      ? `<rect x="524" y="384" width="328" height="20" rx="4" fill="#91381E" class="fault-pulse"/><text x="688" y="397.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">assert not colocate · Staleness=${asyncM.maxStaleness} 轮旧权重</text>`
+      : "";
+
+    const syncBlocks = [
+      // Track 1: vLLM GPU
+      { y: 54, x: 144, w: 168, fill: "#778F7A", tc: "#FFFFFF", lbl: "generate (w+kv+graph)", nid: "lc_coloc" },
+      { y: 54, x: 316, w: 54, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "sleep", nid: "lc_tags" },
+      { y: 54, x: 374, w: 232, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "vLLM 释放 3-tag（让卡给训练）", nid: "lc_tags" },
+      { y: 54, x: 610, w: 68, fill: "#B5765C", tc: "#FFFFFF", lbl: "onload_w", nid: "lc_tags" },
+      { y: 54, x: 682, w: 86, fill: "#B5765C", tc: "#FFFFFF", lbl: "IPC 灌权", nid: "lc_tags" },
+      { y: 54, x: 772, w: 80, fill: "#778F7A", tc: "#FFFFFF", lbl: "onload_kv", nid: "lc_tags" },
+      // Track 2: Megatron GPU
+      { y: 92, x: 144, w: 226, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "Megatron sleep · PG 已销毁", nid: "lc_coloc" },
+      { y: 92, x: 374, w: 52, fill: "#B5765C", tc: "#FFFFFF", lbl: "wake+PG", nid: "lc_coloc" },
+      { y: 92, x: 430, w: 132, fill: "#768C98", tc: "#FFFFFF", lbl: "tag切换+训练", nid: "lc_coloc" },
+      { y: 92, x: 566, w: 40, fill: "#778F7A", tc: "#FFFFFF", lbl: "sleep", nid: "lc_coloc" },
+      { y: 92, x: 610, w: 158, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "reload PG + disable saver", nid: "lc_tags" },
+      // Track 3: CPU Pinned
+      { y: 130, x: 144, w: 282, fill: "#E7EAE1", tc: "#4D6552", lbl: "TensorBackuper 持 CPU 副本", nid: "lc_coloc" },
+      { y: 130, x: 430, w: 132, fill: "#778F7A", tc: "#FFFFFF", lbl: "H2D(ref) / D2H(actor)", nid: "lc_coloc" },
+      { y: 130, x: 610, w: 158, fill: "#B5765C", tc: "#FFFFFF", lbl: "weights_getter 供同步", nid: "lc_tags" },
+    ];
+
+    let asyncBlocks = [];
+    let barrierLines = [];
+    if (state.lcInterval === 1) {
+      barrierLines = [414, 776];
+      asyncBlocks = [
+        // Rollout Pool (int=1: fresh weight every rollout, stale=0)
+        { y: 268, x: 144, w: 130, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=0 (v0)", nid: "lc_async" },
+        { y: 268, x: 278, w: 134, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "排空待更 (int=1)", nid: "lc_barrier" },
+        { y: 268, x: 416, w: 70, fill: "#B5765C", tc: "#FFFFFF", lbl: "NCCL v1", nid: "lc_barrier" },
+        { y: 268, x: 490, w: 136, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=1 (v1·s=0)", nid: "lc_async" },
+        { y: 268, x: 630, w: 144, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "排空待更 (int=1)", nid: "lc_barrier" },
+        { y: 268, x: 778, w: 74, fill: "#B5765C", tc: "#FFFFFF", lbl: "NCCL v2", nid: "lc_barrier" },
+        // Train Pool
+        { y: 308, x: 144, w: 130, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "等 r=0 future", nid: "lc_async" },
+        { y: 308, x: 278, w: 134, fill: "#768C98", tc: "#FFFFFF", lbl: "Train r=0 (产 v1)", nid: "lc_async" },
+        { y: 308, x: 416, w: 70, fill: "#B5765C", tc: "#FFFFFF", lbl: "发权重 v1", nid: "lc_barrier" },
+        { y: 308, x: 490, w: 136, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "等 r=1 future", nid: "lc_async" },
+        { y: 308, x: 630, w: 144, fill: "#768C98", tc: "#FFFFFF", lbl: "Train r=1 (产 v2)", nid: "lc_async" },
+        { y: 308, x: 778, w: 74, fill: "#B5765C", tc: "#FFFFFF", lbl: "发权重 v2", nid: "lc_barrier" },
+      ];
+    } else if (state.lcInterval === 4) {
+      barrierLines = [574];
+      asyncBlocks = [
+        // Rollout Pool (int=4: 4 rollouts r=0..3 on v0 before NCCL v1, maxStaleness=3)
+        { y: 268, x: 144, w: 104, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=0 (v0)", nid: "lc_async" },
+        { y: 268, x: 252, w: 104, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=1 (v0·s=1)", nid: "lc_async" },
+        { y: 268, x: 360, w: 104, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=2 (v0·s=2)", nid: "lc_async" },
+        { y: 268, x: 468, w: 104, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=3 (v0·s=3)", nid: "lc_async" },
+        { y: 268, x: 576, w: 68, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "排空+pause", nid: "lc_barrier" },
+        { y: 268, x: 648, w: 68, fill: "#B5765C", tc: "#FFFFFF", lbl: "NCCL v1", nid: "lc_barrier" },
+        { y: 268, x: 720, w: 132, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=4 (v1)", nid: "lc_async" },
+        // Train Pool
+        { y: 308, x: 144, w: 104, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "等首轮 future", nid: "lc_async" },
+        { y: 308, x: 252, w: 104, fill: "#768C98", tc: "#FFFFFF", lbl: "Train r=0", nid: "lc_async" },
+        { y: 308, x: 360, w: 104, fill: "#768C98", tc: "#FFFFFF", lbl: "Train r=1", nid: "lc_async" },
+        { y: 308, x: 468, w: 104, fill: "#768C98", tc: "#FFFFFF", lbl: "Train r=2", nid: "lc_async" },
+        { y: 308, x: 576, w: 68, fill: "#91381E", tc: "#FFFFFF", lbl: "ray.get", nid: "lc_barrier" },
+        { y: 308, x: 648, w: 68, fill: "#B5765C", tc: "#FFFFFF", lbl: "发权重 v1", nid: "lc_barrier" },
+        { y: 308, x: 720, w: 132, fill: "#768C98", tc: "#FFFFFF", lbl: "Train r=3 (重叠 r=4)", nid: "lc_async" },
+      ];
+    } else {
+      barrierLines = [490];
+      asyncBlocks = [
+        // Rollout Pool (int=2: r=0..1 on v0 before NCCL v1, maxStaleness=1)
+        { y: 268, x: 144, w: 170, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=0 (v0)", nid: "lc_async" },
+        { y: 268, x: 318, w: 170, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=1 (v0 · stale=1)", nid: "lc_async" },
+        { y: 268, x: 492, w: 84, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "排空+pause", nid: "lc_barrier" },
+        { y: 268, x: 580, w: 74, fill: "#B5765C", tc: "#FFFFFF", lbl: "NCCL v1", nid: "lc_barrier" },
+        { y: 268, x: 658, w: 194, fill: "#778F7A", tc: "#FFFFFF", lbl: "Gen r=2 (v1 · 无 offload)", nid: "lc_async" },
+        // Train Pool
+        { y: 308, x: 144, w: 170, fill: "#EBECE4", tc: "#5E556B", dash: true, lbl: "等首轮 future", nid: "lc_async" },
+        { y: 308, x: 318, w: 170, fill: "#768C98", tc: "#FFFFFF", lbl: "Train r=0 (与 Gen r=1 重叠)", nid: "lc_async" },
+        { y: 308, x: 492, w: 84, fill: "#91381E", tc: "#FFFFFF", lbl: "ray.get 栅栏", nid: "lc_barrier" },
+        { y: 308, x: 580, w: 74, fill: "#B5765C", tc: "#FFFFFF", lbl: "发权重 v1", nid: "lc_barrier" },
+        { y: 308, x: 658, w: 194, fill: "#768C98", tc: "#FFFFFF", lbl: "Train r=1 (与 Gen r=2 重叠)", nid: "lc_async" },
+      ];
+    }
+
+    const drawBlocks = (list) => list.map((b) => {
+      const tk = regTip(`gb_${b.y}_${b.x}`, b.lbl, [["轨道", b.y < 210 ? "Sync Colocate" : "Async Disaggregated"], ["点击", "查看源码与约束"]]);
+      return `
+        <g class="fx-node fx-active" data-node-id="${b.nid}" data-tip="${tk}">
+          <rect x="${b.x}" y="${b.y}" width="${b.w}" height="28" rx="5" fill="${b.fill}" stroke="${b.dash ? "#9489A6" : "#617764"}" stroke-width="1.3" stroke-dasharray="${b.dash ? "4 3" : "none"}"/>
+          <text x="${b.x + b.w / 2}" y="${b.y + 17.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${b.tc}">${esc(b.lbl)}</text>
+        </g>
+      `;
+    }).join("");
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 420" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="10" width="860" height="190" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.2" font-weight="700" fill="#172B1C">A. Sync Colocate 时分复用（train.py · 共 ${syncM.totalGpus} GPU · 分数预约 0.4 + 0.2）</text>
+        <text x="24" y="72" font-size="10.2" font-weight="700" fill="#4D6552">vLLM GPU</text>
+        <text x="24" y="110" font-size="10.2" font-weight="700" fill="#4D6552">Megatron GPU</text>
+        <text x="24" y="148" font-size="10.2" font-weight="700" fill="#4D6552">CPU Backuper</text>
+        ${drawBlocks(syncBlocks)}
+        ${badColoc}
+
+        <rect x="10" y="216" width="860" height="196" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="236" font-size="11.2" font-weight="700" fill="#0C1E11">B. Async Disaggregated 流水线（train_async.py · 共 ${asyncM.totalGpus} GPU · interval=${state.lcInterval} · maxStale=${asyncM.maxStaleness}）</text>
+        <text x="24" y="286" font-size="10.2" font-weight="700" fill="#4D6552">Rollout ${state.lcRolloutGpus}卡</text>
+        <text x="24" y="326" font-size="10.2" font-weight="700" fill="#4D6552">Train ${state.lcTrainGpus}卡</text>
+        ${drawBlocks(asyncBlocks)}
+        ${barrierLines.map((bx) => `<line x1="${bx}" y1="258" x2="${bx}" y2="348" stroke="#91381E" stroke-width="1.8" stroke-dasharray="4 3"/>`).join("")}
+        <text x="144" y="368" font-size="10" font-weight="700" fill="#4D6552">已实现：1-step 提前 submit 重叠（每 ${state.lcInterval} 轮同步） | 未实现：权重更新并发生成与版本准入协议</text>
+        ${badAsync}
+      </svg>
+    `;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="metric-strip">
+        <div class="metric-box">
+          <span class="metric-k">总 GPU 账单（Coloc / Async）</span>
+          <span class="metric-v">${syncM.totalGpus} 卡 vs ${asyncM.totalGpus} 卡</span>
+        </div>
+        <div class="metric-box ${state.bad && asyncM.maxStaleness > 0 ? "rust" : ""}">
+          <span class="metric-k">Async 最大权重陈旧度</span>
+          <span class="metric-v">${asyncM.maxStaleness} rollout (int=${asyncM.updateInterval})</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-k">Colocate 每轮切换次数</span>
+          <span class="metric-v">${syncM.offloadSwitchesPerStep} 次 (sleep/wake/PG)</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>双形态参数调节</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>训练 GPU 数 <span>${state.lcTrainGpus} 卡</span></label>
+            <div class="btn-row">${[4, 8, 16].map((v) => `<button class="mini-btn slate ${state.lcTrainGpus === v ? "active" : ""}" data-tg="${v}">${v}卡</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>Async 推理 GPU 数 <span>${state.lcRolloutGpus} 卡</span></label>
+            <div class="btn-row">${[4, 8, 16].map((v) => `<button class="mini-btn sage ${state.lcRolloutGpus === v ? "active" : ""}" data-rg="${v}">${v}卡</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>update_weights_interval <span>每 ${state.lcInterval} 轮</span></label>
+            <div class="btn-row">${[1, 2, 4].map((v) => `<button class="mini-btn terra ${state.lcInterval === v ? "active" : ""}" data-int="${v}">int=${v}</button>`).join("")}</div>
+          </div>
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>主循环骨架源码</span></div>
+        <div class="rc-body">${renderCodeWindow(LIFECYCLE_SNIPPET, state.bad ? [4, 7, 8] : [2, 4, 8])}</div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-tg]").forEach((b) => b.addEventListener("click", () => { state.lcTrainGpus = Number(b.getAttribute("data-tg")); render(); }));
+    document.querySelectorAll("[data-rg]").forEach((b) => b.addEventListener("click", () => { state.lcRolloutGpus = Number(b.getAttribute("data-rg")); render(); }));
+    document.querySelectorAll("[data-int]").forEach((b) => b.addEventListener("click", () => { state.lcInterval = Number(b.getAttribute("data-int")); render(); }));
+  }
+
+  function renderWeightView() {
+    const activeTags = ["actor"];
+    if (state.tagRef) activeTags.push("ref");
+    if (state.tagTeacher) activeTags.push("teacher");
+    if (state.tagOld) activeTags.push("old_actor", "rollout_actor");
+    const ledger = computeWeightSyncLedger(state.modelB, activeTags, state.bufMiB, 2, 2, state.syncPath);
+    const selFault = FAULTS[state.faultIdx];
+    const faultTargets = new Set(selFault.target);
+    const catName = { hard_error: "硬约束", silent_shift: "隐性代价", unimpl_bound: "未实现边界" };
+
+    document.getElementById("canvas-l0").textContent = "权重同步从 CPU 备份出发，按部署分走 IPC 或 NCCL";
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">BF16 示意 · ${ledger.modelParamsB}B (${ledger.fullModelGiB} GiB)</span>`,
+      `<span class="badge terra">CPU 备份 ${ledger.numTags} tags = ${ledger.totalCpuClusterGiB} GiB</span>`,
+      `<span class="badge slate">${ledger.numBuckets} 桶 × ${ledger.bufferMiB} MiB</span>`,
+      `<span class="badge ${selFault.cat === "hard_error" ? "rust" : (selFault.cat === "silent_shift" ? "terra" : "lavender")}">${catName[selFault.cat]}：${esc(selFault.combo)}</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：${ledger.modelParamsB}B 模型开启 ${ledger.numTags} 个 Tag 需 ${ledger.totalCpuClusterGiB} GiB pinned CPU 备份，经 ${state.hfMode} 分 ${ledger.numBuckets} 桶走 ${ledger.transportLabel}；当前命中【${selFault.combo}】。`;
+
+    const nodeFill = (id, base) => faultTargets.has(id)
+      ? (selFault.cat === "hard_error" ? PAL.rust : (selFault.cat === "silent_shift" ? PAL.terra : PAL.lavender))
+      : base;
+    const isHit = (id) => faultTargets.has(id);
+
+    const wNodes = [
+      { id: "wt_cpu", x: 20, y: 46, w: 222, h: 118, pal: nodeFill("wt_cpu", PAL.sage), t1: "TensorBackuper (CPU)", t2: `${ledger.numTags} tags · 集群 ${ledger.totalCpuClusterGiB} GiB`, t3: `单卡分片 ${ledger.cpuBackupPerRankGiB.toFixed(1)} GiB` },
+      { id: "wt_iter", x: 274, y: 46, w: 170, h: 118, pal: nodeFill("wt_iter", PAL.slate), t1: `HfWeightIterator (${state.hfMode})`, t2: state.hfMode === "raw" ? "TP/PP/EP gather→HF" : "AutoBridge 任务图", t3: `${ledger.numBuckets} 桶 · 桶峰 ${ledger.bufferMiB} MiB` },
+      { id: "wt_ipc", x: 482, y: 42, w: 174, h: 56, pal: nodeFill("wt_ipc", state.syncPath === "nccl" ? PAL.entry : PAL.terra), t1: "CUDA IPC (同机)", t2: "all_gather_obj→UUID 句柄", t3: "" },
+      { id: "wt_nccl", x: 482, y: 114, w: 174, h: 56, pal: nodeFill("wt_nccl", state.syncPath === "ipc" ? PAL.entry : PAL.terra), t1: "NCCL Broadcast (跨机)", t2: "vime-pp_k · lock 保护", t3: "" },
+      { id: "wt_vllm", x: 694, y: 46, w: 164, h: 118, pal: nodeFill("wt_vllm", PAL.sage), t1: "vLLM Worker 接收", t2: "load_weights + flush", t3: "仅 1 个可更新模型" },
+    ];
+
+    const ipcOn = state.syncPath === "ipc" || state.syncPath === "hybrid";
+    const ncclOn = state.syncPath === "nccl" || state.syncPath === "hybrid";
+
+    const tagJoined = activeTags.join(", ");
+    const tagLines = tagJoined.length > 26
+      ? [activeTags.slice(0, 3).join(", "), activeTags.slice(3).join(", ")]
+      : [tagJoined];
+
+    const wNodeSvg = wNodes.map((n) => {
+      const hit = isHit(n.id);
+      const tipRows = [["数值", n.t2], ["备注", n.t3 || "点击查看源码"]];
+      if (n.id === "wt_ipc") tipRows.push(["IPC 暂存估算", "1.5× 桶 (示意: weight_refs 持活)"]);
+      tipRows.push(["故障命中", hit ? selFault.combo : "否"]);
+      const tk = regTip(`wn_${n.id}`, n.t1, tipRows);
+      const tagSvg = n.id === "wt_cpu"
+        ? (tagLines.length === 1
+          ? `<text x="${n.x + n.w / 2}" y="${n.y + 92}" text-anchor="middle" font-size="8.4" font-family="ui-monospace, monospace" fill="${n.pal.sub}">[${esc(tagLines[0])}]</text>`
+          : `<text x="${n.x + n.w / 2}" y="${n.y + 88}" text-anchor="middle" font-size="8.2" font-family="ui-monospace, monospace" fill="${n.pal.sub}">[${esc(tagLines[0])},</text><text x="${n.x + n.w / 2}" y="${n.y + 102}" text-anchor="middle" font-size="8.2" font-family="ui-monospace, monospace" fill="${n.pal.sub}">${esc(tagLines[1])}]</text>`)
+        : "";
+      return `
+        <g class="fx-node fx-active ${hit ? "fault-pulse" : ""}" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${n.pal.fill}" stroke="${hit ? "#91381E" : n.pal.stroke}" stroke-width="${hit ? 2.8 : 1.6}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 24}" text-anchor="middle" font-size="11.2" font-weight="700" fill="${n.pal.text}">${esc(n.t1)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 44}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${n.pal.sub}">${esc(n.t2)}</text>
+          ${n.t3 ? `<text x="${n.x + n.w / 2}" y="${n.y + 66}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${n.pal.sub}">${esc(n.t3)}</text>` : ""}
+          ${tagSvg}
+        </g>
+      `;
+    }).join("");
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 214" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-w1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-w0" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="194" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.2" font-weight="700" fill="#0C1E11">TensorBackuper → HfWeightIterator → 双路径权重同步与故障靶点（TP=2, PP=2, BF16 示意估算）</text>
+        <path d="M 242 105 L 274 105" fill="none" stroke="#B5765C" stroke-width="2.6" class="flow-line" marker-end="url(#arr-w1)"/>
+        <path d="M 444 90 L 463 90 L 463 70 L 482 70" fill="none" stroke="${ipcOn ? "#B5765C" : "#849D87"}" stroke-width="${ipcOn ? 2.6 : 1.6}" opacity="${ipcOn ? 1 : 0.3}" class="${ipcOn ? "flow-line" : ""}" marker-end="url(#arr-${ipcOn ? "w1" : "w0"})"/>
+        <path d="M 444 120 L 463 120 L 463 142 L 482 142" fill="none" stroke="${ncclOn ? "#B5765C" : "#849D87"}" stroke-width="${ncclOn ? 2.6 : 1.6}" opacity="${ncclOn ? 1 : 0.3}" class="${ncclOn ? "flow-line" : ""}" marker-end="url(#arr-${ncclOn ? "w1" : "w0"})"/>
+        <path d="M 656 70 L 675 70 L 675 90 L 694 90" fill="none" stroke="${ipcOn ? "#B5765C" : "#849D87"}" stroke-width="${ipcOn ? 2.6 : 1.6}" opacity="${ipcOn ? 1 : 0.3}" class="${ipcOn ? "flow-line" : ""}" marker-end="url(#arr-${ipcOn ? "w1" : "w0"})"/>
+        <path d="M 656 142 L 675 142 L 675 120 L 694 120" fill="none" stroke="${ncclOn ? "#B5765C" : "#849D87"}" stroke-width="${ncclOn ? 2.6 : 1.6}" opacity="${ncclOn ? 1 : 0.3}" class="${ncclOn ? "flow-line" : ""}" marker-end="url(#arr-${ncclOn ? "w1" : "w0"})"/>
+        ${wNodeSvg}
+      </svg>
+    `;
+
+    const maxBar = Math.max(ledger.totalCpuClusterGiB, ledger.fullModelGiB, 64);
+    const stagingTip = regTip("gbar_stg", "单桶传输暂存峰 (示意估算)", [
+      ["传输路径", ledger.transportLabel],
+      ["暂存系数", `${ledger.stagingFactor.toFixed(1)}× 桶 (${ledger.stagingFactor > 1 ? "IPC weight_refs 持活" : "NCCL 逐桶广播"})`],
+      ["单桶基准", `${ledger.bufferMiB} MiB`],
+    ]);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="gbar-wrap">
+        <div class="gbar-row">
+          <span><b>单份 HF 完整权重</b></span>
+          <div class="gbar-track"><div class="gbar-fill" style="width:${(ledger.fullModelGiB / maxBar) * 100}%;background:#768C98"></div></div>
+          <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${ledger.fullModelGiB.toFixed(0)} GiB</span>
+        </div>
+        <div class="gbar-row">
+          <span><b>CPU 备份 (${ledger.numTags} tags)</b></span>
+          <div class="gbar-track"><div class="gbar-fill" style="width:${(ledger.totalCpuClusterGiB / maxBar) * 100}%;background:${ledger.totalCpuClusterGiB > 256 ? "#91381E" : "#778F7A"}"></div></div>
+          <span style="font-family:var(--font-mono);font-weight:700;color:${ledger.totalCpuClusterGiB > 256 ? "#91381E" : "#172B1C"};text-align:right">${ledger.totalCpuClusterGiB.toFixed(0)} GiB</span>
+        </div>
+        <div class="gbar-row" data-tip="${stagingTip}">
+          <span><b>单桶暂存峰 (${ledger.stagingFactor.toFixed(1)}×)</b></span>
+          <div class="gbar-track"><div class="gbar-fill" style="width:${Math.max(3, (ledger.peakTransferBufGiB / maxBar) * 100)}%;background:#B5765C"></div></div>
+          <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${ledger.peakTransferBufGiB.toFixed(2)} GiB</span>
+        </div>
+      </div>
+      <div class="mute-hide" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:8px;background:#EBECE4;border:1.5px solid #91381E;font-size:11.8px;color:#172B1C">
+        <span><b style="color:#91381E">命中边界：</b>${esc(selFault.reason)}</span>
+        <a class="drawer-link" href="${esc(selFault.url)}" target="_blank" rel="noopener noreferrer">看源码 ↗</a>
+      </div>
+    `;
+
+    const groups = ["hard_error", "silent_shift", "unimpl_bound"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>备份与同步测算（示意数据）</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>模型规模 <span>${state.modelB}B (BF16)</span></label>
+            <div class="btn-row">${[7, 32, 72].map((v) => `<button class="mini-btn slate ${state.modelB === v ? "active" : ""}" data-mb="${v}">${v}B</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>CPU 备份 Tag <span>${ledger.numTags} 份</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.tagRef ? "active" : ""}" id="tg-ref">+ref</button>
+              <button class="mini-btn ${state.tagTeacher ? "active" : ""}" id="tg-tea">+teacher</button>
+              <button class="mini-btn terra ${state.tagOld ? "active" : ""}" id="tg-old">+keep_old(2)</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>转换与传输路径 <span>${state.hfMode} · ${state.syncPath}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.hfMode === "raw" ? "active" : ""}" data-hf="raw">raw</button>
+              <button class="mini-btn ${state.hfMode === "bridge" ? "active" : ""}" data-hf="bridge">bridge</button>
+              <button class="mini-btn terra ${state.syncPath === "ipc" ? "active" : ""}" data-path="ipc">IPC</button>
+              <button class="mini-btn terra ${state.syncPath === "nccl" ? "active" : ""}" data-path="nccl">NCCL</button>
+              <button class="mini-btn terra ${state.syncPath === "hybrid" ? "active" : ""}" data-path="hybrid">混合</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header rust"><span>真实源码边界与故障（10 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : "fault-dim"}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <div class="rc-header sage"><span>权重同步骨架源码</span></div>
+        <div class="rc-body">${renderCodeWindow(WEIGHT_SNIPPET, state.syncPath === "nccl" ? [2, 4, 8] : [2, 4, 6])}</div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-mb]").forEach((b) => b.addEventListener("click", () => { state.modelB = Number(b.getAttribute("data-mb")); render(); }));
+    document.getElementById("tg-ref").addEventListener("click", () => { state.tagRef = !state.tagRef; render(); });
+    document.getElementById("tg-tea").addEventListener("click", () => { state.tagTeacher = !state.tagTeacher; render(); });
+    document.getElementById("tg-old").addEventListener("click", () => { state.tagOld = !state.tagOld; render(); });
+    document.querySelectorAll("[data-hf]").forEach((b) => b.addEventListener("click", () => { state.hfMode = b.getAttribute("data-hf"); render(); }));
+    document.querySelectorAll("[data-path]").forEach((b) => b.addEventListener("click", () => { state.syncPath = b.getAttribute("data-path"); render(); }));
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        const parsedFile = formatUrlFile(sel.url);
+        openDrawer({ title: sel.combo, kv: [["分类", catName[sel.cat]], ["命中模块", sel.target.join(", ")], ["定位", parsedFile]], text: sel.reason, fix: sel.fix, url: sel.url, file: parsedFile });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const n = ARCH_NODES.find((x) => x.id === id);
+        if (n) {
+          openDrawer({ title: n.label, kv: [["状态归属", n.status], ["平面", n.plane.toUpperCase()], ["定位", n.file]], text: n.detail, url: n.url, file: n.file, drillView: n.drillView, drillLabel: n.drillLabel });
+          return;
+        }
+        const ex = EXTRA_NODES[id];
+        if (ex) {
+          openDrawer({ title: ex.title, kv: [["实现状态", ex.status], ["域", ex.plane], ["符号", ex.micro]], text: ex.detail, url: ex.url, file: ex.file });
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+      el.addEventListener("click", () => {
+        const first = ids[0];
+        const target = document.querySelector(`[data-node-id="${first}"]`);
+        if (target) target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "arch") renderArchView();
+    else if (state.view === "agent") renderAgentView();
+    else if (state.view === "lifecycle") renderLifecycleView();
+    else renderWeightView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "arch" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "arch" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "arch" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

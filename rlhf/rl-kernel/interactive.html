@@ -1,0 +1,2274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RL-Kernel 执行层 · 莫兰迪交互式源码图解</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.46;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1.4px solid var(--sage-entry);
+    background: var(--node-light);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover { background: var(--plate); border-color: var(--sage-solid); }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .tab-btn {
+    padding: 4px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.88fr) minmax(305px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 12px 16px 8px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 58px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 14.8px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 11.2px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 6px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 3px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.6px;
+    line-height: 1.48;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 4px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 4px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 5px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.4px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--terra);
+    cursor: pointer;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .mem-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 10px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+  }
+  .mbar-row {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr) 92px;
+    gap: 8px;
+    align-items: center;
+    font-size: 11.2px;
+  }
+  .mbar-track {
+    height: 15px;
+    border-radius: 4px;
+    background: var(--plate);
+    overflow: hidden;
+  }
+  .mbar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.25s ease;
+  }
+
+  .fault-group-title {
+    font-size: 10.2px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 1px 0 0;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 7px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11px;
+    line-height: 1.3;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_fallback { border-left-color: var(--terra); }
+  .fault-item.baseline_gap { border-left-color: var(--lavender); }
+  .fault-item.dimmed { opacity: 0.48; }
+  .fault-item.dimmed:hover { opacity: 0.86; }
+  .fault-item.active {
+    opacity: 1;
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_fallback.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.baseline_gap.active {
+    background: #ECEAEF;
+    border-color: var(--lavender);
+    color: #463E54;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_fallback { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.baseline_gap { background: var(--lavender); color: #FFFFFF; }
+
+  .ladder-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .ladder-cell {
+    border: 1.2px solid var(--sage-entry);
+    background: var(--node-light);
+    border-radius: 7px;
+    padding: 4px 6px;
+    font-size: 10.3px;
+    line-height: 1.32;
+  }
+  .ladder-cell b { display: block; color: var(--ink); }
+  .ladder-cell code { font-family: var(--font-mono); font-size: 9.6px; color: var(--sage-solid); font-weight: 700; }
+  .rail-card.audit-card .rc-body {
+    padding: 6px 9px;
+    gap: 4px;
+  }
+
+  .cause-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--node-light);
+    border: 1.5px solid var(--rust);
+    font-size: 11.8px;
+    color: var(--ink);
+  }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 14px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.42; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 280px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.4px;
+    line-height: 1.4;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 400px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 11px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+  .drawer-body {
+    padding: 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1140px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">RL-Kernel · 0965ef4</span>
+    <h1>执行层算子、合约与权重桥</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="grpo">GRPO 执行剧场</button>
+    <button class="tab-btn" data-view="dispatch">算子调度与显存墙</button>
+    <button class="tab-btn" data-view="bridge">权重桥与 dlogp</button>
+    <button class="tab-btn" data-view="audit">不变量与缺口沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="暴露真实源码缺口、硬阻断与容差超限">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验看图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">RL-Kernel 只管算子、合约与权重桥，不替上游编排</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>算子/计算</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>已落地合约</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>焦点/权重桥</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>阻断/超差</span>
+      <span class="lg"><i class="sw dash"></i>RFC/占位</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码行联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="交互控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：RL-Kernel 将执行层拆为算子、调度、阶段合约、权重桥与校验积木；WS2 自动配对器仍停留在 RFC。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="节点详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const GIB = 1024 ** 3;
+  const BASE = "https://github.com/RL-Align/RL-Kernel/blob/0965ef488eaf7fce78f97be70c52d95de4895dcb";
+  const TREE = "https://github.com/RL-Align/RL-Kernel/tree/0965ef488eaf7fce78f97be70c52d95de4895dcb";
+
+  const URLS = {
+    runtimeDoc: `${BASE}/docs/design/runtime-dispatch.md#L1-L31`,
+    ws2Doc1: `${BASE}/docs/design/ws2_cross_config_logprob_drift_contract.md#L1-L180`,
+    ws2Doc2: `${BASE}/docs/design/ws2_cross_config_logprob_drift_contract.md#L181-L300`,
+    ws2Doc3: `${BASE}/docs/design/ws2_cross_config_logprob_drift_contract.md#L395-L435`,
+    tolJson: `${BASE}/rl_engine/kernels/gtest/tolerance_contract.json#L1-L30`,
+    tolPy: `${BASE}/rl_engine/kernels/gtest/tolerance.py#L10-L17`,
+    gtestDir: `${TREE}/rl_engine/kernels/gtest`,
+    opChecksTol: `${BASE}/rl_engine/kernels/gtest/op_checks.py#L404-L424`,
+    issue108: `${BASE}/docs/contributing/issue-108-session-log.md#L470-L482`,
+    sampler: `${BASE}/rl_engine/executors/vllm_sampler.py#L77-L124`,
+    rolloutGen: `${BASE}/rl_engine/executors/rollout.py#L159-L174`,
+    rolloutUpd: `${BASE}/rl_engine/executors/rollout.py#L54-L87`,
+    rolloutExec: `${BASE}/rl_engine/executors/rollout.py#L176-L191`,
+    rolloutIpc: `${BASE}/rl_engine/executors/rollout.py#L109-L123`,
+    dsTrain: `${BASE}/rl_engine/executors/deepspeed_trainer.py#L129-L190`,
+    dsPub: `${BASE}/rl_engine/executors/deepspeed_trainer.py#L205-L247`,
+    statelessAll: `${BASE}/rl_engine/executors/stateless_executor.py#L22-L209`,
+    statelessScore: `${BASE}/rl_engine/executors/stateless_executor.py#L113-L209`,
+    statelessVal: `${BASE}/rl_engine/executors/stateless_executor.py#L440-L471`,
+    pagedKv: `${BASE}/rl_engine/executors/paged_kv_baseline.py#L85-L180`,
+    contractStage: `${BASE}/rl_engine/executors/training_contract.py#L21-L54`,
+    contractMix: `${BASE}/rl_engine/executors/training_contract.py#L84-L155`,
+    contractRef: `${BASE}/rl_engine/executors/training_contract.py#L959-L969`,
+    contractBuild: `${BASE}/rl_engine/executors/training_contract.py#L386-L451`,
+    bridgeVal: `${BASE}/rl_engine/executors/bridge.py#L84-L107`,
+    bridgeVllm: `${BASE}/rl_engine/executors/bridge.py#L110-L188`,
+    bridgePub: `${BASE}/rl_engine/executors/bridge.py#L1527-L1571`,
+    bridgeAck: `${BASE}/rl_engine/executors/bridge.py#L1592-L1607`,
+    bridgeVmm: `${BASE}/rl_engine/executors/bridge.py#L1993-L2350`,
+    bridgeMake: `${BASE}/rl_engine/executors/bridge.py#L2631-L2659`,
+    regEnum: `${BASE}/rl_engine/kernels/registry.py#L26-L111`,
+    regResolve: `${BASE}/rl_engine/kernels/registry.py#L114-L158`,
+    regGate: `${BASE}/rl_engine/kernels/registry.py#L330-L355`,
+    regGate2: `${BASE}/rl_engine/kernels/registry.py#L345-L372`,
+    regGetOp: `${BASE}/rl_engine/kernels/registry.py#L376-L402`,
+    regLoad: `${BASE}/rl_engine/kernels/registry.py#L419-L436`,
+    linSm90: `${BASE}/rl_engine/kernels/ops/cuda/loss/linear_logp.py#L784-L819`,
+    linTpVal: `${BASE}/rl_engine/kernels/ops/pytorch/loss/linear_logp.py#L106-L144`,
+    biLogp: `${BASE}/rl_engine/kernels/ops/triton/loss/batch_invariant_logp.py#L182-L206`,
+    grpoMax: `${BASE}/rl_engine/kernels/ops/triton/loss/grpo_loss.py#L18-L27`,
+    grpoOp: `${BASE}/rl_engine/kernels/ops/triton/loss/grpo_loss.py#L58-L140`,
+    detAttn: `${BASE}/rl_engine/kernels/ops/cuda/attention/deterministic_attn.py#L71-L101`,
+    csrcOps: `${BASE}/csrc/ops.cpp#L303-L389`,
+    setupPy: `${BASE}/setup.py#L216-L232`,
+  };
+
+  const WS1_TOLERANCE = {
+    float32: { atol: 1e-5, rtol: 0, label: "fp32" },
+    float16: { atol: 5e-3, rtol: 0, label: "fp16" },
+    bfloat16: { atol: 5e-2, rtol: 0, label: "bf16" },
+    batch_invariance: { atol: 0, rtol: 0, label: "batch_inv" },
+  };
+
+  const GRPO_NODES = [
+    { id: "sampler", plane: "cpu", x: 24, y: 44, w: 126, h: 54, kind: "entry", status: "已落地", label: "PrefixSampler", micro: "prompt × G", url: URLS.sampler, file: "vllm_sampler.py#L77-L124", detail: "VLLMSharedPrefixSampler 将每个 prompt 复制 num_generations 次（不用 vLLM n 参数），保字节一致以最大化 prefix cache 命中。" },
+    { id: "rollout_res", plane: "cpu", x: 174, y: 44, w: 132, h: 54, kind: "sage", status: "合约字段", label: "RolloutResult", micro: "iter / weight_ver", url: URLS.contractStage, file: "training_contract.py#L21-L54", detail: "RolloutStageResult 冻结记录 iteration、weight_version、payload 与 perf_counter 耗时；无跨进程版本强制校验器。" },
+    { id: "batch_mix", plane: "cpu", x: 330, y: 44, w: 132, h: 54, kind: "slate", status: "含合成回退", label: "BatchMixin", micro: "payload→Batch", url: URLS.contractMix, file: "training_contract.py#L84-L155", detail: "抽取 candidate/reward/ref_logp groups；缺 ref_logp 时 objective_reference_logps 回退 current-0.02 并在 metadata 标明来源。" },
+    { id: "train_res", plane: "cpu", x: 486, y: 44, w: 132, h: 54, kind: "sage", status: "合约字段", label: "TrainingResult", micro: "cons→pub_ver", url: URLS.contractStage, file: "training_contract.py#L21-L54", detail: "TrainingStageResult 冻结记录 consumed_weight_version 与 published_weight_version，供上游编排追踪版本推进。" },
+    { id: "bridge_ctl", plane: "cpu", x: 642, y: 44, w: 112, h: 54, kind: "terra", status: "仅TP=1/单机", label: "WeightBridge", micro: "SHA256+v↑", url: URLS.bridgePub, file: "bridge.py#L1527-L1571", detail: "publish→import→ack→release 严格状态机，强制 version 单调增与 SHA-256 校验；显式阻断 TP≠1 与多节点 RDMA。", drillView: "bridge", drillLabel: "打开权重桥与 dlogp" },
+    { id: "vllm_inst", plane: "cpu", x: 774, y: 44, w: 86, h: 54, kind: "terra", status: "显式协商", label: "vLLM 安装", micro: "ack后切换", url: URLS.rolloutUpd, file: "rollout.py#L54-L87", detail: "RolloutExecutor.update_weights 按 import→install→ack→切 active→release 旧版执行，绝不反射私有 API。", drillView: "bridge", drillLabel: "查看安装状态机" },
+
+    { id: "registry", plane: "gpu", x: 24, y: 178, w: 146, h: 64, kind: "slate", status: "运行期门控", label: "KernelRegistry", micro: "SM90+env+fallback", url: URLS.regGate, file: "registry.py#L330-L355", detail: "按平台优先级动态加载后端并缓存；linear_logp SM90 严格门控 cc_major==9；4 个占位枚举稳定回退。", drillView: "dispatch", drillLabel: "打开算子调度链" },
+    { id: "linear_logp", plane: "gpu", x: 196, y: 178, w: 152, h: 64, kind: "terra", status: "省31.3GiB", label: "FusedLinearLogp", micro: "免物化 [G,L,V]", url: URLS.linSm90, file: "cuda/loss/linear_logp.py#L784-L819", detail: "融合 hidden@W^T+b 与 selected logp，绕过 31.3 GiB logits 墙；TP 路径校验词表连续 [0,V) 分片。", drillView: "dispatch", drillLabel: "调节显存墙模拟器" },
+    { id: "grpo_loss", plane: "gpu", x: 374, y: 178, w: 152, h: 64, kind: "slate", status: "含占位old", label: "GRPO Ratio-KL", micro: "clip 0.8/1.2", url: URLS.dsTrain, file: "deepspeed_trainer.py#L129-L190", detail: "DeepSpeedTrainingWorker 用硬编码 old_logps=cur-0.01 与 beta=0.01 跑通闭环，不是 WS2 比较器。" },
+    { id: "ds_step", plane: "gpu", x: 552, y: 178, w: 142, h: 64, kind: "sage", status: "最小闭环", label: "DeepSpeed step", micro: "ZeRO-3 gather", url: URLS.dsPub, file: "deepspeed_trainer.py#L205-L247", detail: "执行 backward/step 并递增权重版本；ZeRO-3 发布前通过 _export_zero3_full_state_model 导出完整态。" },
+    { id: "stateless", plane: "gpu", x: 716, y: 178, w: 144, h: 64, kind: "sage", status: "已落地积木", label: "StatelessForward", micro: "use_cache=False", url: URLS.statelessAll, file: "stateless_executor.py#L22-L209", detail: "无 KV 缓存 teacher-forcing 打分器；强制 reject_kv_cache_outputs=True，FA2 缺失回退 eager 并写入 metrics。", drillView: "bridge", drillLabel: "对比 PagedKV 与 dlogp" },
+
+    { id: "ws2_rfc", plane: "rfc", x: 24, y: 316, w: 836, h: 58, kind: "lavender", status: "RFC 未落地", label: "WS2 跨配置自动配对比较器（PairedRunner / GridPlanner / ResultCube / FSDP score-only）", micro: "git grep 零命中 · 仅落地容差表/StatelessForward/Bridge/resolve_logp 等积木", url: URLS.ws2Doc1, file: "ws2_cross_config_logprob_drift_contract.md#L1-L180", detail: "WS2 定义 dlogp = train_recomputed_logp - rollout_old_logp 主合约与 L0–L5 最小对齐阶梯，但自动化配对 runner 与 provenance 回读在 0965ef4 尚未实现。", drillView: "bridge", drillLabel: "模拟 dlogp 零更新合约" },
+  ];
+
+  const DISPATCH_NODES = [
+    { id: "d_setup", plane: "build", x: 24, y: 42, w: 172, h: 54, kind: "entry", status: "编译期", label: "setup.py 构建宏", micro: "FORCE_SM90→a", url: URLS.setupPy, file: "setup.py#L216-L232", detail: "非 ROCm 下只要 KERNEL_ALIGN_FORCE_SM90=1 且 5 个 .cu 存在，即追加 sm_{cc}a 与 -DKERNEL_ALIGN_WITH_SM90（不查 cc==9）。" },
+    { id: "d_csrc", plane: "build", x: 230, y: 42, w: 184, h: 54, kind: "slate", status: "C++ 扩展", label: "csrc/ops.cpp (_C)", micro: "PYBIND11 m.def", url: URLS.csrcOps, file: "csrc/ops.cpp#L303-L389", detail: "15 个 C++/CUDA 文件（6,354 行）导出 fused_logp_sm90、fused_linear_logp_sm90、batch_invariant_logp_sm90 等符号。" },
+    { id: "d_gate", plane: "runtime", x: 448, y: 42, w: 196, h: 54, kind: "terra", status: "运行期门控", label: "SM90 硬件门控", micro: "cc==9 / env=1", url: URLS.regGate, file: "registry.py#L330-L355", detail: "linear_logp SM90 严格要求 cc_major==9；普通 fused_logp SM90 需显式开 RL_KERNEL_ENABLE_EXPERIMENTAL_SM90_LOGP=1。" },
+    { id: "d_prio", plane: "runtime", x: 678, y: 42, w: 178, h: 54, kind: "sage", status: "优先级分流", label: "KernelRegistry.get_op", micro: "cache / fallback", url: URLS.regGetOp, file: "registry.py#L376-L402", detail: "命中 _instance_cache 直接返回；缺失外部依赖 warning 回退；rl_engine 内部 ImportError 直接抛出不静默吞错。" },
+    { id: "d_unfused", plane: "mem", x: 24, y: 178, w: 236, h: 66, kind: "rust", status: "显存墙", label: "非融合 Logits 路径", micro: "物化 [G, L, V]", url: URLS.linSm90, file: "cuda/loss/linear_logp.py#L784-L819", detail: "示意维度 G=256, L=512, V=128,256, bf16 下仅前向 logits 张量即占 31.31 GiB，极易把 80GB 卡推向 OOM。" },
+    { id: "d_fused", plane: "mem", x: 294, y: 178, w: 264, h: 66, kind: "sage", status: "片上融合", label: "Linear LogP 融合路径", micro: "直接输出 [G, L]", url: URLS.linSm90, file: "cuda/loss/linear_logp.py#L784-L819", detail: "片上完成 hidden@W^T+b 与 log_softmax gather，直接输出 [G, L] selected logp，绕过全词表 logits 显存墙。" },
+    { id: "d_tp_part", plane: "mem", x: 592, y: 178, w: 264, h: 66, kind: "slate", status: "词表分片校验", label: "TP 连续分片 [0, V)", micro: "_validate_tp_vocab", url: URLS.linTpVal, file: "pytorch/loss/linear_logp.py#L106-L144", detail: "all_gather 各 rank [start, end)，强制拼成无缺口无重叠 [0, V) 并核对 global_vocab_size，违例立即抛 ValueError。" },
+    { id: "d_ws1_tol", plane: "tol", x: 24, y: 274, w: 832, h: 52, kind: "lavender", status: "WS1 已知缝隙", label: "WS1 容差：fp32 1e-5 | fp16 5e-3 | bf16 5e-2 | batch_inv 0（triton-linear_logp bf16 4.76e-1 超差）", micro: "issue-108-session-log.md#L470-L482 · forward FAIL / hidden & lm_head_weight grad 0.0 PASS", url: URLS.issue108, file: "issue-108-session-log.md#L470-L482", detail: "1×2×4096×1024 bf16 case 上 triton-linear_logp 前向 max_abs=4.76e-1（rel 2.96e-3）超 logprob atol=5e-2；梯度误差 0.0。说明大尺寸 matmul 需专用容差。" },
+  ];
+
+  const BRIDGE_NODES = [
+    { id: "b_pub", plane: "left", x: 24, y: 50, w: 184, h: 50, kind: "terra", status: "发布端", label: "publish(v↑, SHA256)", micro: "单调递增版本", url: URLS.bridgePub, file: "bridge.py#L1527-L1571", detail: "校验 weight_version 严格大于 _latest_published_weight_version，克隆 state_dict 并为每个张量计算 SHA-256。" },
+    { id: "b_val", plane: "left", x: 230, y: 50, w: 192, h: 50, kind: "slate", status: "强门禁", label: "validate_supported()", micro: "TP=1 · 单机非RDMA", url: URLS.bridgeVal, file: "bridge.py#L84-L107", detail: "只允许 full-state/replicated、tensor_parallel_size==1、node_count==1、rdma_enabled==False；违例直接抛 WeightBridgeUnavailableError。" },
+    { id: "b_imp", plane: "left", x: 24, y: 124, w: 184, h: 50, kind: "entry", status: "消费端", label: "import_update()", micro: "复验描述符+SHA", url: URLS.bridgeVmm, file: "bridge.py#L1993-L2350", detail: "拒绝 rejected/released 记录，重算校验和；local-clone 拷贝，shared-memory/cuda-vmm(256B对齐+SCM_RIGHTS+DLPack) 零拷贝别名。" },
+    { id: "b_inst", plane: "left", x: 230, y: 124, w: 192, h: 50, kind: "terra", status: "无反射", label: "VLLMInstallAdapter", micro: "3条显式能力路径", url: URLS.bridgeVllm, file: "bridge.py#L110-L188", detail: "按 install_callable / request_builder / 显式公开方法协商安装，绝不反射修改 vLLM 私有属性。" },
+    { id: "b_ack", plane: "left", x: 24, y: 198, w: 184, h: 50, kind: "sage", status: "原子切换", label: "ack → active → release", micro: "import_count > 0", url: URLS.bridgeAck, file: "bridge.py#L1592-L1607", detail: "安装成功后先 acknowledge 才更新 active_weight_version 并释放旧 update；异常走 reject，active version 保持不变。" },
+    { id: "b_rej", plane: "left", x: 230, y: 198, w: 192, h: 50, kind: "lavender", status: "失败回滚", label: "reject(reason)", micro: "ack后不可reject", url: URLS.rolloutUpd, file: "rollout.py#L54-L87", detail: "import/install 任意环节报错即 reject 并保留原 active 版本；状态机禁止先 ack 后 reject 或未 import 先 ack。" },
+
+    { id: "b_stateless", plane: "right", x: 458, y: 50, w: 194, h: 54, kind: "sage", status: "无KV打分", label: "StatelessForward", micro: "use_cache=False", url: URLS.statelessScore, file: "stateless_executor.py#L113-L209", detail: "无缓存 teacher-forcing 全序列前向；强制 reject_kv_cache_outputs=True，completion_mask[:,0] 不得为 True。" },
+    { id: "b_pagedkv", plane: "right", x: 668, y: 50, w: 188, h: 54, kind: "slate", status: "KV对照基线", label: "PagedKVBaseline", micro: "use_cache=True", url: URLS.pagedKv, file: "paged_kv_baseline.py#L85-L180", detail: "本地可复现 paged-KV 打分基线，统计 KV cache 与 block table 字节开销，与 StatelessForward 同口径对照。" },
+    { id: "b_dlogp", plane: "right", x: 458, y: 128, w: 398, h: 120, kind: "entry", status: "主合约公式", label: "零更新 dlogp 主合约（示意数据 · logp ≤ 0）", micro: "dlogp = train_recomputed - rollout_old", url: URLS.ws2Doc1, file: "ws2_cross_config_logprob_drift_contract.md#L1-L180", detail: "仅在 active response token 上计算（prompt_len 默认 1、padding 屏蔽）；聚合 approx_kl0 早期平稳，必须以 max_abs_dlogp 为主门槛。" },
+  ];
+
+  const ALL_NODES_MAP = new Map(
+    [...GRPO_NODES, ...DISPATCH_NODES, ...BRIDGE_NODES].map((n) => [n.id, n])
+  );
+
+  const STEPS = [
+    {
+      id: "s0",
+      title: "Prompt 复制 G 次最大化前缀命中",
+      sym: "VLLMSharedPrefixSampler",
+      active: ["sampler", "rollout_res"],
+      context: ["batch_mix"],
+      edges: ["e-samp-rres"],
+      snippet: "sampler",
+      hl: [2, 3, 5],
+      badNote: "execute_rollout 仍占位且 CPU 报 rocm",
+      summary: "结论：VLLMSharedPrefixSampler 通过显式复制 prompt×G（而非 vLLM n 参数）保字节一致，提高 prefix cache 命中。",
+    },
+    {
+      id: "s1",
+      title: "阶段合约冻结记录权重版本",
+      sym: "RolloutStageResult / TrainingStageResult",
+      active: ["rollout_res", "train_res"],
+      context: ["sampler", "batch_mix", "bridge_ctl"],
+      edges: ["e-rres-bmix", "e-bmix-tres"],
+      snippet: "stage",
+      hl: [3, 4, 9, 10],
+      badNote: "版本只是合约字段，缺跨进程强制校验器",
+      summary: "结论：阶段边界把 weight_version 写进不可变 dataclass，但跨进程一致性校验仍由上游编排与未来 WS2 负责。",
+    },
+    {
+      id: "s2",
+      title: "Payload 折成训练批并标注来源",
+      sym: "RolloutBatchMixin / objective_reference_logps",
+      active: ["rollout_res", "batch_mix"],
+      context: ["grpo_loss"],
+      edges: ["e-rres-bmix", "e-bmix-grpo"],
+      snippet: "batch",
+      hl: [3, 6, 7],
+      badNote: "缺 payload ref_logp 时回退 current-0.02",
+      summary: "结论：RolloutBatchMixin 支持真实 payload 与合成回退，缺 ref_logp 时以 current-0.02 占位并写入 batch.metadata。",
+    },
+    {
+      id: "s3",
+      title: "KernelRegistry 按平台与 SM90 门控选核",
+      sym: "KernelRegistry._adjust_priority_for_hardware",
+      active: ["registry", "linear_logp"],
+      context: ["grpo_loss"],
+      edges: ["e-reg-lin"],
+      snippet: "registry",
+      hl: [2, 3, 7, 8],
+      badNote: "4个占位枚举加载失败后静默回退",
+      summary: "结论：普通 SM90 logp 需显式实验开关；linear_logp SM90 默认优先但严格门控 cc_major == 9（Hopper）。",
+    },
+    {
+      id: "s4",
+      title: "DeepSpeed 融合算 logp 并更新权重",
+      sym: "DeepSpeedTrainingWorker.train()",
+      active: ["linear_logp", "grpo_loss", "ds_step", "train_res"],
+      context: ["registry", "batch_mix"],
+      edges: ["e-lin-grpo", "e-grpo-ds", "e-ds-tres"],
+      snippet: "dstrain",
+      hl: [4, 8, 9],
+      badNote: "old_logps = cur - 0.01 硬编码，非 WS2 比较器",
+      summary: "结论：DeepSpeedTrainingWorker 跑通 linear_logp + backward + step 闭环，但 old_logps 硬编码偏移，不能当 WS2 比较器。",
+    },
+    {
+      id: "s5",
+      title: "WeightBridge 原子发布与无反射热装",
+      sym: "publish → import → install → ack → release",
+      active: ["ds_step", "bridge_ctl", "vllm_inst"],
+      context: ["train_res", "rollout_res"],
+      edges: ["e-ds-br", "e-br-vllm"],
+      snippet: "bridge",
+      hl: [3, 5, 6, 8],
+      badNote: "TP≠1 与多节点 RDMA 在桥层被显式阻断",
+      summary: "结论：rollout 侧必须完成 import 与显式适配器 install 才 acknowledge 切换版本，失败则 reject 保持旧版。",
+    },
+    {
+      id: "s6",
+      title: "零更新 dlogp：已落地积木 vs WS2 RFC",
+      sym: "StatelessForwardExecutor vs PairedRunner(RFC)",
+      active: ["stateless", "ws2_rfc"],
+      context: ["rollout_res", "linear_logp"],
+      edges: ["e-stat-ws2"],
+      snippet: "stateless",
+      hl: [2, 3, 6, 7],
+      badNote: "PairedRunner/ResultCube/FSDP scorer 未落地",
+      summary: "结论：0965ef4 已落地 StatelessForward、容差表与权重桥，但 WS2 自动配对比较与 provenance 回读仍处 RFC 阶段。",
+    },
+  ];
+
+  const SNIPPETS = {
+    sampler: {
+      label: "vllm_sampler.py & rollout.py",
+      links: [
+        { text: "vllm_sampler#L77", url: URLS.sampler },
+        { text: "rollout#L159", url: URLS.rolloutGen },
+      ],
+      lines: [
+        { code: "# [vllm_sampler.py#L77-L124]", nodes: ["sampler"] },
+        { code: "expanded = [p for p in prompts", nodes: ["sampler"] },
+        { code: "            for _ in range(num_generations)]", nodes: ["sampler"] },
+        { code: "# 显式复制保字节一致，不用 vLLM n 参数", nodes: ["sampler"] },
+        { code: "raw = llm.generate(expanded, params)", nodes: ["sampler", "rollout_res"] },
+        { code: "# [rollout.py#L159-L174]", nodes: ["rollout_res"] },
+        { code: "return {'normalized_outputs': norm}", nodes: ["rollout_res"] },
+      ],
+    },
+    stage: {
+      label: "training_contract.py",
+      links: [
+        { text: "training_contract#L21", url: URLS.contractStage },
+      ],
+      lines: [
+        { code: "@dataclass(frozen=True)", nodes: ["rollout_res"] },
+        { code: "class RolloutStageResult:", nodes: ["rollout_res"] },
+        { code: "    iteration: int", nodes: ["rollout_res"] },
+        { code: "    weight_version: int", nodes: ["rollout_res", "bridge_ctl"] },
+        { code: "    payload: Any", nodes: ["rollout_res", "batch_mix"] },
+        { code: "@dataclass(frozen=True)", nodes: ["train_res"] },
+        { code: "class TrainingStageResult:", nodes: ["train_res"] },
+        { code: "    iteration: int", nodes: ["train_res"] },
+        { code: "    consumed_weight_version: int", nodes: ["rollout_res", "train_res"] },
+        { code: "    published_weight_version: Optional[int]", nodes: ["train_res", "bridge_ctl"] },
+      ],
+    },
+    batch: {
+      label: "training_contract.py (Mixin + Ref)",
+      links: [
+        { text: "Mixin#L84", url: URLS.contractMix },
+        { text: "ref_logp#L959", url: URLS.contractRef },
+      ],
+      lines: [
+        { code: "# [training_contract.py#L84-L155]", nodes: ["batch_mix"] },
+        { code: "groups = extract_candidate_groups(payload)", nodes: ["rollout_res", "batch_mix"] },
+        { code: "batch = build_batch_or_synthetic(groups)", nodes: ["batch_mix"] },
+        { code: "# metadata 记录 reward/ref_logp 来源", nodes: ["batch_mix"] },
+        { code: "# [training_contract.py#L959-L969]", nodes: ["batch_mix", "grpo_loss"] },
+        { code: "if batch.reference_logps is None:", nodes: ["batch_mix", "grpo_loss"] },
+        { code: "    return current_logps.detach() - 0.02", nodes: ["grpo_loss"] },
+      ],
+    },
+    registry: {
+      label: "registry.py (SM90 Gate)",
+      links: [
+        { text: "registry#L330", url: URLS.regGate },
+        { text: "get_op#L376", url: URLS.regGetOp },
+      ],
+      lines: [
+        { code: "tma_ok = _EXT_AVAILABLE and has_sm90_logp", nodes: ["registry"] },
+        { code: "exp = os.getenv('RL_KERNEL_ENABLE_...')" , nodes: ["registry"] },
+        { code: "if exp == '1' and tma_ok and cc in (9,10,12):", nodes: ["registry"] },
+        { code: "    logp_list.insert(0, CUDA_FUSED_LOGP_SM90)", nodes: ["registry"] },
+        { code: "# linear_logp TMA 严格门控 Hopper cc == 9", nodes: ["registry", "linear_logp"] },
+        { code: "ll_ok = _EXT_AVAILABLE and has_sm90_ll", nodes: ["linear_logp"] },
+        { code: "if ll_ok and cc_major == 9:", nodes: ["registry", "linear_logp"] },
+        { code: "    ll_list.insert(0, FUSED_LINEAR_LOGP_SM90)", nodes: ["linear_logp"] },
+      ],
+    },
+    dstrain: {
+      label: "deepspeed_trainer.py",
+      links: [
+        { text: "train#L129", url: URLS.dsTrain },
+        { text: "publish#L205", url: URLS.dsPub },
+      ],
+      lines: [
+        { code: "with _linear_logp_parameter_context(...):", nodes: ["linear_logp", "ds_step"] },
+        { code: "    cur_logps = _extract_logps(", nodes: ["linear_logp"] },
+        { code: "        engine(ids), model, self._linear_logp)", nodes: ["linear_logp"] },
+        { code: "    old_logps = cur_logps.detach() - 0.01", nodes: ["grpo_loss"] },
+        { code: "    ref_logps = objective_reference_logps(...)", nodes: ["batch_mix", "grpo_loss"] },
+        { code: "    ratio = compute_policy_ratio(cur, old)", nodes: ["grpo_loss"] },
+        { code: "    clipped = clamp(ratio, 0.8, 1.2) * adv", nodes: ["grpo_loss"] },
+        { code: "    engine.backward(loss)", nodes: ["ds_step"] },
+        { code: "engine.step()", nodes: ["ds_step", "train_res"] },
+      ],
+    },
+    bridge: {
+      label: "rollout.py & bridge.py",
+      links: [
+        { text: "rollout#L54", url: URLS.rolloutUpd },
+        { text: "bridge#L1527", url: URLS.bridgePub },
+      ],
+      lines: [
+        { code: "# [bridge.py#L1527] publish 校验版本单调增", nodes: ["ds_step", "bridge_ctl"] },
+        { code: "if ver <= self._latest_published_version:", nodes: ["bridge_ctl"] },
+        { code: "    raise WeightManifestValidationError(...)", nodes: ["bridge_ctl"] },
+        { code: "# [rollout.py#L54-L87] 原子导入与热装", nodes: ["vllm_inst"] },
+        { code: "imported = dict(bridge.import_update(mf))", nodes: ["bridge_ctl", "vllm_inst"] },
+        { code: "self.weight_install_adapter.install(mf, imported)", nodes: ["vllm_inst"] },
+        { code: "self.bridge.acknowledge(mf.update_id)", nodes: ["bridge_ctl", "vllm_inst"] },
+        { code: "self.release_weight_update(prev_update_id)", nodes: ["bridge_ctl"] },
+      ],
+    },
+    stateless: {
+      label: "stateless_executor.py & WS2 RFC",
+      links: [
+        { text: "stateless#L22", url: URLS.statelessAll },
+        { text: "WS2#L1", url: URLS.ws2Doc1 },
+      ],
+      lines: [
+        { code: "@dataclass(frozen=True)", nodes: ["stateless"] },
+        { code: "class StatelessForwardConfig:", nodes: ["stateless"] },
+        { code: "    use_cache: bool = False  # True 必抛错", nodes: ["stateless"] },
+        { code: "    reject_kv_cache_outputs: bool = True", nodes: ["stateless"] },
+        { code: "    output_dtype: torch.dtype = torch.float32", nodes: ["stateless"] },
+        { code: "# [WS2 RFC 目标态 · 0965ef4 尚未实现]", nodes: ["ws2_rfc"] },
+        { code: "# dlogp = train_recomputed - rollout_old", nodes: ["stateless", "ws2_rfc"] },
+      ],
+    },
+  };
+
+  const DISPATCH_SNIPPET = {
+    label: "setup.py / registry.py / linear_logp.py",
+    links: [
+      { text: "setup#L216", url: URLS.setupPy },
+      { text: "registry#L330", url: URLS.regGate },
+      { text: "linear_logp#L106", url: URLS.linTpVal },
+    ],
+    lines: [
+      { code: "# [setup.py#L216-L232] 编译期不查 cc==9", nodes: ["d_setup"] },
+      { code: "if enable_sm90 and present_sm90:", nodes: ["d_setup", "d_csrc"] },
+      { code: "    cxx_flags.append('-DKERNEL_ALIGN_WITH_SM90')", nodes: ["d_setup", "d_csrc"] },
+      { code: "# [registry.py#L330-L355] 运行期严格门控", nodes: ["d_gate"] },
+      { code: "if linear_logp_compiled and cc_major == 9:", nodes: ["d_csrc", "d_gate"] },
+      { code: "    ll_list.insert(0, FUSED_LINEAR_LOGP_SM90)", nodes: ["d_gate", "d_prio"] },
+      { code: "# [linear_logp.py#L106-L144] TP 词表分片", nodes: ["d_tp_part"] },
+      { code: "if start != expected_start:", nodes: ["d_tp_part", "d_fused"] },
+      { code: "    raise ValueError('contiguous [0, V)')", nodes: ["d_tp_part", "d_ws1_tol"] },
+    ],
+  };
+
+  const BRIDGE_SNIPPET = {
+    label: "bridge.py & stateless_executor.py",
+    links: [
+      { text: "bridge#L84", url: URLS.bridgeVal },
+      { text: "rollout#L54", url: URLS.rolloutUpd },
+      { text: "stateless#L440", url: URLS.statelessVal },
+    ],
+    lines: [
+      { code: "# [bridge.py#L84-L107] 显式阻断 TP/多机", nodes: ["b_val"] },
+      { code: "if self.tensor_parallel_size != 1:", nodes: ["b_val"] },
+      { code: "    raise WeightBridgeUnavailableError(...)", nodes: ["b_val", "b_rej"] },
+      { code: "if self.node_count != 1 or self.rdma_enabled:", nodes: ["b_val"] },
+      { code: "    raise WeightBridgeUnavailableError(...)", nodes: ["b_val", "b_rej"] },
+      { code: "# [rollout.py#L54-L87] install 在 ack 前", nodes: ["b_imp", "b_inst"] },
+      { code: "imported = dict(bridge.import_update(mf))", nodes: ["b_pub", "b_imp"] },
+      { code: "adapter.install(mf, imported); bridge.ack()", nodes: ["b_inst", "b_ack"] },
+      { code: "# [stateless_executor.py#L440-L471]", nodes: ["b_stateless", "b_dlogp"] },
+      { code: "assert not completion_mask[:, 0].any()", nodes: ["b_stateless", "b_pagedkv"] },
+    ],
+  };
+
+  const FAULTS = [
+    {
+      cat: "hard_error",
+      combo: "require_batch_invariant + fused",
+      target: ["registry", "linear_logp"],
+      url: URLS.regResolve,
+      file: "registry.py#L114-L158",
+      reason: "resolve_logp_op_type() 禁止在 require_batch_invariant=True 时使用非 deterministic 别名，构造期直接 ValueError。",
+      fix: "传 auto（自动映射 logp_deterministic）或显式指定 batch_invariant。",
+      code: [
+        { code: "if require_batch_invariant:", nodes: ["registry"] },
+        { code: "    if alias not in DETERMINISTIC_SET:", nodes: ["registry", "linear_logp"] },
+        { code: "        raise ValueError('batch_invariant')", nodes: ["registry"] },
+      ],
+    },
+    {
+      cat: "hard_error",
+      combo: "WeightLayout TP≠1 或多节点 RDMA",
+      target: ["bridge_ctl", "vllm_inst"],
+      url: URLS.bridgeVal,
+      file: "bridge.py#L84-L107",
+      reason: "WeightLayout.validate_supported() 拒绝 TP≠1、node_count≠1、rdma_enabled=True；make_weight_bridge 直接抛不可用错误。",
+      fix: "发布同节点 gathered full-state（TP=1），或新增布局感知/RDMA 传输层。",
+      code: [
+        { code: "if self.tensor_parallel_size != 1:", nodes: ["bridge_ctl"] },
+        { code: "    raise WeightBridgeUnavailableError()", nodes: ["bridge_ctl", "vllm_inst"] },
+        { code: "if self.node_count != 1 or self.rdma_enabled:", nodes: ["bridge_ctl"] },
+        { code: "    raise WeightBridgeUnavailableError()", nodes: ["bridge_ctl"] },
+      ],
+    },
+    {
+      cat: "hard_error",
+      combo: "未 import 即 ack / 版本号回退",
+      target: ["bridge_ctl", "train_res"],
+      url: URLS.bridgeAck,
+      file: "bridge.py#L1592-L1607",
+      reason: "publish 强制 weight_version 严格递增；acknowledge 要求 import_count>0 且复验 SHA-256；ack 后禁止 reject。",
+      fix: "严格遵循 publish(v↑) → import_update → install → acknowledge → release。",
+      code: [
+        { code: "if ver <= self._latest_published_version:", nodes: ["train_res", "bridge_ctl"] },
+        { code: "    raise WeightManifestValidationError()", nodes: ["bridge_ctl"] },
+        { code: "if record.import_count <= 0:", nodes: ["bridge_ctl"] },
+        { code: "    raise WeightManifestValidationError()", nodes: ["bridge_ctl"] },
+      ],
+    },
+    {
+      cat: "hard_error",
+      combo: "Stateless 开 use_cache 或吐 KV",
+      target: ["stateless"],
+      url: URLS.statelessVal,
+      file: "stateless_executor.py#L440-L471",
+      reason: "StatelessForwardConfig 拒绝 use_cache=True；score() 检出 KV cache 输出或 completion_mask[:,0]=True 时立即 ValueError。",
+      fix: "保持 use_cache=False、prompt_len>=1，保证 completion_mask 不从位置 0 起。",
+      code: [
+        { code: "if self.use_cache:", nodes: ["stateless"] },
+        { code: "    raise ValueError('use_cache False')", nodes: ["stateless"] },
+        { code: "if completion_mask[:, 0].any():", nodes: ["stateless"] },
+        { code: "    raise ValueError('mask starts at 0')", nodes: ["stateless"] },
+      ],
+    },
+    {
+      cat: "hard_error",
+      combo: "GRPO group_size > 1024 或 G < 2",
+      target: ["grpo_loss"],
+      url: URLS.grpoMax,
+      file: "triton/loss/grpo_loss.py#L18-L27",
+      reason: "TritonGRPOLossOp 硬上限 _MAX_GROUP_SIZE=1024；samples_per_prompt<2 或无法整除 num_sequences 均抛 ValueError。",
+      fix: "将单 prompt 采样组限制在 [2, 1024] 内并对齐 CSR group_boundaries。",
+      code: [
+        { code: "_MAX_GROUP_SIZE = 1024", nodes: ["grpo_loss"] },
+        { code: "if group_size > _MAX_GROUP_SIZE:", nodes: ["grpo_loss"] },
+        { code: "    raise ValueError('use tiled kernel')", nodes: ["grpo_loss"] },
+      ],
+    },
+    {
+      cat: "silent_fallback",
+      combo: "占位后端 FLASHINFER / ROCM_AITER",
+      target: ["registry"],
+      url: URLS.regEnum,
+      file: "registry.py#L26-L111",
+      reason: "FLASHINFER、TRITON_GENERIC、ROCM_AITER、ROCM_CK 在基线仓库无对应文件，加载失败后静默 warning 回退。",
+      fix: "通过 type(op).__name__ 确认实际加载后端，勿把枚举名当作已实现能力。",
+      code: [
+        { code: "# 4 个占位枚举无仓库源文件:", nodes: ["registry"] },
+        { code: "# FLASHINFER / TRITON_GENERIC", nodes: ["registry"] },
+        { code: "# ROCM_AITER / ROCM_CK -> fallback", nodes: ["registry"] },
+      ],
+    },
+    {
+      cat: "silent_fallback",
+      combo: "Stateless FA2 缺失静默退 eager",
+      target: ["stateless"],
+      url: URLS.statelessScore,
+      file: "stateless_executor.py#L113-L209",
+      reason: "flash_attention_2 缺失或报错时自动改用 eager 重试，只在 metrics 写入 attention_backend_fallback。",
+      fix: "在对比实验前强制读取 metrics['attention_backend_fallback'] 与实际后端。",
+      code: [
+        { code: "except Exception:  # FA2 不可用", nodes: ["stateless"] },
+        { code: "    backend = 'eager'", nodes: ["stateless"] },
+        { code: "    metrics['attention_backend_fallback'] = ...", nodes: ["stateless"] },
+      ],
+    },
+    {
+      cat: "silent_fallback",
+      combo: "缺 payload ref_logp 退 cur-0.02",
+      target: ["batch_mix", "grpo_loss"],
+      url: URLS.contractRef,
+      file: "training_contract.py#L959-L969",
+      reason: "payload 缺少 reference logp 时 objective_reference_logps 返回 current_logps.detach()-0.02 占位，不报错。",
+      fix: "校验 batch.metadata['reference_logp_source']，生产训练由上游提供真实值。",
+      code: [
+        { code: "if batch.reference_logps is None:", nodes: ["batch_mix"] },
+        { code: "    return current_logps.detach() - 0.02", nodes: ["batch_mix", "grpo_loss"] },
+      ],
+    },
+    {
+      cat: "baseline_gap",
+      combo: "DeepSpeed old_logps = cur - 0.01",
+      target: ["grpo_loss", "ds_step"],
+      url: URLS.dsTrain,
+      file: "deepspeed_trainer.py#L129-L190",
+      reason: "DeepSpeedTrainingWorker.train() 自己构造 old_logps=cur-0.01，clip=0.8/1.2 与 beta=0.01 均写死，不消费 rollout old_logp。",
+      fix: "将其仅作训练最小闭环样例，WS2 对比须用独立只读 score-only adapter。",
+      code: [
+        { code: "old_logps = current_logps.detach() - 0.01", nodes: ["grpo_loss"] },
+        { code: "clipped = clamp(ratio, 0.8, 1.2) * adv", nodes: ["grpo_loss", "ds_step"] },
+      ],
+    },
+    {
+      cat: "baseline_gap",
+      combo: "WS2 PairedRunner / ResultCube 未落地",
+      target: ["ws2_rfc", "stateless"],
+      url: URLS.ws2Doc1,
+      file: "ws2_cross_config_logprob_drift_contract.md#L1-L180",
+      reason: "PairedRunner、GridPlanner、ResultCube、FSDP score-only adapter 在基线 0965ef4 的代码树中均为零命中。",
+      fix: "基于已落地的 StatelessForwardExecutor、容差表与权重桥按 L0–L5 逐步拼装。",
+      code: [
+        { code: "# git grep 零命中 (仅 RFC 设计文档):", nodes: ["ws2_rfc"] },
+        { code: "# PairedRunner / GridPlanner / ResultCube", nodes: ["ws2_rfc", "stateless"] },
+      ],
+    },
+    {
+      cat: "baseline_gap",
+      combo: "triton-linear_logp bf16 误差 4.76e-1",
+      target: ["linear_logp"],
+      url: URLS.issue108,
+      file: "issue-108-session-log.md#L470-L482",
+      reason: "H100 1×2×4096×1024 bf16 case 上前向 max_abs=4.76e-1（rel 2.96e-3）超 logprob atol=5e-2（梯度误差 0.0）。",
+      fix: "为大尺寸 bf16 matmul 的 linear_logp 制定专用 gold/容差策略，而非硬套普通 logprob。",
+      code: [
+        { code: "# H100 1x2x4096x1024 bf16 实测:", nodes: ["linear_logp"] },
+        { code: "# fwd max_abs=4.76e-1 > atol=5e-2 (FAIL)", nodes: ["linear_logp"] },
+        { code: "# grad(hidden, lm_head_w) = 0.0 (PASS)", nodes: ["linear_logp"] },
+      ],
+    },
+    {
+      cat: "baseline_gap",
+      combo: "execute_rollout 占位 + CPU 报 rocm",
+      target: ["sampler", "vllm_inst"],
+      url: URLS.rolloutExec,
+      file: "rollout.py#L176-L191",
+      reason: "RolloutExecutor.execute_rollout 仅返回占位 dict（CPU 下 device 写死 rocm）；update_weights_via_ipc 已被显式禁用。",
+      fix: "生成走 generate_candidates + VLLMSharedPrefixSampler，更新走 manifest 桥。",
+      code: [
+        { code: "# [rollout.py#L176-L191] 占位返回", nodes: ["sampler"] },
+        { code: "return {'status':'success','device':'rocm'}", nodes: ["sampler", "vllm_inst"] },
+      ],
+    },
+  ];
+
+  // Pure calculation functions exported for verification & UI reactivity
+  function computeLinearLogpMemory(g, l, v, d, tp) {
+    const dtypeBytes = 2; // bf16
+    const unfusedLogitsBytes = g * l * v * dtypeBytes;
+    const fusedOutBytes = g * l * 4; // fp32 output selected logp
+    const fullWeightBytes = v * d * dtypeBytes;
+    const localWeightBytes = fullWeightBytes / tp;
+    const shardSize = Math.floor(v / tp);
+    const shards = [];
+    for (let r = 0; r < tp; r++) {
+      const start = r * shardSize;
+      const end = r === tp - 1 ? v : (r + 1) * shardSize;
+      shards.push({ rank: r, start, end, len: end - start });
+    }
+    return {
+      g, l, v, d, tp,
+      unfusedLogitsGiB: unfusedLogitsBytes / GIB,
+      fusedOutMiB: fusedOutBytes / (1024 ** 2),
+      fullWeightGiB: fullWeightBytes / GIB,
+      localWeightGiB: localWeightBytes / GIB,
+      savedRatio: unfusedLogitsBytes / fusedOutBytes,
+      shards,
+    };
+  }
+
+  function resolveDispatchRoute(arch, forceSm90, expSm90Logp, opType) {
+    const isCpu = arch === "cpu";
+    const ccMajor = arch === "sm90" ? 9 : arch === "sm100" ? 10 : arch === "sm80" ? 8 : 0;
+    const sm90Compiled = !isCpu && Boolean(forceSm90);
+
+    if (opType === "logp") {
+      if (isCpu) {
+        return { winner: "NativeLogpOp", tier: "pytorch", sm90Gate: "CPU跳过", fallback: ["NativeLogpOp"], hasPlaceholder: false };
+      }
+      const sm90Active = sm90Compiled && Boolean(expSm90Logp) && [9, 10, 12].includes(ccMajor);
+      const chain = [];
+      if (sm90Active) chain.push("CUDA_FUSED_LOGP_SM90");
+      chain.push("CUDA_FUSED_LOGP_GENERIC", "PYTORCH_LOGP");
+      return {
+        winner: chain[0],
+        tier: sm90Active ? "sm90" : "cuda",
+        sm90Gate: sm90Active ? `放行(cc=${ccMajor}+env=1)` : (!sm90Compiled ? "未编译SM90" : (!expSm90Logp ? "需开实验env=1" : `cc=${ccMajor}不符`)),
+        fallback: chain,
+        hasPlaceholder: false,
+      };
+    }
+
+    if (opType === "linear_logp") {
+      if (isCpu) {
+        return { winner: "PYTORCH_LINEAR_LOGP", tier: "pytorch", sm90Gate: "CPU跳过", fallback: ["PYTORCH_LINEAR_LOGP"], hasPlaceholder: false };
+      }
+      const sm90Active = sm90Compiled && ccMajor === 9;
+      const chain = [];
+      if (sm90Active) chain.push("CUDA_FUSED_LINEAR_LOGP_SM90");
+      chain.push("TRITON_LINEAR_LOGP", "PYTORCH_LINEAR_LOGP");
+      return {
+        winner: chain[0],
+        tier: sm90Active ? "sm90" : "triton",
+        sm90Gate: sm90Active ? "默认放行(cc==9)" : (!sm90Compiled ? "未编译SM90" : `严格阻断(cc=${ccMajor}≠9)`),
+        fallback: chain,
+        hasPlaceholder: false,
+      };
+    }
+
+    if (opType === "batch_invariant_logp") {
+      if (isCpu) {
+        return { winner: "NativeBatchInvariantLogpOp", tier: "pytorch", sm90Gate: "CPU跳过", fallback: ["NativeBatchInvariantLogpOp"], hasPlaceholder: false };
+      }
+      const sm90Active = sm90Compiled && ccMajor === 9;
+      const chain = [];
+      if (sm90Active) chain.push("CUDA_BATCH_INVARIANT_LOGP_SM90");
+      chain.push("TRITON_BATCH_INVARIANT_LOGP", "PYTORCH_BATCH_INVARIANT");
+      return {
+        winner: chain[0],
+        tier: sm90Active ? "sm90" : "triton",
+        sm90Gate: sm90Active ? "放行(cc==9)" : `回退Triton(cc=${ccMajor})`,
+        fallback: chain,
+        hasPlaceholder: false,
+      };
+    }
+
+    if (opType === "attention") {
+      if (isCpu) {
+        return { winner: "NativeAttentionOp", tier: "pytorch", sm90Gate: "全FP32参考", fallback: ["NativeAttentionOp"], hasPlaceholder: false };
+      }
+      return {
+        winner: "CUDA_DETERMINISTIC_ATTENTION",
+        tier: "cuda",
+        sm90Gate: "确定性主路径",
+        fallback: ["CUDA_DETERMINISTIC_ATTENTION", "NativeAttentionOp"],
+        hasPlaceholder: false,
+      };
+    }
+
+    // opType === "attn"
+    if (isCpu) {
+      return { winner: "PYTORCH_ATTN", tier: "pytorch", sm90Gate: "CPU回退", fallback: ["PYTORCH_ATTN"], hasPlaceholder: true };
+    }
+    return {
+      winner: "FLASH_ATTN",
+      tier: "cuda",
+      sm90Gate: "跳过无文件占位枚举",
+      fallback: ["FLASH_ATTN", "TRITON_GENERIC(占位跳过)", "PYTORCH_ATTN"],
+      hasPlaceholder: true,
+    };
+  }
+
+  function computeDlogpContract(dlogp, dtype) {
+    const tol = WS1_TOLERANCE[dtype] || WS1_TOLERANCE.bfloat16;
+    const absD = Math.abs(dlogp);
+    const ratio0 = Math.exp(dlogp);
+    const approxKl0 = Math.exp(dlogp) - 1 - dlogp;
+    const clipTriggered = ratio0 < 0.8 || ratio0 > 1.2;
+    const ws1Pass = absD <= tol.atol + 1e-12;
+    const rolloutOldLogp = -1.42; // 示意数据，严格 <= 0
+    const trainRecomputedLogp = Math.min(0, rolloutOldLogp + dlogp);
+    return {
+      dlogp,
+      dtype,
+      atol: tol.atol,
+      rtol: tol.rtol,
+      absD,
+      ratio0,
+      approxKl0,
+      clipTriggered,
+      ws1Pass,
+      rolloutOldLogp,
+      trainRecomputedLogp,
+      klMasksDrift: !ws1Pass && approxKl0 < 0.05,
+    };
+  }
+
+  function evaluateWeightBridge(transport, tpSize, nodeCount, rdmaEnabled) {
+    const blockedTransport = ["multi-node", "rdma", "nccl-rdma"].includes(transport);
+    const blockedLayout = tpSize !== 1 || nodeCount !== 1 || Boolean(rdmaEnabled);
+    const supported = !blockedTransport && !blockedLayout;
+    let reason = "通过 validate_supported() 门禁";
+    if (blockedTransport) reason = `make_weight_bridge 拒绝 ${transport}（未实现跨机传输）`;
+    else if (tpSize !== 1) reason = `validate_supported() 阻断 TP=${tpSize}（仅支持 TP=1 full-state）`;
+    else if (nodeCount !== 1 || rdmaEnabled) reason = "validate_supported() 阻断多节点/RDMA";
+    const metaMap = {
+      "local-clone": { zeroCopy: false, scope: "单进程/测试基线", mech: "深拷贝 state_dict" },
+      "shared-memory": { zeroCopy: true, scope: "同节点 CPU SHM", mech: "共享段别名 + release unlink" },
+      "cuda-vmm": { zeroCopy: true, scope: "同节点 GPU 零拷贝", mech: "256B对齐 + SCM_RIGHTS + DLPack" },
+      "cuda-ipc": { zeroCopy: true, scope: "同节点 CUDA IPC", mech: "reduce_tensor（WSL2 易失败）" },
+      "rdma": { zeroCopy: false, scope: "跨节点（未实现）", mech: "阻断: UnavailableError" },
+    };
+    return {
+      transport,
+      tpSize,
+      nodeCount,
+      rdmaEnabled: Boolean(rdmaEnabled),
+      supported,
+      reason,
+      meta: metaMap[transport] || metaMap["local-clone"],
+    };
+  }
+
+  const ARTICLE_SPEC = {
+    slug: "rl-kernel",
+    commit: "0965ef488eaf7fce78f97be70c52d95de4895dcb",
+    VIEWS: ["grpo", "dispatch", "bridge", "audit"],
+    STEPS,
+    SNIPPETS,
+    DISPATCH_SNIPPET,
+    BRIDGE_SNIPPET,
+    FAULTS,
+    GRPO_NODES,
+    DISPATCH_NODES,
+    BRIDGE_NODES,
+    URLS,
+    WS1_TOLERANCE,
+    computeLinearLogpMemory,
+    resolveDispatchRoute,
+    computeDlogpContract,
+    evaluateWeightBridge,
+  };
+
+  globalThis.__VISUAL_MODEL__ = ARTICLE_SPEC;
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "grpo",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    // View 2: dispatch + memory wall
+    arch: "sm90",
+    forceSm90: true,
+    expSm90Logp: false,
+    opType: "linear_logp",
+    g: 256,
+    l: 512,
+    tp: 2,
+    // View 3: bridge + dlogp
+    transport: "cuda-vmm",
+    layoutTp: 1,
+    dlogp: 0.10,
+    dtype: "bfloat16",
+    // View 4: audit sandbox
+    faultIdx: 8,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (ARTICLE_SPEC.VIEWS.includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (["sm80", "sm90", "sm100", "cpu"].includes(q.get("arch"))) state.arch = q.get("arch");
+    if (q.has("sm90")) state.forceSm90 = q.get("sm90") !== "0";
+    if (q.has("exp")) state.expSm90Logp = q.get("exp") === "1";
+    if (["logp", "linear_logp", "batch_invariant_logp", "attention", "attn"].includes(q.get("op"))) state.opType = q.get("op");
+    if ([64, 128, 256].includes(Number(q.get("g")))) state.g = Number(q.get("g"));
+    if ([256, 512, 1024].includes(Number(q.get("l")))) state.l = Number(q.get("l"));
+    if ([1, 2, 4].includes(Number(q.get("tp")))) state.tp = Number(q.get("tp"));
+    if (["local-clone", "shared-memory", "cuda-vmm", "cuda-ipc", "rdma"].includes(q.get("tr"))) state.transport = q.get("tr");
+    if ([1, 2].includes(Number(q.get("ltp")))) state.layoutTp = Number(q.get("ltp"));
+    if (q.has("dlogp")) {
+      const v = Number(q.get("dlogp"));
+      if (Number.isFinite(v)) state.dlogp = Math.max(0, Math.min(0.30, v));
+    }
+    if (["float32", "float16", "bfloat16", "batch_invariance"].includes(q.get("dt"))) state.dtype = q.get("dt");
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视角")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>应对策略：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2400);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderCodeWindow(sn, hlList) {
+    const hlSet = new Set(hlList || []);
+    const linksHtml = (sn.links || []).map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.text)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>${esc(sn.label)}</span>
+          <div class="code-links">${linksHtml}</div>
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${esc(item.nodes.join(","))}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function renderGrpoSvg(activeList, contextList, edgeList, faultMode) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edges = [
+      { id: "e-samp-rres", d: "M 150 71 L 174 71" },
+      { id: "e-rres-bmix", d: "M 306 71 L 330 71" },
+      { id: "e-bmix-tres", d: "M 462 71 L 486 71" },
+      { id: "e-bmix-grpo", d: "M 450 98 L 450 178" },
+      { id: "e-reg-lin", d: "M 170 210 L 196 210" },
+      { id: "e-lin-grpo", d: "M 348 210 L 374 210" },
+      { id: "e-grpo-ds", d: "M 526 210 L 552 210" },
+      { id: "e-ds-tres", d: "M 606 178 L 606 136 L 552 136 L 552 98" },
+      { id: "e-ds-br", d: "M 654 178 L 654 98" },
+      { id: "e-br-vllm", d: "M 754 71 L 774 71" },
+      { id: "e-stat-ws2", d: "M 788 242 L 788 316" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? (faultMode ? "#91381E" : "#B5765C") : "#849D87";
+      const marker = on ? (faultMode ? "arr-rust" : "arr-on") : "arr-dim";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 1.9}" opacity="${on ? 1 : (faultMode ? 0.18 : 0.34)}" class="${on ? "flow-line" : ""}" marker-end="url(#${marker})"/>`;
+    }).join("");
+
+    const badBadges = (state.bad && !faultMode) ? [
+      { x: 174, y: 103, w: 132, txt: "无跨进程版本强校验" },
+      { x: 326, y: 103, w: 114, txt: "缺 ref 退 cur-0.02" },
+      { x: 374, y: 247, w: 152, txt: "old_logps=cur-0.01" },
+      { x: 664, y: 103, w: 106, txt: "TP≠1/RDMA阻断" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="18" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 12.5}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = GRPO_NODES.map((n) => {
+      const isFaultHit = faultMode && activeSet.has(n.id);
+      const col = isFaultHit ? PAL.rust : PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet) + (isFaultHit ? " fault-pulse" : "");
+      const tk = regTip(`g_${n.id}`, n.label, [["状态", n.status], ["要点", n.micro], ["源码", n.file]]);
+      const isWide = n.w > 400;
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.5 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "5 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + (isWide ? 24 : 23)}" text-anchor="middle" font-size="${isWide ? 11.4 : 11.2}" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + (isWide ? 44 : 41)}" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 392" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-rust" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="860" height="118" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.2" font-weight="700" fill="#172B1C">CPU 合约与权重交接面 · 阶段结果 / Batch 抽取 / WeightBridge</text>
+        <text x="854" y="30" text-anchor="end" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">rl_engine/executors/</text>
+
+        <rect x="10" y="146" width="860" height="126" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="166" font-size="11.2" font-weight="700" fill="#0C1E11">GPU 算子与执行面 · KernelRegistry / LinearLogP / DeepSpeed / StatelessForward</text>
+        <text x="854" y="166" text-anchor="end" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">csrc/ + kernels/ops/</text>
+
+        <rect x="10" y="286" width="860" height="96" rx="10" fill="#EBECE4" stroke="#9489A6" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="24" y="306" font-size="11.2" font-weight="700" fill="#463E54">WS2 目标态边界（RFC 未落地 · 区分实线已实现与虚线规划）</text>
+        <text x="854" y="306" text-anchor="end" font-size="9.8" font-family="ui-monospace, monospace" fill="#5E556B">issue #111 / #130</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBadges}
+      </svg>
+    `;
+  }
+
+  function renderGrpoView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : `<span class="badge lav">基线 0965ef4</span>`,
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderGrpoSvg(st.active, st.context, st.edges, false);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const sn = SNIPPETS[st.snippet];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>GRPO 执行剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(sn, st.hl)}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderDispatchView() {
+    const route = resolveDispatchRoute(state.arch, state.forceSm90, state.expSm90Logp, state.opType);
+    const mem = computeLinearLogpMemory(state.g, state.l, 128256, 4096, state.tp);
+
+    document.getElementById("canvas-l0").textContent = `${state.opType} 硬件门控；融合省 ${mem.unfusedLogitsGiB.toFixed(1)} GiB`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${route.tier === "sm90" ? "terra" : "slate"}">${esc(route.winner)}</span>`,
+      `<span class="badge sage">${esc(route.sm90Gate)}</span>`,
+      state.bad ? `<span class="badge rust">bf16 误差 4.76e-1 > 5e-2</span>` : `<span class="badge lav">示意维度 V=128,256</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：setup.py 仅按宏编译，真正 cc==9 门控在 registry.py；linear_logp 在 G=${state.g}, L=${state.l} 下绕过 ${mem.unfusedLogitsGiB.toFixed(2)} GiB Logits 显存墙。`;
+
+    const shardBoxes = mem.shards.map((sh, i) => {
+      const gapBad = state.bad && i === 1;
+      const shownStart = gapBad ? sh.start + 936 : sh.start;
+      const w = Math.floor((240 - (mem.tp - 1) * 4) / mem.tp);
+      const x = 604 + i * (w + 4);
+      const fs = mem.tp >= 4 ? 7.4 : 8.4;
+      const labelTxt = `R${sh.rank}:${Math.round(shownStart / 1000)}-${Math.round(sh.end / 1000)}k`;
+      return `
+        <rect x="${x}" y="218" width="${w}" height="20" rx="3" fill="${gapBad ? "#91381E" : "#EBECE4"}" stroke="${gapBad ? "#732914" : "#5F7480"}" stroke-width="1.2"/>
+        <text x="${x + w / 2}" y="${mem.tp >= 4 ? 230.8 : 231.2}" text-anchor="middle" font-size="${fs}" font-family="ui-monospace, monospace" font-weight="700" fill="${gapBad ? "#FFFFFF" : "#172B1C"}">${labelTxt}</text>
+      `;
+    }).join("");
+
+    const nodesSvg = DISPATCH_NODES.map((n) => {
+      let col = PAL[n.kind];
+      let sub = n.micro;
+      if (n.id === "d_setup") sub = state.forceSm90 ? "FORCE_SM90=1 (编入)" : "FORCE_SM90=0 (跳过)";
+      if (n.id === "d_gate") sub = route.sm90Gate;
+      if (n.id === "d_prio") sub = route.winner;
+      if (n.id === "d_unfused") sub = `[${state.g},${state.l},128256] · ${mem.unfusedLogitsGiB.toFixed(2)} GiB`;
+      if (n.id === "d_fused") sub = `[${state.g},${state.l}] · ${mem.fusedOutMiB.toFixed(2)} MiB`;
+      if (n.id === "d_tp_part") {
+        sub = state.bad ? "缺口违例 -> ValueError" : `TP=${state.tp} 连续 [0, 128256)`;
+        if (state.bad) col = PAL.rust;
+      }
+      if (n.id === "d_ws1_tol" && state.bad) col = PAL.rust;
+      const tk = regTip(`d_${n.id}`, n.label, [["阶段", n.status], ["动态值", sub], ["源码", n.file]]);
+      const isWide = n.w > 400;
+      const titleY = n.id === "d_tp_part" ? n.y + 14 : n.y + 22;
+      const subY = n.id === "d_tp_part" ? n.y + 28 : n.y + 40;
+      return `
+        <g class="fx-node fx-active ${state.bad && (n.id === "d_tp_part" || n.id === "d_ws1_tol") ? "fault-pulse" : ""}" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.8" stroke-dasharray="${n.kind === "lavender" && !state.bad ? "5 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${titleY}" text-anchor="middle" font-size="${isWide ? 11 : 11.4}" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${subY}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(sub)}</text>
+        </g>
+      `;
+    }).join("");
+
+    const badRibbon = state.bad ? `
+      <g class="fault-pulse">
+        <rect x="678" y="102" width="178" height="18" rx="4" fill="#91381E"/>
+        <text x="767" y="114.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">4占位枚举无文件静默回退</text>
+      </g>
+    ` : "";
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 344" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="d-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="d-arr-s" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="118" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.2" font-weight="700" fill="#172B1C">三层算子对齐与调度链 · 编译宏 → C++ 符号 → 运行期硬件门控</text>
+        <text x="854" y="30" text-anchor="end" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">链: ${esc(route.fallback.join(" → "))}</text>
+
+        <path d="M 196 69 L 230 69" stroke="#B5765C" stroke-width="2.6" class="flow-line" marker-end="url(#d-arr)"/>
+        <path d="M 414 69 L 448 69" stroke="#B5765C" stroke-width="2.6" class="flow-line" marker-end="url(#d-arr)"/>
+        <path d="M 644 69 L 678 69" stroke="#B5765C" stroke-width="2.6" class="flow-line" marker-end="url(#d-arr)"/>
+
+        <rect x="10" y="142" width="860" height="194" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="164" font-size="11.2" font-weight="700" fill="#0C1E11">Linear LogP 显存墙与 TP 词表分片（示意维度 V=128,256, D=4,096, bf16）</text>
+        <text x="854" y="164" text-anchor="end" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">logits/输出 ≈ ${Math.round(mem.savedRatio).toLocaleString()}×</text>
+
+        <path d="M 260 211 L 294 211" stroke="#849D87" stroke-width="2.4" marker-end="url(#d-arr-s)"/>
+        <path d="M 558 211 L 592 211" stroke="#849D87" stroke-width="2.4" marker-end="url(#d-arr-s)"/>
+
+        ${nodesSvg}
+        ${shardBoxes}
+        ${badRibbon}
+      </svg>
+    `;
+
+    const maxG = Math.max(mem.unfusedLogitsGiB, mem.fullWeightGiB, 1);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="mem-bars">
+        <div class="mbar-row">
+          <span><b>非融合 Logits [G,L,V]</b></span>
+          <div class="mbar-track"><div class="mbar-fill" style="width:${(mem.unfusedLogitsGiB / maxG) * 100}%;background:#91381E"></div></div>
+          <span style="font-family:var(--font-mono);font-weight:700;color:#91381E;text-align:right">${mem.unfusedLogitsGiB.toFixed(2)} GiB</span>
+        </div>
+        <div class="mbar-row">
+          <span><b>LM Head 权重 (TP=${state.tp})</b></span>
+          <div class="mbar-track"><div class="mbar-fill" style="width:${Math.max(3, (mem.localWeightGiB / maxG) * 100)}%;background:#768C98"></div></div>
+          <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${mem.localWeightGiB.toFixed(2)} GiB</span>
+        </div>
+        <div class="mbar-row">
+          <span><b>融合输出 [G,L] fp32</b></span>
+          <div class="mbar-track"><div class="mbar-fill" style="width:${Math.max(2, ((mem.fusedOutMiB / 1024) / maxG) * 100)}%;background:#778F7A"></div></div>
+          <span style="font-family:var(--font-mono);font-weight:700;color:#4D6552;text-align:right">${mem.fusedOutMiB.toFixed(2)} MiB</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>硬件与门控模拟器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>设备架构 <span>${state.arch.toUpperCase()}</span></label>
+            <div class="btn-row">
+              ${[["sm80", "SM80 A100"], ["sm90", "SM90 H100"], ["sm100", "SM100"], ["cpu", "CPU"]].map(([k, lb]) => `<button class="mini-btn slate ${state.arch === k ? "active" : ""}" data-arch="${k}">${lb}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>算子 op_type <span>${state.opType}</span></label>
+            <div class="btn-row">
+              ${["linear_logp", "logp", "batch_invariant_logp", "attention", "attn"].map((k) => `<button class="mini-btn terra ${state.opType === k ? "active" : ""}" data-op="${k}">${k}</button>`).join("")}
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="mini-btn ${state.forceSm90 ? "active" : ""}" id="d-force">FORCE_SM90: ${state.forceSm90 ? "1" : "0"}</button>
+            <button class="mini-btn terra ${state.expSm90Logp ? "active" : ""}" id="d-exp">EXP_SM90_LOGP: ${state.expSm90Logp ? "1" : "0"}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>显存墙维度微调（示意维度）</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>批组 G × 序列长 L <span>${state.g} × ${state.l}</span></label>
+            <div class="btn-row">
+              ${[64, 128, 256].map((v) => `<button class="mini-btn slate ${state.g === v ? "active" : ""}" data-g="${v}">G=${v}</button>`).join("")}
+              ${[256, 512, 1024].map((v) => `<button class="mini-btn ${state.l === v ? "active" : ""}" data-l="${v}">L=${v}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>词表并行 TP <span>${state.tp}</span></label>
+            <div class="btn-row">
+              ${[1, 2, 4].map((v) => `<button class="mini-btn slate ${state.tp === v ? "active" : ""}" data-tp="${v}">TP=${v}</button>`).join("")}
+            </div>
+          </div>
+          ${renderCodeWindow(DISPATCH_SNIPPET, [2, 5, 8])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-arch]").forEach((b) => b.addEventListener("click", () => { state.arch = b.getAttribute("data-arch"); render(); }));
+    document.querySelectorAll("[data-op]").forEach((b) => b.addEventListener("click", () => { state.opType = b.getAttribute("data-op"); render(); }));
+    document.getElementById("d-force").addEventListener("click", () => { state.forceSm90 = !state.forceSm90; render(); });
+    document.getElementById("d-exp").addEventListener("click", () => { state.expSm90Logp = !state.expSm90Logp; render(); });
+    document.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { state.g = Number(b.getAttribute("data-g")); render(); }));
+    document.querySelectorAll("[data-l]").forEach((b) => b.addEventListener("click", () => { state.l = Number(b.getAttribute("data-l")); render(); }));
+    document.querySelectorAll("[data-tp]").forEach((b) => b.addEventListener("click", () => { state.tp = Number(b.getAttribute("data-tp")); render(); }));
+  }
+
+  function renderBridgeView() {
+    const effTp = state.bad ? 2 : state.layoutTp;
+    const effDlogp = state.bad && state.dlogp < 0.20 ? 0.25 : state.dlogp;
+    const br = evaluateWeightBridge(state.transport, effTp, state.transport === "rdma" ? 2 : 1, state.transport === "rdma");
+    const dl = computeDlogpContract(effDlogp, state.dtype);
+
+    document.getElementById("canvas-l0").textContent = br.supported
+      ? `桥放行 ${state.transport}；dlogp=${dl.dlogp.toFixed(3)} → ratio0=${dl.ratio0.toFixed(3)}`
+      : `桥显式阻断；dlogp=${dl.dlogp.toFixed(3)} → ${dl.clipTriggered ? "已触发 PPO Clip" : "未触发 Clip"}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${br.supported ? "sage" : "rust"}">${br.supported ? state.transport : "WeightBridgeUnavailable"}</span>`,
+      `<span class="badge ${dl.ws1Pass ? "sage" : "rust"}">${dl.ws1Pass ? "WS1 PASS" : "WS1 FAIL"} (atol=${dl.atol})</span>`,
+      `<span class="badge ${dl.clipTriggered ? "rust" : "slate"}">ratio0=${dl.ratio0.toFixed(3)}</span>`,
+      `<span class="badge terra">kl0=${dl.approxKl0.toFixed(4)}</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：WeightBridge 仅支持同节点 TP=1 完整态；零更新 dlogp=${dl.dlogp.toFixed(3)} 时 approx_kl0 仅 ${dl.approxKl0.toFixed(4)}，但 ratio0=${dl.ratio0.toFixed(3)}${dl.clipTriggered ? " 已越过 [0.8,1.2] 剪裁线" : ""}。`;
+
+    const nodesSvg = BRIDGE_NODES.map((n) => {
+      let col = PAL[n.kind];
+      let sub = n.micro;
+      let pulse = false;
+      if (n.id === "b_val") {
+        sub = br.supported ? `TP=${effTp} · 1节点 · 放行` : `TP=${effTp}/${state.transport} · 阻断`;
+        if (!br.supported) { col = PAL.rust; pulse = true; }
+      }
+      if (n.id === "b_imp") sub = br.meta.mech;
+      if (n.id === "b_rej" && state.bad) { col = PAL.rust; pulse = true; sub = "违例/安装异常 -> reject"; }
+      if (n.id === "b_stateless" && state.bad) { col = PAL.rust; pulse = true; sub = "mask[:,0]=True -> ValueError"; }
+      const tk = regTip(`b_${n.id}`, n.label, [["角色", n.status], ["状态", sub], ["源码", n.file]]);
+
+      if (n.id === "b_dlogp") {
+        const barW = Math.min(358, (dl.absD / 0.30) * 358);
+        const tolX = 478 + Math.min(358, (Math.min(dl.atol, 0.30) / 0.30) * 358);
+        const clipX = 478 + (Math.log(1.2) / 0.30) * 358;
+        return `
+          <g class="fx-node fx-active ${!dl.ws1Pass ? "fault-pulse" : ""}" data-node-id="${n.id}" data-tip="${tk}">
+            <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${!dl.ws1Pass ? "#F5ECE8" : "#EBECE4"}" stroke="${!dl.ws1Pass ? "#91381E" : "#829C84"}" stroke-width="1.8"/>
+            <text x="472" y="148" font-size="11" font-weight="700" fill="#172B1C">零更新主合约（示意数据 · prompt_len=1 屏蔽 · logp ≤ 0）</text>
+            <text x="472" y="168" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">old=${dl.rolloutOldLogp.toFixed(2)} | recomputed=${dl.trainRecomputedLogp.toFixed(3)} | dlogp=+${dl.dlogp.toFixed(3)}</text>
+            <text x="472" y="188" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="${dl.clipTriggered ? "#91381E" : "#172B1C"}">ratio0=${dl.ratio0.toFixed(3)} (clip [0.8,1.2]) · approx_kl0=${dl.approxKl0.toFixed(4)}</text>
+            <rect x="478" y="200" width="358" height="16" rx="4" fill="#D9DFD2"/>
+            <rect x="478" y="200" width="${Math.max(4, barW)}" height="16" rx="4" fill="${dl.clipTriggered ? "#91381E" : (dl.ws1Pass ? "#778F7A" : "#B5765C")}"/>
+            <line x1="${tolX}" y1="195" x2="${tolX}" y2="221" stroke="${barW > (tolX - 478) ? "#FFFFFF" : "#172B1C"}" stroke-width="2"/>
+            <line x1="${clipX}" y1="195" x2="${clipX}" y2="221" stroke="${barW > (clipX - 478) ? "#FFFFFF" : "#91381E"}" stroke-width="2" stroke-dasharray="3 2"/>
+            <text x="478" y="236" font-size="9.2" font-family="ui-monospace, monospace" fill="#4D6552">WS1 ${state.dtype} atol=${dl.atol} | clip线 dlogp≈0.182</text>
+          </g>
+        `;
+      }
+
+      return `
+        <g class="fx-node fx-active ${pulse ? "fault-pulse" : ""}" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.8" stroke-dasharray="${n.kind === "lavender" && !state.bad ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 21}" text-anchor="middle" font-size="11.2" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 39}" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(sub)}</text>
+        </g>
+      `;
+    }).join("");
+
+    const bridgeHl = br.supported
+      ? [7, 8]
+      : (state.transport === "rdma" && effTp === 1 ? [4, 5] : (state.transport === "rdma" ? [2, 4, 5] : [2, 3]));
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 282" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="b-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="b-arr-s" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          <marker id="b-arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="424" height="260" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="32" font-size="11.2" font-weight="700" fill="#172B1C">左屏 · WeightBridge 生命周期与 4 传输</text>
+
+        <rect x="446" y="10" width="424" height="260" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="460" y="32" font-size="11.2" font-weight="700" fill="#0C1E11">右屏 · Stateless vs PagedKV 与 dlogp 合约</text>
+
+        <path d="M 208 75 L 230 75" fill="none" stroke="#B5765C" stroke-width="2.4" class="flow-line" marker-end="url(#b-arr)"/>
+        <path d="M 288 100 L 288 112 L 116 112 L 116 124" fill="none" stroke="${br.supported ? "#849D87" : "#91381E"}" stroke-width="2.2" stroke-dasharray="${br.supported ? "none" : "4 3"}" marker-end="url(#${br.supported ? "b-arr-s" : "b-arr-r"})"/>
+        <path d="M 208 149 L 230 149" fill="none" stroke="#B5765C" stroke-width="2.4" class="${br.supported ? "flow-line" : ""}" opacity="${br.supported ? 1 : 0.45}" marker-end="url(#b-arr)"/>
+        <path d="M 288 174 L 288 186 L 116 186 L 116 198" fill="none" stroke="${br.supported ? "#B5765C" : "#849D87"}" stroke-width="2.3" class="${br.supported && !state.bad ? "flow-line" : ""}" opacity="${br.supported ? 1 : 0.45}" marker-end="url(#${br.supported ? "b-arr" : "b-arr-s"})"/>
+        <path d="M 358 174 L 358 198" fill="none" stroke="${state.bad || !br.supported ? "#91381E" : "#9489A6"}" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#${state.bad || !br.supported ? "b-arr-r" : "b-arr-s"})"/>
+
+        <path d="M 555 104 L 555 128" fill="none" stroke="#849D87" stroke-width="2.2" marker-end="url(#b-arr-s)"/>
+        <path d="M 762 104 L 762 128" fill="none" stroke="#849D87" stroke-width="2.2" marker-end="url(#b-arr-s)"/>
+
+        ${nodesSvg}
+      </svg>
+    `;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="cause-strip mute-hide" style="border-color:${br.supported && dl.ws1Pass ? "#829C84" : "#91381E"}">
+        <span><b style="color:${br.supported ? "#4D6552" : "#91381E"}">桥门禁：</b>${esc(br.reason)} · <b>${dl.clipTriggered ? "已触发 PPO Clip 且超 WS1 阈值（approx_kl0 仍小易掩盖漂移）" : (dl.klMasksDrift ? "KL 掩盖漂移预警：approx_kl0 仍小但已超 WS1 阈值" : "WS1 阈值通过")}</b></span>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>WeightBridge 传输与布局</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>Transport <span>${state.transport}</span></label>
+            <div class="btn-row">
+              ${["local-clone", "shared-memory", "cuda-vmm", "cuda-ipc", "rdma"].map((t) => `<button class="mini-btn ${t === "rdma" ? "rust" : "slate"} ${state.transport === t ? "active" : ""}" data-tr="${t}">${t}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>WeightLayout TP <span>TP=${effTp}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${effTp === 1 ? "active" : ""}" data-ltp="1">TP=1 full-state</button>
+              <button class="mini-btn rust ${effTp === 2 ? "active" : ""}" data-ltp="2">TP=2 (显式阻断)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>零更新 dlogp 合约模拟器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>WS1 dtype 阈值 <span>${state.dtype} (atol=${dl.atol})</span></label>
+            <div class="btn-row">
+              ${[["float32", "fp32"], ["float16", "fp16"], ["bfloat16", "bf16"], ["batch_invariance", "batch_inv"]].map(([k, lb]) => `<button class="mini-btn slate ${state.dtype === k ? "active" : ""}" data-dt="${k}">${lb}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>max_abs_dlogp <span>${effDlogp.toFixed(3)}</span></label>
+            <input type="range" id="r-dlogp" min="0" max="0.30" step="0.005" value="${effDlogp.toFixed(3)}">
+            <div class="btn-row">
+              ${[0.0, 0.03, 0.10, 0.25].map((v) => `<button class="mini-btn terra ${Math.abs(effDlogp - v) < 0.003 ? "active" : ""}" data-dp="${v}">${v === 0 ? "0" : v.toFixed(2)}</button>`).join("")}
+            </div>
+          </div>
+          ${renderCodeWindow(BRIDGE_SNIPPET, bridgeHl)}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-tr]").forEach((b) => b.addEventListener("click", () => { state.transport = b.getAttribute("data-tr"); render(); }));
+    document.querySelectorAll("[data-ltp]").forEach((b) => b.addEventListener("click", () => { state.layoutTp = Number(b.getAttribute("data-ltp")); state.bad = false; render(); }));
+    document.querySelectorAll("[data-dt]").forEach((b) => b.addEventListener("click", () => { state.dtype = b.getAttribute("data-dt"); render(); }));
+    document.querySelectorAll("[data-dp]").forEach((b) => b.addEventListener("click", () => { state.dlogp = Number(b.getAttribute("data-dp")); if (state.bad && state.dlogp < 0.2) state.bad = false; render(); }));
+    document.getElementById("r-dlogp").addEventListener("input", (ev) => { state.dlogp = Number(ev.target.value); if (state.bad && state.dlogp < 0.2) state.bad = false; render(); });
+  }
+
+  function renderAuditView() {
+    const f = FAULTS[state.faultIdx];
+    const catName = { hard_error: "显式阻断", silent_fallback: "静默回退", baseline_gap: "基线缺口/RFC" };
+
+    document.getElementById("canvas-l0").textContent = `注入场景：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${f.cat === "hard_error" ? "rust" : (f.cat === "silent_fallback" ? "terra" : "lav")}">${catName[f.cat]}</span>`,
+      `<span class="badge slate">命中: ${esc(f.target.join(", "))}</span>`,
+      `<span class="badge sage">CPU 单测 87+78=165 pass</span>`,
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderGrpoSvg(f.target, [], [], true);
+    document.getElementById("summary-bar").textContent = `结论（${catName[f.cat]}）：${f.combo} —— ${f.fix}`;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="cause-strip mute-hide">
+        <span><b style="color:#91381E">源码事实：</b>${esc(f.reason)}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">固定行号 ↗</a>
+      </div>
+    `;
+
+    const faultSn = {
+      label: f.file,
+      links: [{ text: "真源码", url: f.url }],
+      lines: f.code,
+    };
+
+    const groups = ["hard_error", "silent_fallback", "baseline_gap"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card audit-card">
+        <div class="rc-header"><span>不变量与缺口注入（12 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : "dimmed"}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="rail-card warm audit-card">
+        <div class="rc-header terra"><span>触发代码与 WS2 对齐阶梯</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow(faultSn, [1, 2])}
+          <div class="ladder-grid">
+            <div class="ladder-cell"><b>L0–L1 先验门槛</b><code>语义一致 → 测 dlogp</code></div>
+            <div class="ladder-cell"><b>L2–L3 最小修复</b><code>单 knob 隔离 → 局部对齐</code></div>
+            <div class="ladder-cell"><b>L4 分层对齐</b><code>连续层边界对齐</code></div>
+            <div class="ladder-cell"><b>L5 兜底诊断</b><code>全量逐位（非默认标准）</code></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({
+          title: sel.combo,
+          kv: [["分类", catName[sel.cat]], ["命中节点", sel.target.join(", ")], ["源码", sel.file]],
+          text: sel.reason,
+          fix: sel.fix,
+          url: sel.url,
+          file: sel.file,
+        });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const n = ALL_NODES_MAP.get(id);
+        if (!n) return;
+        openDrawer({
+          title: n.label,
+          kv: [["实现状态", n.status], ["要点", n.micro], ["定位", n.file]],
+          text: n.detail,
+          url: n.url,
+          file: n.file,
+          drillView: n.drillView,
+          drillLabel: n.drillLabel,
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+      el.addEventListener("click", () => {
+        const n = ALL_NODES_MAP.get(ids[0]);
+        if (!n) return;
+        openDrawer({
+          title: n.label,
+          kv: [["实现状态", n.status], ["要点", n.micro], ["定位", n.file]],
+          text: n.detail,
+          url: n.url,
+          file: n.file,
+          drillView: n.drillView,
+          drillLabel: n.drillLabel,
+        });
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "grpo") renderGrpoView();
+    else if (state.view === "dispatch") renderDispatchView();
+    else if (state.view === "bridge") renderBridgeView();
+    else renderAuditView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "grpo" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "grpo" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "grpo" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

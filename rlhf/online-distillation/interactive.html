@@ -1,0 +1,2268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>在线蒸馏三条路线 · verl MOPD / KDFlow / ms-swift DFT</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.46;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.4px solid var(--sage-entry);
+    background: var(--card-a);
+    color: var(--ink);
+    font-size: 11.8px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover {
+    background: var(--plate);
+    border-color: var(--terra);
+  }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .tab-btn {
+    padding: 5px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 12px 16px 10px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 58px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 11.2px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 3.5px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.6px;
+    line-height: 1.48;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10.2px;
+    color: var(--ink-sub);
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 4px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 6px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--terra);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .trace-box {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    padding: 7px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .trace-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .trace-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 10.6px;
+  }
+  .trace-tbl th, .trace-tbl td {
+    padding: 3px 6px;
+    border-bottom: 1px solid var(--divider);
+    text-align: right;
+  }
+  .trace-tbl th:first-child, .trace-tbl td:first-child { text-align: left; }
+  .trace-tbl th {
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-weight: 700;
+    background: var(--plate);
+  }
+  .trace-tbl tr.warn td { color: var(--rust); font-weight: 700; }
+  .trace-tbl tr.ok td { color: var(--ink-deep); font-weight: 700; }
+
+  .fault-group-title {
+    font-size: 10.6px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 2px 0 1px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4.5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_shift { border-left-color: var(--terra); }
+  .fault-item.status_bound { border-left-color: var(--lavender); }
+  .fault-item.active {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_shift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.status_bound.active {
+    background: #EAE7EF;
+    border-color: var(--lavender);
+    color: #463D55;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_shift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.status_bound { background: var(--lavender); color: #FFFFFF; }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    text-align: center;
+    font-size: 13.2px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.34; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3.2px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.4; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.4px;
+    line-height: 1.4;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 400px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 11px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+  .drawer-body {
+    padding: 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1120px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">在线蒸馏 · 3 路线</span>
+    <h1>verl MOPD / KDFlow / ms-swift DFT</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="routes">三路线架构剧场</button>
+    <button class="tab-btn" data-view="signal">信号形态与显存账</button>
+    <button class="tab-btn" data-view="loss">损失合并与梯度对照</button>
+    <button class="tab-btn" data-view="schedule">多教师调度与边界</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="在同画布暴露真实源码坑点与边界失效">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文案，验证纯视觉图形信息量">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">三条路线的本质分歧：教师信号形态与合并层</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>Rollout / 前向计算</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>参数 / 权重 / lm_head</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>教师信号 / 核心合并</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>坏状态 / 旁路警告</span>
+      <span class="lg"><i class="sw dash"></i>只读监控 / 气泡 / 独立路径</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码行联亮画布 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：verl 传 top-k logprobs 并入 PPO，KDFlow 传 hidden 进学生侧算全词表 KL，ms-swift DFT 无教师仅做 token 重加权。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const KIB = 1024;
+  const MIB = 1024 ** 2;
+  const GIB = 1024 ** 3;
+
+  const URLS = {
+    verl_k1: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/core_algos.py#L2228-L2229",
+    verl_cfg_k1_err: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/config/distillation.py#L120-L124",
+    verl_cfg_topk_warn: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/config/distillation.py#L112-L118",
+    verl_yaml_def: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/config/distillation/distillation.yaml#L23-L43",
+    verl_yaml_pop: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/config/distillation/distillation.yaml#L67-L81",
+    verl_cfg_dc: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/config/distillation.py#L65-L88",
+    verl_cfg_prep: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/config/distillation.py#L172-L219",
+    verl_tm_split: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/experimental/teacher_loop/teacher_model.py#L190-L204",
+    verl_tm_align: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/experimental/teacher_loop/teacher_model.py#L112-L153",
+    verl_tm_lb: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/experimental/teacher_loop/teacher_model.py#L155-L161",
+    verl_agent_loop: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/experimental/agent_loop/agent_loop.py#L1001-L1024",
+    verl_tm_route: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/experimental/teacher_loop/teacher_manager.py#L100-L114",
+    verl_tm_params: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/experimental/teacher_loop/teacher_manager.py#L35-L57",
+    verl_loss_merge: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/distillation/losses.py#L207-L227",
+    verl_loss_pg: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/distillation/losses.py#L268-L290",
+    verl_fsdp_topk: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/distillation/fsdp/losses.py#L122-L130",
+    verl_fsdp_chunk: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/distillation/fsdp/losses.py#L112-L120",
+    verl_veomni_in: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/engine/veomni/transformer_impl.py#L856-L879",
+    veomni_kernel: "https://github.com/ByteDance-Seed/VeOmni/blob/e25c72f7c31ad7c315ff3a7ac628e75e50d3105f/veomni/ops/kernels/cross_entropy/chunk_topk_distill.py#L329-L375",
+    verl_megatron_kl: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/distillation/megatron/losses.py#L58-L260",
+    kd_fit: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/trainer/on_policy_kd_trainer.py#L171-L210",
+    kd_ratio: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/trainer/on_policy_kd_trainer.py#L86",
+    kd_rollout: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/ray/rollout/rollout_group.py#L233-L261",
+    kd_teacher: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/ray/train/teacher_actor.py#L120-L136",
+    kd_lmhead: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/ray/train/student_actor.py#L192-L230",
+    kd_vanilla: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/algorithms/vanilla_kd.py#L119-L136",
+    kd_chunk: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/algorithms/vanilla_kd.py#L91-L112",
+    kd_mt_fwd: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/ray/train/multi_teacher_group.py#L56-L88",
+    kd_mt_args: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/arguments/__init__.py#L109-L113",
+    kd_chunk_rem: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/ray/train/student_group.py#L135-L161",
+    kd_sync: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/backend/fsdp/fsdp_strategy.py#L514-L578",
+    kd_ema: "https://github.com/PraMamba/KDFlow/blob/657c26a17b32475a4b782233e18bcb15159f70be/kdflow/ray/train/student_actor.py#L442-L450",
+    sw_dft: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/trainers/utils.py#L99-L114",
+    sw_chan: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/trainers/seq2seq_trainer.py#L174-L184",
+    sw_scale: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/trainers/seq2seq_trainer.py#L170-L172",
+    sw_bypass: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/trainers/seq2seq_trainer.py#L195-L210",
+    sw_metric: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/metrics/utils.py#L73-L112",
+    sw_gkd: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/arguments/rlhf_args.py#L42-L84",
+  };
+
+  const ROUTE_NODES = [
+    // Route A: verl MOPD (top swimlane, y=46..110)
+    { id: "v_rollout", route: "verl", status: "现行实现", x: 24, y: 48, w: 158, h: 62, kind: "slate", label: "学生 Rollout", micro: "vLLM / SGLang 采样", url: URLS.verl_agent_loop, file: "verl/experimental/agent_loop/agent_loop.py#L1001-L1024", detail: "学生当前策略先生成完整 response，教师不参与采样；保证轨迹是严格 on-policy。" },
+    { id: "v_agent", route: "verl", status: "现行实现", x: 214, y: 48, w: 162, h: 62, kind: "terra", label: "AgentLoop 路由", micro: "teacher_key → LB", url: URLS.verl_tm_route, file: "verl/experimental/teacher_loop/teacher_manager.py#L100-L114", detail: "后处理按样本 teacher_key（默认 data_source）解析对应教师客户端；多教师下 key 缺失或越界抛 ValueError。", drillView: "schedule", drillLabel: "查看多教师并发调度" },
+    { id: "v_teacher", route: "verl", status: "现行实现", x: 408, y: 48, w: 194, h: 62, kind: "sage", label: "独立教师推理服", micro: "max_tokens=1 · top-k", url: URLS.verl_tm_split, file: "verl/experimental/teacher_loop/teacher_model.py#L190-L204", detail: "MultiTeacherModelManager 按 world_size 切分资源池，每教师独享 RolloutReplica 与 GlobalRequestLoadBalancer，返回 prompt_logprobs。", drillView: "signal", drillLabel: "查看 top-k 字节账" },
+    { id: "v_loss", route: "verl", status: "现行实现", x: 634, y: 48, w: 222, h: 62, kind: "terra", label: "distillation_ppo_loss", micro: "top-k/k3 + PPO 合并", url: URLS.verl_loss_merge, file: "verl/trainer/distillation/losses.py#L207-L227", detail: "双重身份：logits 阶段算 top-k KL（支持分块与 VeOmni 融合），最终阶段按 use_task_rewards 与 use_policy_gradient 合并 PPO。", drillView: "loss", drillLabel: "打开损失与梯度分屏" },
+
+    // Route B: KDFlow (middle swimlane, y=194..258)
+    { id: "k_rollout", route: "kdflow", status: "现行实现", x: 24, y: 194, w: 158, h: 62, kind: "slate", label: "SGLang Rollout", micro: "rollout_logp=None", url: URLS.kd_rollout, file: "kdflow/ray/rollout/rollout_group.py#L233-L261", detail: "RolloutActorGroup.generate() 生成学生回答，双侧按 chat template 重新 tokenize；不走 PPO/IS，故 rollout_log_probs 为 None。" },
+    { id: "k_teacher", route: "kdflow", status: "现行实现", x: 214, y: 194, w: 186, h: 62, kind: "terra", label: "教师仅 Prefill", micro: "max_new=0 → hidden", url: URLS.kd_teacher, file: "kdflow/ray/train/teacher_actor.py#L120-L136", detail: "TeacherRayActor 以 max_new_tokens=0 只做 prefill，按 loss_mask 筛出 response hidden，经 Ray object store 传出；多教师按 key 串行 wake/sleep。", drillView: "signal", drillLabel: "对比 hidden 32MiB 账本" },
+    { id: "k_student", route: "kdflow", status: "现行实现", x: 432, y: 194, w: 204, h: 62, kind: "sage", label: "学生 + 教师 lm_head", micro: "minV 截断 · 全词表 KL", url: URLS.kd_vanilla, file: "kdflow/algorithms/vanilla_kd.py#L119-L136", detail: "学生只加载教师 lm_head 权重，本地投影出全词表 teacher_logits 与 student_logits 算 KL（支持 chunked_loss_size 分块），on-policy 强制 kd_ratio==1.0。", drillView: "signal", drillLabel: "查看学生侧显存路径" },
+    { id: "k_sync", route: "kdflow", status: "现行实现", x: 668, y: 194, w: 188, h: 62, kind: "entry", label: "FSDP2 权重同步", micro: "Gloo 2GiB + IPC / EMA", url: URLS.kd_sync, file: "kdflow/backend/fsdp/fsdp_strategy.py#L514-L578", detail: "DTensor 重分布后按 2 GiB bucket 经 Gloo gather_object + CUDA IPC 同步回 SGLang rollout；自蒸馏支持 EMA 教师权重更新。", drillView: "schedule", drillLabel: "查看 KDFlow 串行时序" },
+
+    // Route C: ms-swift DFT / Channel Loss (bottom swimlane, y=356..418)
+    { id: "s_data", route: "swift", status: "离线 SFT", x: 24, y: 356, w: 162, h: 62, kind: "entry", label: "离线 SFT 数据集", micro: "无教师 · channel/scale", url: URLS.sw_scale, file: "swift/trainers/seq2seq_trainer.py#L170-L172", detail: "离线固定标签 SFT，无学生 rollout 也无教师分布；样本可携带 channel 字段与独立的 loss_scale。" },
+    { id: "s_dft", route: "swift", status: "现行实现", x: 218, y: 356, w: 196, h: 62, kind: "terra", label: "DFT 逐 Token 加权", micro: "CE * exp(-CE.detach())", url: URLS.sw_dft, file: "swift/trainers/utils.py#L99-L114", detail: "在 torch.no_grad() 下乘上模型自身预测概率 p=exp(-CE)，压低已学会与异常 token 权重，峰值落在 CE=1 (p≈0.368)。", drillView: "loss", drillLabel: "调节 DFT 权重曲线" },
+    { id: "s_chan", route: "swift", status: "只读监控", x: 446, y: 356, w: 196, h: 62, kind: "lavender", label: "Channel Loss 统计", micro: "MeanMetric · 不改梯度", url: URLS.sw_chan, file: "swift/trainers/seq2seq_trainer.py#L174-L184", detail: "按 cu_seqlens 切片喂入本地 MeanMetric，日志时 all_gather_object 对齐 key 后 all_reduce(SUM)；绝不回写 outputs.loss。", drillView: "loss", drillLabel: "验证只读数值追踪" },
+    { id: "s_gkd", route: "swift", status: "独立路径", x: 674, y: 356, w: 182, h: 62, kind: "lavender", label: "ms-swift GKD 旁路", micro: "rlhf_type='gkd' 另径", url: URLS.sw_gkd, file: "swift/arguments/rlhf_args.py#L42-L84", detail: "真正带 teacher_model / teacher_model_server / gkd_logits_topk 的蒸馏在 GKD 路径，与 DFT/Channel Loss 相互独立。" },
+  ];
+
+  const ROUTE_EDGES = [
+    { id: "e_v1", d: "M 182 79 L 214 79" },
+    { id: "e_v2", d: "M 376 79 L 408 79" },
+    { id: "e_v3", d: "M 602 79 L 634 79" },
+    { id: "e_k1", d: "M 182 225 L 214 225" },
+    { id: "e_k2", d: "M 400 225 L 432 225" },
+    { id: "e_k3", d: "M 636 225 L 668 225" },
+    { id: "e_k_fb", d: "M 762 256 L 762 292 L 103 292 L 103 256", dashed: true },
+    { id: "e_s1", d: "M 186 387 L 218 387" },
+    { id: "e_s2", d: "M 414 387 L 446 387", dashed: true },
+  ];
+
+  const STEPS = [
+    {
+      id: "s0", title: "verl 切分多教师资源池与 LB", sym: "MultiTeacherModelManager",
+      active: ["v_teacher", "v_agent"], context: ["v_rollout", "v_loss"], edges: ["e_v2"],
+      snippet: "verl_pool", hl: [2, 3, 5], badNote: "多教师留默认 teacher_model 会被静默 pop",
+      summary: "结论：verl 把每个教师变成独立 RolloutReplica + 独立 GlobalRequestLoadBalancer，资源按 bundle 线性切分。",
+    },
+    {
+      id: "s1", title: "verl AgentLoop 后处理逐样本查教师", sym: "_compute_teacher_logprobs()",
+      active: ["v_rollout", "v_agent", "v_teacher"], context: ["v_loss"], edges: ["e_v1", "e_v2"],
+      snippet: "verl_route", hl: [3, 6, 8], badNote: "每样本一次 RPC，慢教师拖长尾部延迟",
+      summary: "结论：学生生成结束后才按 teacher_key 发 max_tokens=1 查询，取回序列对齐的 teacher_ids / teacher_logprobs。",
+    },
+    {
+      id: "s2", title: "verl 双重入口合并蒸馏与 PPO", sym: "distillation_ppo_loss()",
+      active: ["v_loss"], context: ["v_teacher", "v_agent"], edges: ["e_v3"],
+      snippet: "verl_merge", hl: [3, 10, 13], badNote: "k1+PG=False 零梯度报错；YAML 默认 PG=false",
+      summary: "结论：use_task_rewards 决定是否保留 PPO 任务损失，use_policy_gradient 决定直反传 KL 或取负当 advantage。",
+    },
+    {
+      id: "s3", title: "verl top-k KL：FSDP 分块与 VeOmni 融合", sym: "chunk_topk_distill_function()",
+      active: ["v_teacher", "v_loss"], context: ["v_agent"], edges: ["e_v3"],
+      snippet: "verl_topk", hl: [1, 3, 6], badNote: "eager 路径物化 1.16 GiB [1,4096,152064]",
+      summary: "结论：FSDP 分块省去 log_softmax 缓冲；VeOmni 融合核直接在 chunk 内完成 hidden@lm_head 与 gather。",
+    },
+    {
+      id: "s4", title: "KDFlow on-policy：学生生成 → 教师 prefill", sym: "OnPolicyKDTrainer.fit()",
+      active: ["k_rollout", "k_teacher"], context: ["k_student", "k_sync"], edges: ["e_k1"],
+      snippet: "kd_loop", hl: [1, 5, 6], badNote: "多教师按 key 串行 wake/forward/sleep",
+      summary: "结论：KDFlow 用 SGLang 生成学生轨迹，教师以 max_new_tokens=0 只做 prefill 并经 Ray 传出 hidden states。",
+    },
+    {
+      id: "s5", title: "KDFlow 学生侧加载教师 lm_head 算全词表 KL", sym: "VanillaKD.training_step()",
+      active: ["k_teacher", "k_student"], context: ["k_rollout", "k_sync"], edges: ["e_k2"],
+      snippet: "kd_lmhead", hl: [2, 4, 10], badNote: "global_batch % actors 余数样本被静默丢弃",
+      summary: "结论：教师只传 32 MiB hidden，学生进程本地加载教师 lm_head 还原全词表 logits，按 minV 截断算 KL。",
+    },
+    {
+      id: "s6", title: "KDFlow 2 GiB 权重同步与 EMA 自蒸馏", sym: "update_rollout_weights_from_tensor()",
+      active: ["k_student", "k_sync", "k_rollout"], context: ["k_teacher"], edges: ["e_k3", "e_k_fb"],
+      snippet: "kd_sync", hl: [2, 4, 7], badNote: "无 PPO/IS；自蒸馏下 EMA 教师是移动目标",
+      summary: "结论：每步后经 FSDP2 DTensor gather + Gloo 2 GiB bucket + CUDA IPC 同步 rollout，自蒸馏可周期更新 EMA 教师。",
+    },
+    {
+      id: "s7", title: "ms-swift DFT 无教师重加权与 Channel 只读分流", sym: "per_token_loss_func() & compute_loss()",
+      active: ["s_data", "s_dft", "s_chan"], context: ["s_gkd"], edges: ["e_s1", "e_s2"],
+      snippet: "sw_dft", hl: [4, 5, 13], badNote: "开 label_smoother 旁路 DFT；Channel 不改梯度",
+      summary: "结论：DFT 在离线 SFT 上乘 stopgrad(exp(-CE))，Channel Loss 仅写 MeanMetric 不改梯度；带教师蒸馏在 GKD。",
+    },
+  ];
+
+  const SNIPPETS = {
+    verl_pool: {
+      label: "verl/.../teacher_model.py#L190-L204",
+      url: URLS.verl_tm_split,
+      lines: [
+        { code: "teachers = self.distillation_config.teacher_models", nodes: ["v_teacher"] },
+        { code: "sizes = [t.world_size for t in teachers.values()]", nodes: ["v_teacher"] },
+        { code: "pools = split_resource_pool(self.resource_pool, sizes)", nodes: ["v_teacher"] },
+        { code: "for (k, cfg), pool in zip(teachers.items(), pools):", nodes: ["v_agent", "v_teacher"] },
+        { code: "    mgr = TeacherModelManager(d_cfg, cfg, pool)", nodes: ["v_teacher"] },
+        { code: "    self.load_balancer_handle[k] = (", nodes: ["v_agent", "v_teacher"] },
+        { code: "        mgr.load_balancer_handle)", nodes: ["v_agent", "v_teacher"] },
+      ],
+    },
+    verl_route: {
+      label: "verl/.../agent_loop.py#L1001-L1024",
+      url: URLS.verl_agent_loop,
+      lines: [
+        { code: "if self.distillation_enabled and not validate:", nodes: ["v_agent"] },
+        { code: "    val = sample_kwargs.get(self.teacher_key)", nodes: ["v_agent"] },
+        { code: "    key = val.item() if hasattr(val,'item') else val", nodes: ["v_agent"] },
+        { code: "    t_ids, t_logp = await self.teacher_server_manager", nodes: ["v_teacher"] },
+        { code: "        .compute_teacher_logprobs_single(", nodes: ["v_teacher"] },
+        { code: "            sequence_ids=prompt_ids + response_ids,", nodes: ["v_rollout", "v_teacher"] },
+        { code: "            routing_key=key)", nodes: ["v_agent", "v_teacher"] },
+        { code: "    output.extra_fields['teacher_ids'] = t_ids", nodes: ["v_teacher", "v_loss"] },
+      ],
+    },
+    verl_merge: {
+      label: "verl/.../distillation/losses.py#L207-L227",
+      url: URLS.verl_loss_merge,
+      lines: [
+        { code: "distill_loss, d_m = distillation_loss(", nodes: ["v_loss"] },
+        { code: "    config, distillation_config, model_output, data)", nodes: ["v_loss"] },
+        { code: "no_task = not d_loss_cfg.use_task_rewards", nodes: ["v_loss"] },
+        { code: "no_pg = not d_loss_cfg.use_policy_gradient", nodes: ["v_loss"] },
+        { code: "if no_task and no_pg:", nodes: ["v_loss"] },
+        { code: "    policy_loss, policy_metrics = 0.0, {}", nodes: ["v_loss"] },
+        { code: "else:", nodes: ["v_loss"] },
+        { code: "    policy_loss, policy_metrics = ppo_loss(", nodes: ["v_loss"] },
+        { code: "        config, model_output, data, dp_group)", nodes: ["v_loss"] },
+        { code: "    if no_task: policy_loss = 0.0", nodes: ["v_loss"] },
+        { code: "coef = (d_loss_cfg.distillation_loss_coef", nodes: ["v_loss"] },
+        { code: "        if not no_task else 1.0)", nodes: ["v_loss"] },
+        { code: "policy_loss += distill_loss * coef", nodes: ["v_loss", "v_teacher"] },
+      ],
+    },
+    verl_topk: {
+      label: "verl/.../fsdp/losses.py#L122-L130",
+      url: URLS.verl_fsdp_topk,
+      lines: [
+        { code: "s_logp = F.log_softmax(student_logits, dim=-1)", nodes: ["v_loss"] },
+        { code: "student_topk_log_probs = torch.gather(", nodes: ["v_loss"] },
+        { code: "    s_logp, dim=-1, index=teacher_topk_ids)", nodes: ["v_teacher", "v_loss"] },
+        { code: "student_mass = student_topk_log_probs.exp().sum(-1)", nodes: ["v_loss"] },
+        { code: "teacher_mass = teacher_topk_log_probs.exp().sum(-1)", nodes: ["v_teacher"] },
+        { code: "distillation_losses = kl_divergence(", nodes: ["v_loss"] },
+        { code: "    log_q=student_topk_log_probs,", nodes: ["v_loss"] },
+        { code: "    log_p=teacher_topk_log_probs)", nodes: ["v_teacher", "v_loss"] },
+      ],
+    },
+    kd_loop: {
+      label: "kdflow/trainer/on_policy_kd_trainer.py#L171-L210",
+      url: URLS.kd_fit,
+      lines: [
+        { code: "rollout_samples = self.rollout(", nodes: ["k_rollout"] },
+        { code: "    prompt_batch, **self.generate_kwargs)", nodes: ["k_rollout"] },
+        { code: "if self.args.train.enable_sleep:", nodes: ["k_teacher"] },
+        { code: "    self.teacher.wakeup()", nodes: ["k_teacher"] },
+        { code: "samples_kd = self.teacher.forward(rollout_samples)", nodes: ["k_teacher"] },
+        { code: "# teacher: max_new_tokens=0, return_hidden_states", nodes: ["k_teacher"] },
+        { code: "if self.args.train.enable_sleep:", nodes: ["k_teacher"] },
+        { code: "    self.teacher.sleep()", nodes: ["k_teacher"] },
+        { code: "for gb in all_global_batches:", nodes: ["k_student"] },
+        { code: "    ray.get(self.student.async_run_distill(gb))", nodes: ["k_student"] },
+      ],
+    },
+    kd_lmhead: {
+      label: "kdflow/algorithms/vanilla_kd.py#L119-L136",
+      url: URLS.kd_vanilla,
+      lines: [
+        { code: "w = self.teacher_lm_head.weight", nodes: ["k_student"] },
+        { code: "teacher_logits = self.teacher_lm_head(tea_h.to(w))", nodes: ["k_teacher", "k_student"] },
+        { code: "student_logits = self.student.model.lm_head(stu_h)", nodes: ["k_student"] },
+        { code: "minV = min(teacher_logits.shape[-1],", nodes: ["k_student"] },
+        { code: "           student_logits.shape[-1])", nodes: ["k_student"] },
+        { code: "teacher_logits = teacher_logits[:, :minV]", nodes: ["k_student"] },
+        { code: "student_logits = student_logits[:, :minV]", nodes: ["k_student"] },
+        { code: "kd_loss = self.loss_fn(", nodes: ["k_student"] },
+        { code: "    student_logits, teacher_logits, reduction='none')", nodes: ["k_student"] },
+        { code: "kd_loss = kd_loss.sum() / avg_token_num", nodes: ["k_student"] },
+      ],
+    },
+    kd_sync: {
+      label: "kdflow/backend/fsdp/fsdp_strategy.py#L514-L578",
+      url: URLS.kd_sync,
+      lines: [
+        { code: "# DTensor -> replicated CUDA, 2 GiB bucket", nodes: ["k_student", "k_sync"] },
+        { code: "dist.gather_object(serialized_bucket, gather_list,", nodes: ["k_sync"] },
+        { code: "                   dst=gather_src, group=gloo)", nodes: ["k_sync"] },
+        { code: "rollout_engine.update_weights_from_tensor(bucket)", nodes: ["k_sync", "k_rollout"] },
+        { code: "rollout_engine.flush_cache()", nodes: ["k_rollout"] },
+        { code: "# self-distill: teacher_path == student_path", nodes: ["k_teacher", "k_sync"] },
+        { code: "if use_ema_teacher and step % update_freq == 0:", nodes: ["k_sync", "k_teacher"] },
+        { code: "    self.student.update_teacher_weights()", nodes: ["k_sync", "k_teacher"] },
+      ],
+    },
+    sw_dft: {
+      label: "swift/.../utils.py#L99-L114 & seq2seq_trainer",
+      url: URLS.sw_dft,
+      lines: [
+        { code: "loss = F.cross_entropy(logits, labels,", nodes: ["s_data", "s_dft"] },
+        { code: "    ignore_index=-100, reduction='none')", nodes: ["s_data", "s_dft"] },
+        { code: "if enable_dft_loss:", nodes: ["s_dft"] },
+        { code: "    with torch.no_grad(): probs = torch.exp(-loss)", nodes: ["s_dft"] },
+        { code: "    loss *= probs  # stopgrad(p) * CE", nodes: ["s_dft"] },
+        { code: "if loss_scale is not None:", nodes: ["s_data", "s_dft"] },
+        { code: "    loss = loss * shift_loss_scale", nodes: ["s_data", "s_dft"] },
+        { code: "if self.args.enable_channel_loss:", nodes: ["s_chan"] },
+        { code: "    for i in range(cu_seqlens.shape[0] - 1):", nodes: ["s_chan"] },
+        { code: "        sl = slice(cu_seqlens[i], cu_seqlens[i+1])", nodes: ["s_chan"] },
+        { code: "        m = masks[sl]", nodes: ["s_chan"] },
+        { code: "        metrics[f'loss_{ch}'].update(", nodes: ["s_chan"] },
+        { code: "            outputs.loss[sl][m])", nodes: ["s_chan"] },
+      ],
+    },
+  };
+
+  const PITFALLS = [
+    {
+      cat: "hard_error", route: "verl", title: "k1 + use_policy_gradient=false",
+      target: ["sch_verl_upd"], url: URLS.verl_cfg_k1_err, file: "verl/workers/config/distillation.py#L120-L124",
+      status: "配置硬拦截",
+      reason: "k1 直接求导得 ∇log q(a)，期望为 0 且丢失教师 p，配置校验报错。",
+      fix: "k1 必须设 use_policy_gradient=true，或换 k3 / forward_kl_topk。",
+    },
+    {
+      cat: "silent_shift", route: "verl", title: "forward_kl_topk + policy_gradient=true",
+      target: ["sch_verl_upd"], url: URLS.verl_cfg_topk_warn, file: "verl/workers/config/distillation.py#L112-L118",
+      status: "运行告警",
+      reason: "开 PG 后只用采样 token 梯度，浪费教师其余 k-1 个 top-k 信号。",
+      fix: "forward_kl_topk 关闭 use_policy_gradient 以直接反传完整 top-k 梯度。",
+    },
+    {
+      cat: "silent_shift", route: "verl", title: "多教师仍保留 teacher_model 键名",
+      target: ["sch_verl_t1", "sch_verl_t2"], url: URLS.verl_yaml_pop, file: "verl/trainer/config/distillation/distillation.yaml#L67-L81",
+      status: "静默丢弃",
+      reason: "_resolve_teacher_models() 在多教师时会 pop 掉默认 teacher_model，首教师静默失效。",
+      fix: "多教师配置中全部显式命名（如 math_teacher / code_teacher）。",
+    },
+    {
+      cat: "silent_shift", route: "verl", title: "YAML 与 dataclass 默认值分歧",
+      target: ["sch_verl_upd"], url: URLS.verl_yaml_def, file: "verl/trainer/config/distillation/distillation.yaml#L23-L43",
+      status: "配置陷阱",
+      reason: "YAML 默认 PG=false/topk=32/clamp=null，与 dataclass(True/128/±10) 分歧。",
+      fix: "排查实际分支务必以 Hydra 合并后的配置为准，不单看 dataclass。",
+    },
+    {
+      cat: "hard_error", route: "verl", title: "split_resource_pool 跨节点不对齐",
+      target: ["sch_verl_t1", "sch_verl_t2", "sch_verl_t3"], url: URLS.verl_tm_align, file: "verl/experimental/teacher_loop/teacher_model.py#L112-L153",
+      status: "启动 fail-fast",
+      reason: "资源池按 bundle 线性切分不做 bin packing，replica 跨节点即 fail-fast。",
+      fix: "调整每个教师的 num_replicas 与 per_replica_world_size 对齐节点边界。",
+    },
+    {
+      cat: "silent_shift", route: "kdflow", title: "KDFlow global_batch % actors 余数丢失",
+      target: ["sch_kd_upd"], url: URLS.kd_chunk_rem, file: "kdflow/ray/train/student_group.py#L135-L161",
+      status: "边界漏洞",
+      reason: "total_length // effective_actors 向下整除，末尾余数样本被静默丢弃。",
+      fix: "确保 global_batch micro-batch 数可被 student effective_actors 整除。",
+    },
+    {
+      cat: "hard_error", route: "kdflow", title: "KDFlow 多教师仅限 vanilla_kd",
+      target: ["sch_kd_t1", "sch_kd_t2"], url: URLS.kd_mt_args, file: "kdflow/arguments/__init__.py#L109-L113",
+      status: "未实现/拦截",
+      reason: "DSKD / simple_ctkd 无多教师实现，多教师仅限 vanilla_kd 且须配 routing_key。",
+      fix: "多教师场景保持同词表 vanilla_kd，跨词表先用单教师 DSKD。",
+    },
+    {
+      cat: "status_bound", route: "kdflow", title: "KDFlow on-policy 强制 kd_ratio == 1.0",
+      target: ["sch_kd_upd"], url: URLS.kd_ratio, file: "kdflow/trainer/on_policy_kd_trainer.py#L86",
+      status: "设计硬断言",
+      reason: "on-policy 轨迹无标准标签，源码 L86 强断言 kd_ratio==1.0，禁混 CE。",
+      fix: "需要混 CE 时切到 train_kd_off_policy 离线路径。",
+    },
+    {
+      cat: "silent_shift", route: "swift", title: "ms-swift DFT + label_smoother 静默旁路",
+      target: ["sch_sw_dft"], url: URLS.sw_bypass, file: "swift/trainers/seq2seq_trainer.py#L195-L210",
+      status: "静默旁路",
+      reason: "启用 label_smoother 后 compute_loss() 覆盖重算，DFT 的 outputs.loss 被丢弃。",
+      fix: "启用 enable_dft_loss 时保持 label_smoother 关闭，并确认自定义 loss 使用 outputs.loss。",
+    },
+    {
+      cat: "status_bound", route: "swift", title: "Channel Loss 不改梯度 · 教师蒸馏在 GKD",
+      target: ["sch_sw_dft"], url: URLS.sw_gkd, file: "swift/arguments/rlhf_args.py#L42-L84",
+      status: "边界澄清",
+      reason: "channel_loss 仅写 MeanMetric；改梯度用 loss_scale，教师蒸馏走 rlhf_type='gkd'。",
+      fix: "区分监控（channel_loss）、静态加权（loss_scale）与教师蒸馏（gkd）。",
+    },
+  ];
+
+  // Pure domain calculation functions (exported via globalThis.__VISUAL_MODEL__)
+  function computeSignalBudget(T, H, V, k, logpBytes, chunkSize) {
+    const scalarBytes = T * 4; // fp32 scalar logprob per token
+    const topkBytes = T * k * (4 + logpBytes); // int32 id + bf16/fp32 logprob
+    const hiddenBytes = T * H * 2; // bf16 hidden states
+    const eagerLogitsBf16 = T * V * 2;
+    const eagerLogitsFp32 = T * V * 4;
+    const eagerTotalPeakBf16 = 2 * eagerLogitsBf16; // student_logits + F.log_softmax buffer
+    const effChunk = Math.min(T, chunkSize);
+    const fsdpChunkPeakBytes = eagerLogitsBf16 + effChunk * V * 2; // receives student_logits, streams chunk logsumexp
+    const veomniFusedPeakBytes = effChunk * V * 2; // never materializes [1, T, V] student_logits
+    const kdflowEagerPeakBytes = 2 * eagerLogitsBf16; // teacher_logits + student_logits
+    const kdflowChunkPeakBytes = 2 * effChunk * V * 2;
+    return {
+      T, H, V, k, logpBytes, chunkSize: effChunk,
+      scalarKiB: scalarBytes / KIB,
+      topkKiB: topkBytes / KIB,
+      topkMiB: topkBytes / MIB,
+      hiddenMiB: hiddenBytes / MIB,
+      topkRatioVsScalar: topkBytes / scalarBytes,
+      hiddenRatioVsScalar: hiddenBytes / scalarBytes,
+      eagerLogitsBf16GiB: eagerLogitsBf16 / GIB,
+      eagerLogitsFp32GiB: eagerLogitsFp32 / GIB,
+      eagerTotalPeakBf16GiB: eagerTotalPeakBf16 / GIB,
+      fsdpChunkPeakGiB: fsdpChunkPeakBytes / GIB,
+      veomniFusedPeakGiB: veomniFusedPeakBytes / GIB,
+      kdflowEagerPeakGiB: kdflowEagerPeakBytes / GIB,
+      kdflowChunkPeakGiB: kdflowChunkPeakBytes / GIB,
+    };
+  }
+
+  // Concrete synthetic token trace ("示意数据") with valid logp <= 0 and probability summing to 1
+  function computeDistTrace(kSlice, badNegCase) {
+    // 5 buckets summing to 1.0 exactly (4 explicit tokens + tail mass)
+    const tokens = badNegCase
+      ? [
+          { id: 1024, tok: "def", p: 0.42, q: 0.50 },
+          { id: 2048, tok: "return", p: 0.26, q: 0.28 },
+          { id: 3072, tok: "for", p: 0.14, q: 0.14 },
+          { id: 4096, tok: "if", p: 0.08, q: 0.05 },
+        ]
+      : [
+          { id: 1024, tok: "def", p: 0.55, q: 0.40 },
+          { id: 2048, tok: "return", p: 0.25, q: 0.30 },
+          { id: 3072, tok: "for", p: 0.12, q: 0.18 },
+          { id: 4096, tok: "if", p: 0.05, q: 0.08 },
+        ];
+    const pTail = Math.max(1e-6, 1 - tokens.reduce((a, b) => a + b.p, 0));
+    const qTail = Math.max(1e-6, 1 - tokens.reduce((a, b) => a + b.q, 0));
+
+    const enriched = tokens.map((t) => {
+      const logP = Math.log(t.p);
+      const logQ = Math.log(t.q);
+      return { ...t, logP, logQ, klTerm: t.p * (logP - logQ) };
+    });
+    const used = enriched.slice(0, Math.max(1, Math.min(kSlice, enriched.length)));
+    const teacherMass = used.reduce((a, b) => a + b.p, 0);
+    const studentMass = used.reduce((a, b) => a + b.q, 0);
+    const rawTopkKl = used.reduce((a, b) => a + b.klTerm, 0);
+    const clampedTopkKl = Math.max(0, rawTopkKl);
+    const fullKl = enriched.reduce((a, b) => a + b.klTerm, 0) + pTail * (Math.log(pTail) - Math.log(qTail));
+
+    // Sampled token a = token[0] ("def")
+    const a = enriched[0];
+    const k1 = a.logQ - a.logP;
+    const ratio = Math.exp(a.logP - a.logQ);
+    const k3 = ratio - 1 - (a.logP - a.logQ);
+
+    return {
+      tokens: enriched,
+      pTail, qTail,
+      kUsed: used.length,
+      teacherMass, studentMass,
+      rawTopkKl, clampedTopkKl, fullKl,
+      k1, k3,
+    };
+  }
+
+  function computeDftPoint(p) {
+    const clampedP = Math.max(0.005, Math.min(0.995, p));
+    const ce = -Math.log(clampedP);
+    const weight = Math.exp(-ce); // equals clampedP
+    const effLoss = ce * weight;
+    return { p: clampedP, ce, weight, effLoss };
+  }
+
+  function computeChannelTrace(dftOn, scaleCode, labelSmootherOn) {
+    // 4-token synthetic mini-batch ("示意数据"): 2 math tokens + 2 code tokens
+    const rows = [
+      { tok: "t0", ch: "math", p: 0.92 },
+      { tok: "t1", ch: "math", p: 0.368 },
+      { tok: "t2", ch: "code", p: 0.15 },
+      { tok: "t3", ch: "code", p: 0.02 },
+    ].map((r) => {
+      const ce = -Math.log(r.p);
+      const w = dftOn ? Math.exp(-ce) : 1.0;
+      const dftLoss = ce * w;
+      const scale = r.ch === "code" ? scaleCode : 1.0;
+      const finalLoss = dftLoss * scale;
+      return { ...r, ce, w, dftLoss, scale, finalLoss };
+    });
+    const mathRows = rows.filter((r) => r.ch === "math");
+    const codeRows = rows.filter((r) => r.ch === "code");
+    const mathMetric = mathRows.reduce((a, b) => a + b.finalLoss, 0) / mathRows.length;
+    const codeMetric = codeRows.reduce((a, b) => a + b.finalLoss, 0) / codeRows.length;
+    const rawCeMean = rows.reduce((a, b) => a + b.ce, 0) / rows.length;
+    const weightedMean = rows.reduce((a, b) => a + b.finalLoss, 0) / rows.length;
+    // If label_smoother is enabled, compute_loss bypasses outputs.loss and computes smoothed CE directly
+    const backwardLoss = labelSmootherOn ? rawCeMean * 0.95 : weightedMean;
+    return { rows, mathMetric, codeMetric, rawCeMean, weightedMean, backwardLoss, bypassed: labelSmootherOn };
+  }
+
+  function computeScheduleMetrics(numTeachers, skew, sleepOn) {
+    const rolloutT = 22;
+    const baseTeacherT = 14;
+    const updateT = 18;
+    const syncT = 8;
+    const wakeSleepOverhead = sleepOn ? 4 : 0;
+
+    // verl: parallel independent teacher servers; tail bound by slowest teacher (skew)
+    const verlTeacherDurs = Array.from({ length: numTeachers }, (_, i) =>
+      i === numTeachers - 1 ? baseTeacherT * skew : baseTeacherT
+    );
+    const verlTeacherSpan = Math.max(...verlTeacherDurs);
+    const verlTotal = rolloutT + verlTeacherSpan + updateT;
+    const verlResidentTeachers = numTeachers;
+
+    // KDFlow: MultiTeacherActorGroup runs teacher groups sequentially (wake -> forward -> sleep)
+    const kdTeacherDurs = verlTeacherDurs.map((d) => d + wakeSleepOverhead);
+    const kdTeacherSpan = kdTeacherDurs.reduce((a, b) => a + b, 0);
+    const kdTotal = rolloutT + kdTeacherSpan + updateT + syncT;
+    const kdResidentTeachers = sleepOn ? 1 : numTeachers;
+    const kdBubbleUnits = numTeachers > 1 ? kdTeacherSpan * (numTeachers - 1) : 0;
+    const kdBubbleRatio = numTeachers > 1 ? (numTeachers - 1) / numTeachers : 0;
+
+    return {
+      numTeachers, skew, sleepOn,
+      rolloutT, updateT, syncT, wakeSleepOverhead,
+      verlTeacherDurs, verlTeacherSpan, verlTotal, verlResidentTeachers,
+      kdTeacherDurs, kdTeacherSpan, kdTotal, kdResidentTeachers,
+      kdBubbleUnits, kdBubbleRatio,
+    };
+  }
+
+  const ARTICLE_SPEC = {
+    VIEWS: ["routes", "signal", "loss", "schedule"],
+    ROUTE_NODES,
+    ROUTE_EDGES,
+    STEPS,
+    SNIPPETS,
+    PITFALLS,
+    URLS,
+  };
+
+  globalThis.__VISUAL_MODEL__ = {
+    ARTICLE_SPEC,
+    ...ARTICLE_SPEC,
+    computeSignalBudget,
+    computeDistTrace,
+    computeDftPoint,
+    computeChannelTrace,
+    computeScheduleMetrics,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "routes",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    // View 2: signal
+    T: 4096,
+    k: 32,
+    logpBytes: 2,
+    chunkSize: 1024,
+    spath: "veomni", // eager | chunked | veomni | megatron
+    kSlice: 3,
+    // View 3: loss
+    vTask: true,
+    vPg: false,
+    vMode: "forward_kl_topk", // k1 | k3 | forward_kl_topk
+    dftP: 0.37,
+    dftOn: true,
+    scaleCode: 1.0,
+    labelSmoother: false,
+    // View 4: schedule
+    numTeachers: 3,
+    skew: 1.5,
+    sleepOn: true,
+    pitfallIdx: 0,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (["routes", "signal", "loss", "schedule"].includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if ([1024, 2048, 4096, 8192, 16384].includes(Number(q.get("t")))) state.T = Number(q.get("t"));
+    if ([8, 16, 32, 64, 128].includes(Number(q.get("k")))) state.k = Number(q.get("k"));
+    if ([2, 4].includes(Number(q.get("dtype")))) state.logpBytes = Number(q.get("dtype"));
+    if ([512, 1024, 2048, 4096].includes(Number(q.get("chunk")))) state.chunkSize = Number(q.get("chunk"));
+    if (["eager", "chunked", "veomni", "megatron"].includes(q.get("spath"))) state.spath = q.get("spath");
+    if (q.has("pg")) state.vPg = q.get("pg") === "1";
+    if (q.has("task")) state.vTask = q.get("task") !== "0";
+    if (["k1", "k3", "forward_kl_topk"].includes(q.get("lmode"))) state.vMode = q.get("lmode");
+    if (q.has("p")) state.dftP = Math.max(0.01, Math.min(0.99, Number(q.get("p")) || 0.37));
+    if (q.has("ls")) state.labelSmoother = q.get("ls") === "1";
+    if ([1, 2, 3].includes(Number(q.get("m")))) state.numTeachers = Number(q.get("m"));
+    if ([1, 1.5, 2.5].includes(Number(q.get("skew")))) state.skew = Number(q.get("skew"));
+    if (q.has("sleep")) state.sleepOn = q.get("sleep") !== "0";
+    if (q.has("pitfall")) state.pitfallIdx = Math.max(0, Math.min(PITFALLS.length - 1, Number(q.get("pitfall")) || 0));
+  } catch (_e) { /* file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "跳转对应视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>建议：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.file || "GitHub 固定 commit")} ↗</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2400);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  // ==================== VIEW 1: 三路线架构剧场 ====================
+  function renderRoutesView() {
+    const st = STEPS[state.step];
+    const activeSet = new Set(st.active);
+    const contextSet = new Set(st.context);
+    const edgeSet = new Set(st.edges);
+
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const edgeSvg = ROUTE_EDGES.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? "#B5765C" : "#849D87";
+      const dash = e.dashed && !on ? 'stroke-dasharray="5 3"' : "";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3.2 : 2}" ${dash} opacity="${on ? 1 : 0.35}" class="${on ? "flow-line" : ""}" marker-end="url(#arr-${on ? "on" : "dim"})"/>`;
+    }).join("");
+
+    const badTags = state.bad ? [
+      { x: 408, y: 116, w: 194, txt: "teacher_model 键被静默 pop" },
+      { x: 634, y: 116, w: 222, txt: "k1+PG=False 零梯度 / YAML 分歧" },
+      { x: 214, y: 262, w: 186, txt: "多教师串行 wake→sleep" },
+      { x: 432, y: 262, w: 204, txt: "batch % actors 余数静默丢弃" },
+      { x: 218, y: 424, w: 196, txt: "开 label_smoother 旁路 DFT" },
+      { x: 446, y: 424, w: 196, txt: "只写 metric · 0 梯度影响" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="18" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 12.5}" text-anchor="middle" font-size="9.4" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = ROUTE_NODES.map((n) => {
+      const col = PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet);
+      const tk = regTip(`rn_${n.id}`, n.label, [["路线", n.route], ["状态", n.status], ["机制", n.micro], ["定位", n.file]]);
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 20}" text-anchor="middle" font-size="11.6" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 35}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+          <rect x="${n.x + n.w - 54}" y="${n.y + 45}" width="48" height="13" rx="6.5" fill="#F1F1EB" stroke="${col.stroke}" stroke-width="0.9"/>
+          <text x="${n.x + n.w - 30}" y="${n.y + 54}" text-anchor="middle" font-size="7.8" font-weight="700" fill="#172B1C">${esc(n.status)}</text>
+        </g>
+      `;
+    }).join("");
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 460" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="860" height="132" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.4"/>
+        <text x="24" y="30" font-size="11.4" font-weight="700" fill="#172B1C">路线 A · verl MOPD<tspan class="mute-hide">（On-Policy RL + 独立教师推理服 · top-k logprobs 并入 PPO）</tspan></text>
+        <text x="854" y="30" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">commit 10db40d0</text>
+
+        <rect x="10" y="156" width="860" height="148" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.4"/>
+        <text x="24" y="176" font-size="11.4" font-weight="700" fill="#0C1E11">路线 B · KDFlow<tspan class="mute-hide">（On-Policy 监督 KD + 教师仅 prefill 出 hidden · 学生加载教师 lm_head）</tspan></text>
+        <text x="854" y="176" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">commit 657c26a1</text>
+
+        <rect x="10" y="318" width="860" height="132" rx="10" fill="#E5E7DE" stroke="#D9DFD2" stroke-width="1.4"/>
+        <text x="24" y="338" font-size="11.4" font-weight="700" fill="#172B1C">路线 C · ms-swift DFT / Channel<tspan class="mute-hide">（离线 SFT 无教师 · 逐 token 重加权 + 只读监控）</tspan></text>
+        <text x="854" y="338" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">commit 637e8daf</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badTags}
+      </svg>
+    `;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="trace-box">
+        <div class="trace-head">
+          <span>四判定问快速坐标</span>
+          <span class="badge sage">源码基线对比</span>
+        </div>
+        <table class="trace-tbl">
+          <thead><tr><th>路线</th><th>轨迹来源</th><th>教师信号形态</th><th>合并层</th><th>多教师模式</th><th>RL / IS</th></tr></thead>
+          <tbody>
+            <tr><td><b>verl MOPD</b></td><td>学生 Rollout</td><td>top-k / 标量 logp</td><td>PPO + Distill / PG</td><td>每 key 独立 LB 并行</td><td>有</td></tr>
+            <tr><td><b>KDFlow</b></td><td>SGLang Rollout</td><td>teacher hidden</td><td>学生侧全词表 KL</td><td>按 key 串行 wake/sleep</td><td>无</td></tr>
+            <tr><td><b>ms-swift DFT</b></td><td>离线 SFT 标签</td><td>无教师 (另径 GKD)</td><td>CE × exp(-CE)</td><td>不适用 (Channel 只读)</td><td>无</td></tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    const sn = SNIPPETS[st.snippet];
+    const hlSet = new Set(st.hl);
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>分步剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>源码骨架同步</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          <div class="code-win">
+            <div class="code-head">
+              <span>${esc(sn.label)}</span>
+              <a href="${esc(sn.url)}" target="_blank" rel="noopener noreferrer">固定 commit ↗</a>
+            </div>
+            ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  // ==================== VIEW 2: 信号形态与显存账本 ====================
+  function renderSignalView() {
+    const H = 4096, V = 152064, chunk = Math.min(state.T, state.chunkSize);
+    const b = computeSignalBudget(state.T, H, V, state.k, state.logpBytes, chunk);
+    const tr = computeDistTrace(state.kSlice, state.bad);
+
+    document.getElementById("canvas-l0").textContent = `通信量差 ${b.hiddenRatioVsScalar.toFixed(0)}×，峰值显存取决于是否物化 [B,T,V]`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">T=${b.T} · H=4096 · V=152064</span>`,
+      `<span class="badge terra">top-k(${b.k}): ${b.topkKiB >= 1024 ? b.topkMiB.toFixed(2) + " MiB" : b.topkKiB.toFixed(0) + " KiB"} (${b.topkRatioVsScalar.toFixed(0)}×)</span>`,
+      `<span class="badge sage">hidden: ${b.hiddenMiB.toFixed(1)} MiB (${b.hiddenRatioVsScalar.toFixed(0)}×)</span>`,
+      state.bad ? `<span class="badge rust">截断 top-k 原始 KL = ${tr.rawTopkKl.toFixed(4)} &lt; 0</span>` : "",
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：T=${b.T}, k=${b.k}, chunk=${b.chunkSize} 下标量 ${b.scalarKiB.toFixed(1)} KiB、top-k ${b.topkKiB >= 1024 ? b.topkMiB.toFixed(2) + " MiB" : b.topkKiB.toFixed(0) + " KiB"}、hidden ${b.hiddenMiB.toFixed(1)} MiB；VeOmni 融合把 ${b.eagerLogitsBf16GiB.toFixed(2)} GiB 压到 ${b.veomniFusedPeakGiB.toFixed(2)} GiB。`;
+
+    const spathInfo = {
+      eager:    { label: "FSDP Eager", peak: b.eagerTotalPeakBf16GiB, note: "物化 logits + log_softmax (2×V)", url: URLS.verl_fsdp_topk, file: "verl/.../fsdp/losses.py#L122-L130" },
+      chunked:  { label: "FSDP use_chunked_topk", peak: b.fsdpChunkPeakGiB, note: "仍收 student_logits，流式 logsumexp", url: URLS.verl_fsdp_chunk, file: "verl/.../fsdp/losses.py#L112-L120" },
+      veomni:   { label: "VeOmni 融合投影核", peak: b.veomniFusedPeakGiB, note: "chunk 内 hidden@lm_head，不物化全 logits", url: URLS.veomni_kernel, file: "veomni/.../chunk_topk_distill.py#L329-L375" },
+      megatron: { label: "Megatron Vocab-TP", peak: b.eagerLogitsBf16GiB, note: "AR(MAX)+AR(SUM)，闭式 dL/dz=m_A*p-q", url: URLS.verl_megatron_kl, file: "verl/.../megatron/losses.py#L58-L260" },
+    }[state.spath];
+
+    const maxPeak = Math.max(b.eagerTotalPeakBf16GiB, b.kdflowEagerPeakGiB, 0.5);
+    const barW = (val) => Math.max(12, Math.min(280, (val / maxPeak) * 280));
+
+    const sigNodes = [
+      { id: "sig_scalar", x: 24, y: 44, w: 230, h: 64, kind: "entry", title: "1. 采样 Token 标量", sub: `[1,${b.T}] fp32 = ${b.scalarKiB.toFixed(1)} KiB (1×)`, url: URLS.verl_k1, file: "verl/trainer/ppo/core_algos.py#L2228-L2229", detail: "仅传采样点 log p_teacher(a_t)，通信最小但无其他词分布，用于 k1/k2/k3 估计器。" },
+      { id: "sig_topk", x: 24, y: 126, w: 230, h: 68, kind: "terra", title: `2. Top-k IDs + Logprobs (k=${b.k})`, sub: `[1,${b.T},${b.k}] = ${b.topkKiB >= 1024 ? b.topkMiB.toFixed(2) + " MiB" : b.topkKiB.toFixed(0) + " KiB"} (${b.topkRatioVsScalar.toFixed(0)}×)`, url: URLS.verl_fsdp_topk, file: "verl/trainer/distillation/fsdp/losses.py#L122-L130", detail: "携带高概率区域分布；截断后 P/Q 质量均不足 1，原始 KL 可为负，必须 clamp_min(0.0)。" },
+      { id: "sig_hidden", x: 24, y: 212, w: 230, h: 68, kind: "sage", title: "3. Teacher Hidden States", sub: `[${b.T},4096] bf16 = ${b.hiddenMiB.toFixed(1)} MiB (${b.hiddenRatioVsScalar.toFixed(0)}×)`, url: URLS.kd_teacher, file: "kdflow/ray/train/teacher_actor.py#L120-L136", detail: "KDFlow 教师只做 prefill 传出 hidden states，绕开推理引擎 top-k 接口，换取全词表 KL。" },
+      { id: "sig_verl_stu", x: 318, y: 44, w: 238, h: 150, kind: state.spath === "eager" && state.bad ? "rust" : "slate", title: `学生侧：${spathInfo.label}`, sub: `峰值 ≈ ${spathInfo.peak.toFixed(2)} GiB (bf16)`, url: spathInfo.url, file: spathInfo.file, detail: spathInfo.note },
+      { id: "sig_kd_stu", x: 318, y: 212, w: 238, h: 68, kind: state.bad ? "rust" : "sage", title: "KDFlow 学生侧 lm_head 投影", sub: `eager ${b.kdflowEagerPeakGiB.toFixed(2)} GiB / chunk ${b.kdflowChunkPeakGiB.toFixed(2)} GiB`, url: URLS.kd_chunk, file: "kdflow/algorithms/vanilla_kd.py#L91-L112", detail: "学生进程额外常驻教师 lm_head 权重；未配 chunked_loss_size 时同时物化师生两份全词表 logits。" },
+    ];
+
+    const nodesSvg = sigNodes.map((n) => {
+      const col = PAL[n.kind];
+      const tk = regTip(`sg_${n.id}`, n.title, [["张量/显存", n.sub], ["源码", n.file]]);
+      return `
+        <g class="fx-node fx-active" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.8"/>
+          <text x="${n.x + 12}" y="${n.y + 24}" font-size="11.4" font-weight="700" fill="${col.text}">${esc(n.title)}</text>
+          <text x="${n.x + 12}" y="${n.y + 44}" font-size="9.8" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.sub)}</text>
+          ${n.id === "sig_verl_stu" ? `<text x="${n.x + 12}" y="${n.y + 72}" font-size="10" fill="${col.sub}">${esc(spathInfo.note)}</text>
+          <text x="${n.x + 12}" y="${n.y + 98}" font-size="9.8" font-family="ui-monospace, monospace" fill="${col.sub}">eager bf16: ${b.eagerLogitsBf16GiB.toFixed(2)} GiB</text>
+          <text x="${n.x + 12}" y="${n.y + 118}" font-size="9.8" font-family="ui-monospace, monospace" fill="${col.sub}">eager fp32: ${b.eagerLogitsFp32GiB.toFixed(2)} GiB</text>
+          <text x="${n.x + 12}" y="${n.y + 138}" font-size="9.8" font-family="ui-monospace, monospace" fill="${col.sub}">VeOmni fused: ${b.veomniFusedPeakGiB.toFixed(2)} GiB</text>` : ""}
+        </g>
+      `;
+    }).join("");
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 302" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-sig" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+        </defs>
+        <text x="24" y="26" font-size="11.5" font-weight="700" fill="#172B1C">教师跨进程传输形态（单样本 B=1）</text>
+        <text x="318" y="26" font-size="11.5" font-weight="700" fill="#0C1E11">学生侧张量物化路径</text>
+        <text x="580" y="26" font-size="11.1" font-weight="700" fill="#0C1E11">峰值 Logits 显存 (GiB · chunk=${b.chunkSize})</text>
+
+        <path d="M 254 76 L 318 76" fill="none" stroke="#849D87" stroke-width="2.2" marker-end="url(#arr-sig)"/>
+        <path d="M 254 160 L 318 160" fill="none" stroke="#B5765C" stroke-width="2.8" class="flow-line" marker-end="url(#arr-sig)"/>
+        <path d="M 254 246 L 318 246" fill="none" stroke="#778F7A" stroke-width="2.8" class="flow-line" marker-end="url(#arr-sig)"/>
+
+        ${nodesSvg}
+
+        <rect x="580" y="44" width="282" height="236" rx="8" fill="#E7EAE1" stroke="#D9DFD2"/>
+        ${[
+          { lbl: "verl Eager (logits+lsm)", val: b.eagerTotalPeakBf16GiB, col: "#91381E", txtCol: "#91381E", y: 65 },
+          { lbl: "FSDP Chunked (logits+chk)", val: b.fsdpChunkPeakGiB, col: "#B5765C", txtCol: "#8A533E", y: 106 },
+          { lbl: "VeOmni Fused (chunk only)", val: b.veomniFusedPeakGiB, col: "#778F7A", txtCol: "#4F6652", y: 147 },
+          { lbl: "KDFlow Eager (2×V logits)", val: b.kdflowEagerPeakGiB, col: "#91381E", txtCol: "#91381E", y: 188 },
+          { lbl: "KDFlow Chunked (2×chunk)", val: b.kdflowChunkPeakGiB, col: "#768C98", txtCol: "#485E69", y: 229 },
+        ].map((r) => `
+          <text x="592" y="${r.y}" font-size="10.2" font-weight="700" fill="#172B1C">${r.lbl}</text>
+          <text x="850" y="${r.y}" text-anchor="end" font-size="10.2" font-family="ui-monospace, monospace" font-weight="700" fill="${r.txtCol}">${r.val.toFixed(2)} GiB</text>
+          <rect x="592" y="${r.y + 6}" width="258" height="12" rx="4" fill="#D9DFD2"/>
+          <rect x="592" y="${r.y + 6}" width="${(barW(r.val) / 280) * 258}" height="12" rx="4" fill="${r.col}"/>
+        `).join("")}
+        <text x="592" y="270" font-size="9.2" font-family="ui-monospace, monospace" fill="#4D6552">chunk=${b.chunkSize} (${state.chunkSize === 4096 ? "verl FSDP 默认" : "示意；FSDP 默认 4096"})</text>
+      </svg>
+    `;
+
+    // Concrete data-driven trace table ("示意数据")
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="trace-box">
+        <div class="trace-head">
+          <span>单位置概率与对数概率数值追踪（示意数据 · 所有 logp ≤ 0）</span>
+          <span class="badge ${tr.rawTopkKl < 0 ? "rust" : "sage"}">${tr.rawTopkKl < 0 ? "截断负 KL → clamp(0)" : "Top-" + tr.kUsed + " KL 正常"}</span>
+        </div>
+        <table class="trace-tbl">
+          <thead><tr><th>Token (ID)</th><th>p_tea</th><th>log p_tea</th><th>q_stu</th><th>log q_stu</th><th>p·(log p - log q)</th></tr></thead>
+          <tbody>
+            ${tr.tokens.map((t, idx) => `
+              <tr class="${idx < tr.kUsed ? "ok" : ""}">
+                <td>${idx < tr.kUsed ? "● " : "○ "}${t.tok} (${t.id})</td>
+                <td>${t.p.toFixed(3)}</td>
+                <td>${t.logP.toFixed(3)}</td>
+                <td>${t.q.toFixed(3)}</td>
+                <td>${t.logQ.toFixed(3)}</td>
+                <td>${t.klTerm.toFixed(4)}</td>
+              </tr>
+            `).join("")}
+            <tr class="${tr.rawTopkKl < 0 ? "warn" : "ok"}">
+              <td><b>汇总对比</b></td>
+              <td>m_T=${tr.teacherMass.toFixed(2)}</td>
+              <td>k1=${tr.k1.toFixed(3)}</td>
+              <td>m_S=${tr.studentMass.toFixed(2)}</td>
+              <td>k3=${tr.k3.toFixed(3)}</td>
+              <td>top-k:${tr.rawTopkKl.toFixed(4)}→${tr.clampedTopkKl.toFixed(4)} | 全V:${tr.fullKl.toFixed(4)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>张量尺寸微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>序列长度 T <span>${state.T}</span></label>
+            <div class="btn-row">${[1024, 2048, 4096, 8192, 16384].map((v) => `<button class="mini-btn slate ${state.T === v ? "active" : ""}" data-t="${v}">${v >= 1024 ? (v / 1024) + "K" : v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>Top-k 截断数 k <span>${state.k}</span></label>
+            <div class="btn-row">${[8, 16, 32, 64, 128].map((v) => `<button class="mini-btn terra ${state.k === v ? "active" : ""}" data-k="${v}">k=${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>Top-k logprobs 精度 <span>${state.logpBytes === 2 ? "bf16 (6B/elem)" : "fp32 (8B/elem)"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.logpBytes === 2 ? "active" : ""}" data-dt="2">int32 + bf16</button>
+              <button class="mini-btn ${state.logpBytes === 4 ? "active" : ""}" data-dt="4">int32 + fp32</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>分块 chunk_size (FSDP 默认 4096) <span>${state.chunkSize}</span></label>
+            <div class="btn-row">${[512, 1024, 2048, 4096].map((v) => `<button class="mini-btn slate ${state.chunkSize === v ? "active" : ""}" data-ch="${v}">${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>学生侧 Top-k 实现路径 <span>${state.spath}</span></label>
+            <div class="btn-row">
+              ${[["eager", "Eager"], ["chunked", "FSDP分块"], ["veomni", "VeOmni融合"], ["megatron", "Megatron TP"]].map(([k, lb]) => `<button class="mini-btn sage ${state.spath === k ? "active" : ""}" data-sp="${k}">${lb}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>示意追踪 Top-k 截取项数 <span>${state.kSlice} / 4</span></label>
+            <div class="btn-row">${[1, 2, 3, 4].map((v) => `<button class="mini-btn slate ${state.kSlice === v ? "active" : ""}" data-ks="${v}">前 ${v} 项</button>`).join("")}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>融合核源码锚点</span></div>
+        <div class="rc-body">
+          <div class="code-win">
+            <div class="code-head">
+              <span>verl/.../veomni/transformer_impl.py#L856-L879</span>
+              <a href="${URLS.verl_veomni_in}" target="_blank" rel="noopener noreferrer">固定 commit ↗</a>
+            </div>
+            <div class="code-line hl" data-code-nodes="sig_topk"><span class="code-ln">1</span><span>if distillation_use_topk and 'teacher_ids' in mb:</span></div>
+            <div class="code-line" data-code-nodes="sig_topk"><span class="code-ln">2</span><span>    model_inputs['teacher_topk_ids'] = topk_ids</span></div>
+            <div class="code-line" data-code-nodes="sig_topk"><span class="code-ln">3</span><span>    model_inputs['teacher_topk_log_probs'] = topk_lp</span></div>
+            <div class="code-line hl" data-code-nodes="sig_verl_stu"><span class="code-ln">4</span><span># ForCausalLMLoss -&gt; chunk_topk_distill_function</span></div>
+            <div class="code-line" data-code-nodes="sig_hidden,sig_kd_stu"><span class="code-ln">5</span><span># KDFlow: teacher_logits = teacher_lm_head(tea_h)</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    sigNodes.forEach((n) => {
+      const el = document.querySelector(`[data-node-id="${n.id}"]`);
+      if (el) {
+        el.addEventListener("click", () => {
+          openDrawer({ title: n.title, kv: [["规格", n.sub], ["源码", n.file]], text: n.detail, url: n.url, file: n.file });
+        });
+      }
+    });
+    document.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => { state.T = Number(b.getAttribute("data-t")); render(); }));
+    document.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => { state.k = Number(b.getAttribute("data-k")); render(); }));
+    document.querySelectorAll("[data-dt]").forEach((b) => b.addEventListener("click", () => { state.logpBytes = Number(b.getAttribute("data-dt")); render(); }));
+    document.querySelectorAll("[data-ch]").forEach((b) => b.addEventListener("click", () => { state.chunkSize = Number(b.getAttribute("data-ch")); render(); }));
+    document.querySelectorAll("[data-sp]").forEach((b) => b.addEventListener("click", () => { state.spath = b.getAttribute("data-sp"); render(); }));
+    document.querySelectorAll("[data-ks]").forEach((b) => b.addEventListener("click", () => { state.kSlice = Number(b.getAttribute("data-ks")); render(); }));
+  }
+
+  // ==================== VIEW 3: 损失合并与梯度分屏对照 ====================
+  function renderLossView() {
+    const k1Invalid = (state.vMode === "k1" && !state.vPg) || (state.bad && state.vMode === "k1");
+    const topkPgWarn = (state.vMode === "forward_kl_topk" && state.vPg) || (state.bad && state.vMode === "forward_kl_topk");
+    const dftPt = computeDftPoint(state.dftP);
+    const chTrace = computeChannelTrace(state.dftOn, state.scaleCode, state.labelSmoother || state.bad);
+
+    document.getElementById("canvas-l0").textContent = "梯度流向分水岭：直反传 KL、转 PG 还是止梯度缩放";
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${k1Invalid ? "rust" : "slate"}">verl: ${state.vMode} / PG=${state.vPg}</span>`,
+      `<span class="badge terra">DFT: p=${dftPt.p.toFixed(2)} → 有效=${dftPt.effLoss.toFixed(3)}</span>`,
+      chTrace.bypassed ? `<span class="badge rust">label_smoother 旁路 DFT</span>` : `<span class="badge lav">Channel 仅只读</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = k1Invalid
+      ? "结论：k1 关闭 policy gradient 时对 θ 求导期望为 0 且不含教师 p，verl 在配置校验阶段直接禁止。"
+      : chTrace.bypassed
+      ? "结论：启用 label_smoother 会旁路 DFT 计算出的 outputs.loss；且 Channel Loss 始终不改梯度。"
+      : `结论：DFT 曲线峰值在 CE=1 (p≈0.368, 有效损失 0.368)；Channel Loss 统计加权后均值但不回写反传。`;
+
+    // Build DFT curve path for p in [0.01, 0.99] mapped to x=[476..836], y=[220..92]
+    const cx0 = 476, cx1 = 836, cy0 = 216, cy1 = 94;
+    const px = (p) => cx0 + ((p - 0.01) / 0.98) * (cx1 - cx0);
+    const py = (val) => cy0 - (Math.min(0.45, val) / 0.45) * (cy0 - cy1);
+    const curvePts = [];
+    for (let i = 1; i <= 99; i++) {
+      const pt = computeDftPoint(i / 100);
+      curvePts.push(`${i === 1 ? "M" : "L"} ${px(pt.p).toFixed(1)} ${py(pt.effLoss).toFixed(1)}`);
+    }
+    const selX = px(dftPt.p), selY = py(dftPt.effLoss);
+    const anchors = [
+      { p: 0.01, lbl: "p=0.01→0.046", dx: 12, dy: 0, anchor: "start", leader: false },
+      { p: 0.368, lbl: "峰值 CE=1→0.368", dx: 4, dy: -11, anchor: "middle", leader: false },
+      { p: 0.99, lbl: "p=0.99→0.010", dx: 6, dy: -42, anchor: "end", leader: true },
+    ];
+
+    const verlStatusCol = k1Invalid ? "#91381E" : (topkPgWarn ? "#B5765C" : "#778F7A");
+    const verlStatusTxt = k1Invalid
+      ? "配置拦截：E[∇log q]=0，丢失教师 p"
+      : topkPgWarn
+      ? "配置告警：仅用采样点，忽略 k-1 项"
+      : state.vPg
+      ? "adv = -distill_loss.detach() → PPO clip"
+      : "∇_θ distill_loss 直接反传 logits";
+
+    const ltVerlIn = regTip("lt_verl_in", "distillation_loss()", [["模式", state.vMode], ["入口", "verl/.../distillation/losses.py"]]);
+    const ltVerlTask = regTip("lt_verl_task", "任务 PPO Loss", [["use_task_rewards", String(state.vTask)], ["合并系数", state.vTask ? "coef" : "0.0 (仅蒸馏)"]]);
+    const ltVerlBr = regTip("lt_verl_br", "梯度分支", [["use_policy_gradient", String(state.vPg)], ["状态", verlStatusTxt]]);
+    const ltVerlOut = regTip("lt_verl_out", "distillation_ppo_loss 输出", [["合成公式", `policy_loss += distill * ${state.vTask ? "coef" : "1.0"}`], ["数值保护", "loss_max_clamp / log_prob_min_clamp"]]);
+    const ltDftCurve = regTip("lt_dft_curve", "DFT 有效损失点", [["p(y|x)", dftPt.p.toFixed(3)], ["CE", dftPt.ce.toFixed(3)], ["有效损失", dftPt.effLoss.toFixed(4)]]);
+    const ltDftMul = regTip("lt_dft_mul", "DFT × loss_scale", [["反传 loss", chTrace.backwardLoss.toFixed(4)], ["状态", chTrace.bypassed ? "被 label_smoother 旁路" : "正常反传"]]);
+    const ltChanRo = regTip("lt_chan_ro", "Channel Loss 只读统计", [["math", chTrace.mathMetric.toFixed(3)], ["code", chTrace.codeMetric.toFixed(3)], ["梯度影响", "0 (仅写 MeanMetric)"]]);
+    const ltBypass = regTip("lt_bypass", "label_smoother 检查", [["状态", chTrace.bypassed ? "ON → 绕过 DFT" : "OFF (正常)"], ["示意近似", "smoothed CE ≈ rawCE × 0.95"]]);
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 334" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-l" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+          <marker id="arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#9489A6"/></marker>
+        </defs>
+
+        <!-- Left half: verl MOPD -->
+        <rect x="12" y="12" width="414" height="310" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.4"/>
+        <text x="26" y="34" font-size="12" font-weight="700" fill="#172B1C">左屏 · verl MOPD 合并与梯度分支</text>
+
+        <g class="fx-node fx-active" data-node-id="loss_verl_in" data-tip="${ltVerlIn}">
+          <rect x="28" y="48" width="174" height="48" rx="7" fill="#768C98" stroke="#5F7480" stroke-width="1.5"/>
+          <text x="115" y="69" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">蒸馏项: ${esc(state.vMode)}</text>
+          <text x="115" y="85" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#EAF0F2">distillation_loss()</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="loss_verl_task" data-tip="${ltVerlTask}">
+          <rect x="232" y="48" width="176" height="48" rx="7" fill="${state.vTask ? "#778F7A" : "#EBECE4"}" stroke="${state.vTask ? "#617764" : "#9489A6"}" stroke-width="1.5" stroke-dasharray="${state.vTask ? "none" : "4 3"}"/>
+          <text x="320" y="69" text-anchor="middle" font-size="11" font-weight="700" fill="${state.vTask ? "#FFFFFF" : "#5E556B"}">任务 PPO Loss</text>
+          <text x="320" y="85" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="${state.vTask ? "#EDF2EE" : "#5E556B"}">use_task=${state.vTask ? "True" : "False (0.0)"}</text>
+        </g>
+
+        <path d="M 115 96 L 115 128" fill="none" stroke="${verlStatusCol}" stroke-width="2.6" class="flow-line" marker-end="url(#arr-l)"/>
+
+        <g class="fx-node fx-active ${k1Invalid ? "fault-pulse" : ""}" data-node-id="loss_verl_branch" data-tip="${ltVerlBr}">
+          <rect x="28" y="132" width="336" height="58" rx="7" fill="${verlStatusCol}" stroke="#4D3226" stroke-width="1.6"/>
+          <text x="196" y="155" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">${state.vPg ? "PG 分支：policy_loss_fn(adv=-distill)" : "直反传分支：agg_loss(distillation_losses)"}</text>
+          <text x="196" y="175" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="#F8ECE6">${esc(verlStatusTxt)}</text>
+        </g>
+
+        <path d="M 196 190 L 196 226" fill="none" stroke="#B5765C" stroke-width="2.4" marker-end="url(#arr-l)"/>
+        <path d="M 320 96 L 320 112 L 392 112 L 392 226" fill="none" stroke="${state.vTask ? "#778F7A" : "#9489A6"}" stroke-width="2.1" stroke-dasharray="${state.vTask ? "none" : "4 3"}" marker-end="url(#arr-l)"/>
+
+        <g class="fx-node fx-active" data-node-id="loss_verl_out" data-tip="${ltVerlOut}">
+          <rect x="28" y="230" width="380" height="64" rx="7" fill="#EBECE4" stroke="#829C84" stroke-width="1.6"/>
+          <text x="218" y="255" text-anchor="middle" font-size="11.4" font-weight="700" fill="#172B1C">policy_loss += distill_loss * ${state.vTask ? "coef" : "1.0"}</text>
+          <text x="218" y="277" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">clamp: loss_max_clamp &amp; log_prob_min_clamp</text>
+        </g>
+
+        <!-- Right half: ms-swift DFT & Channel Loss -->
+        <rect x="442" y="12" width="426" height="310" rx="10" fill="#E5E7DE" stroke="#D9DFD2" stroke-width="1.4"/>
+        <text x="456" y="34" font-size="12" font-weight="700" fill="#172B1C">右屏 · ms-swift DFT 权重曲线与只读 Channel 分流</text>
+
+        <rect x="458" y="48" width="394" height="184" rx="8" fill="#EBECE4" stroke="#D9DFD2"/>
+        <text x="470" y="66" font-size="10.2" font-weight="700" fill="#4D6552">有效损失 y = CE · exp(-CE) = -p·ln(p)（无教师）</text>
+        <line x1="${cx0}" y1="${cy0}" x2="${cx1}" y2="${cy0}" stroke="#748B76" stroke-width="1.4"/>
+        <line x1="${cx0}" y1="${cy0}" x2="${cx0}" y2="${cy1 - 12}" stroke="#748B76" stroke-width="1.4"/>
+        <path d="${curvePts.join(" ")}" fill="none" stroke="#B5765C" stroke-width="2.6"/>
+        ${anchors.map((a) => {
+          const pt = computeDftPoint(a.p);
+          const ax = px(pt.p), ay = py(pt.effLoss);
+          const lx = ax + a.dx, ly = ay + a.dy;
+          const leader = a.leader ? `<line x1="${ax.toFixed(1)}" y1="${(ay - 4).toFixed(1)}" x2="${ax.toFixed(1)}" y2="${(ly + 4).toFixed(1)}" stroke="#768C98" stroke-width="1.1" stroke-dasharray="2.5 2"/>` : "";
+          return `${leader}<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="3.6" fill="#768C98"/>
+                  <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${a.anchor}" font-size="8.6" font-family="ui-monospace, monospace" fill="#4D6552">${a.lbl}</text>`;
+        }).join("")}
+        <line x1="${selX.toFixed(1)}" y1="${cy0}" x2="${selX.toFixed(1)}" y2="${selY.toFixed(1)}" stroke="#91381E" stroke-width="1.4" stroke-dasharray="3 2"/>
+        <circle cx="${selX.toFixed(1)}" cy="${selY.toFixed(1)}" r="5.2" fill="#91381E" data-node-id="loss_dft_curve" data-tip="${ltDftCurve}" class="fx-node fx-active"/>
+        <text x="${cx0}" y="228" font-size="8.8" font-family="ui-monospace, monospace" fill="#4D6552">p=0.01 (极难)</text>
+        <text x="${(cx0 + cx1) / 2}" y="228" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="#91381E" font-weight="700">当前 p=${dftPt.p.toFixed(2)} | CE=${dftPt.ce.toFixed(2)} | 有效=${dftPt.effLoss.toFixed(3)}</text>
+        <text x="${cx1}" y="228" text-anchor="end" font-size="8.8" font-family="ui-monospace, monospace" fill="#4D6552">p=0.99 (已学会)</text>
+
+        <g class="fx-node fx-active" data-node-id="loss_dft_mul" data-tip="${ltDftMul}">
+          <rect x="458" y="242" width="122" height="50" rx="7" fill="${chTrace.bypassed ? "#91381E" : "#B5765C"}" stroke="#7A4C3A" stroke-width="1.5"/>
+          <text x="519" y="263" text-anchor="middle" font-size="10.4" font-weight="700" fill="#FFFFFF">${chTrace.bypassed ? "outputs.loss 被旁路" : "DFT × scale"}</text>
+          <text x="519" y="279" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="#F8ECE6">bwd=${chTrace.backwardLoss.toFixed(3)}</text>
+        </g>
+
+        <path d="M 580 267 L 606 267" fill="none" stroke="#9489A6" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-m)"/>
+
+        <g class="fx-node fx-active" data-node-id="loss_chan_ro" data-tip="${ltChanRo}">
+          <rect x="608" y="242" width="120" height="50" rx="7" fill="#E8E6EC" stroke="#9489A6" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <text x="668" y="263" text-anchor="middle" font-size="10.4" font-weight="700" fill="#2A2433">Channel 只读</text>
+          <text x="668" y="279" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="#5E556B">0 梯度影响</text>
+        </g>
+
+        <g class="fx-node fx-active ${chTrace.bypassed ? "fault-pulse" : ""}" data-node-id="loss_bypass" data-tip="${ltBypass}">
+          <rect x="738" y="242" width="114" height="50" rx="7" fill="${chTrace.bypassed ? "#91381E" : "#EBECE4"}" stroke="${chTrace.bypassed ? "#732914" : "#829C84"}" stroke-width="1.5"/>
+          <text x="795" y="263" text-anchor="middle" font-size="10.2" font-weight="700" fill="${chTrace.bypassed ? "#FFFFFF" : "#172B1C"}">label_smoother</text>
+          <text x="795" y="279" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="${chTrace.bypassed ? "#FBEAE4" : "#4D6552"}">${chTrace.bypassed ? "ON → 绕过 DFT" : "OFF (正常)"}</text>
+        </g>
+
+        <path d="M 795 292 L 795 309 L 519 309 L 519 294" fill="none" stroke="${chTrace.bypassed ? "#91381E" : "#9489A6"}" stroke-width="${chTrace.bypassed ? 2.2 : 1.5}" stroke-dasharray="4 3" class="${chTrace.bypassed ? "flow-line" : ""}" marker-end="url(#${chTrace.bypassed ? "arr-r" : "arr-m"})"/>
+        <rect x="572" y="300" width="170" height="15" rx="4" fill="#E5E7DE"/>
+        <text x="657" y="310.5" text-anchor="middle" font-size="8.6" font-weight="700" font-family="ui-monospace, monospace" fill="${chTrace.bypassed ? "#91381E" : "#5E556B"}">${chTrace.bypassed ? "旁路覆盖 outputs.loss (×0.95 示意)" : "OFF：不覆盖 outputs.loss"}</text>
+      </svg>
+    `;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="trace-box">
+        <div class="trace-head">
+          <span>ms-swift 4-Token Mini-Batch 数值追踪（示意数据 · DFT + loss_scale + 只读 Channel）</span>
+          <span class="badge ${chTrace.bypassed ? "rust" : "sage"}">反传 loss = ${chTrace.backwardLoss.toFixed(4)}</span>
+        </div>
+        <table class="trace-tbl">
+          <thead><tr><th>Token</th><th>channel</th><th>p(y|x)</th><th>原始 CE</th><th>DFT 权 exp(-CE)</th><th>loss_scale</th><th>加权后 loss</th></tr></thead>
+          <tbody>
+            ${chTrace.rows.map((r) => `
+              <tr>
+                <td>${r.tok}</td>
+                <td>${r.ch}</td>
+                <td>${r.p.toFixed(3)}</td>
+                <td>${r.ce.toFixed(3)}</td>
+                <td>${r.w.toFixed(3)}</td>
+                <td>${r.scale.toFixed(1)}×</td>
+                <td><b>${r.finalLoss.toFixed(4)}</b></td>
+              </tr>
+            `).join("")}
+            <tr class="${chTrace.bypassed ? "warn" : "ok"}">
+              <td colspan="3"><b>MeanMetric 只读日志（不改梯度）</b></td>
+              <td colspan="2">loss_math=${chTrace.mathMetric.toFixed(3)} | loss_code=${chTrace.codeMetric.toFixed(3)}</td>
+              <td colspan="2">${chTrace.bypassed ? "旁路: smoothed CE (×0.95 示意)" : "总反传均值=" + chTrace.weightedMean.toFixed(4)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>左屏 · verl 损失开关</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>loss_mode <span>${state.vMode}</span></label>
+            <div class="btn-row">
+              ${["k1", "k3", "forward_kl_topk"].map((m) => `<button class="mini-btn slate ${state.vMode === m ? "active" : ""}" data-vm="${m}">${m}</button>`).join("")}
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="mini-btn terra ${state.vPg ? "active" : ""}" id="btn-vpg">use_policy_gradient: ${state.vPg ? "True" : "False"}</button>
+            <button class="mini-btn sage ${state.vTask ? "active" : ""}" id="btn-vtask">use_task_rewards: ${state.vTask ? "True" : "False"}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>右屏 · DFT / Channel 微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>目标预测概率 p(y|x) <span>${state.dftP.toFixed(2)} (CE=${dftPt.ce.toFixed(2)})</span></label>
+            <input type="range" id="sl-dftp" min="1" max="99" value="${Math.round(state.dftP * 100)}">
+            <div class="btn-row">
+              <button class="mini-btn" data-ap="0.01">极难 0.01</button>
+              <button class="mini-btn terra" data-ap="0.368">峰值 0.368</button>
+              <button class="mini-btn" data-ap="0.99">已学会 0.99</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="mini-btn ${state.dftOn ? "active" : ""}" id="btn-dfton">DFT: ${state.dftOn ? "ON" : "OFF"}</button>
+            <button class="mini-btn slate ${state.scaleCode > 1 ? "active" : ""}" id="btn-scale">code loss_scale: ${state.scaleCode.toFixed(1)}×</button>
+            <button class="mini-btn ${state.labelSmoother ? "rust active" : ""}" id="btn-ls">label_smoother: ${state.labelSmoother ? "ON" : "OFF"}</button>
+          </div>
+          <div class="code-win">
+            <div class="code-head">
+              <span>swift/.../seq2seq_trainer.py#L170-L210</span>
+              <a href="${URLS.sw_bypass}" target="_blank" rel="noopener noreferrer">固定 commit ↗</a>
+            </div>
+            <div class="code-line hl" data-code-nodes="loss_dft_mul,loss_dft_curve"><span class="code-ln">1</span><span>loss *= torch.exp(-loss.detach())  # DFT stopgrad</span></div>
+            <div class="code-line" data-code-nodes="loss_dft_mul"><span class="code-ln">2</span><span>if loss_scale is not None:</span></div>
+            <div class="code-line" data-code-nodes="loss_dft_mul"><span class="code-ln">3</span><span>    loss = loss * shift_loss_scale</span></div>
+            <div class="code-line" data-code-nodes="loss_chan_ro"><span class="code-ln">4</span><span>metrics[f'loss_{ch}'].update(outputs.loss[sl][m])</span></div>
+            <div class="code-line hl" data-code-nodes="loss_bypass"><span class="code-ln">5</span><span>if self.label_smoother:</span></div>
+            <div class="code-line hl" data-code-nodes="loss_bypass"><span class="code-ln">6</span><span>    loss = self.label_smoother(outputs, labels)</span></div>
+            <div class="code-line" data-code-nodes="loss_verl_branch,loss_verl_out"><span class="code-ln">7</span><span># verl: adv = -distill.detach() if use_pg</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-vm]").forEach((b) => b.addEventListener("click", () => { state.vMode = b.getAttribute("data-vm"); render(); }));
+    document.getElementById("btn-vpg").addEventListener("click", () => { state.vPg = !state.vPg; render(); });
+    document.getElementById("btn-vtask").addEventListener("click", () => { state.vTask = !state.vTask; render(); });
+    document.getElementById("sl-dftp").addEventListener("input", (e) => { state.dftP = Number(e.target.value) / 100; render(); });
+    document.querySelectorAll("[data-ap]").forEach((b) => b.addEventListener("click", () => { state.dftP = Number(b.getAttribute("data-ap")); render(); }));
+    document.getElementById("btn-dfton").addEventListener("click", () => { state.dftOn = !state.dftOn; render(); });
+    document.getElementById("btn-scale").addEventListener("click", () => { state.scaleCode = state.scaleCode === 1.0 ? 2.0 : 1.0; render(); });
+    document.getElementById("btn-ls").addEventListener("click", () => { state.labelSmoother = !state.labelSmoother; render(); });
+
+    const lossDrawers = {
+      loss_verl_in: { title: "verl distillation_loss()", kv: [["模式", state.vMode]], text: "支持 k1/k2/k3 单样本估计器与 forward_kl_topk；含 loss_max_clamp 与 log_prob_min_clamp 数值保护。", url: URLS.verl_loss_pg, file: "verl/trainer/distillation/losses.py#L268-L290" },
+      loss_verl_task: { title: "任务 PPO Loss 开关", kv: [["use_task_rewards", String(state.vTask)]], text: "use_task_rewards=False 时把任务 PPO 损失置 0.0 且蒸馏系数强制为 1.0；为 True 时按 distillation_loss_coef 线性叠加。", url: URLS.verl_loss_merge, file: "verl/trainer/distillation/losses.py#L207-L227" },
+      loss_verl_branch: { title: "直反传 vs Policy Gradient", kv: [["校验", k1Invalid ? "配置报错" : "通过"]], text: "k1 对 θ 直接求导期望为 0 且不含教师 p；forward_kl_topk 走 PG 会忽略其余 k-1 个 top-k token 梯度。", url: URLS.verl_cfg_k1_err, file: "verl/workers/config/distillation.py#L120-L124" },
+      loss_verl_out: { title: "distillation_ppo_loss 合成输出", kv: [["系数", state.vTask ? "distillation_loss_coef" : "1.0"]], text: "最终损失汇总 PPO 任务项与蒸馏项；注意 YAML 默认 loss_max_clamp=null 而 dataclass 默认 ±10.0。", url: URLS.verl_loss_merge, file: "verl/trainer/distillation/losses.py#L207-L227" },
+      loss_dft_curve: { title: "DFT 有效损失曲线 y = -p·ln(p)", kv: [["当前 p", dftPt.p.toFixed(3)], ["CE", dftPt.ce.toFixed(3)], ["有效损失", dftPt.effLoss.toFixed(4)]], text: "乘上 stopgrad(exp(-CE)) 后峰值落在 CE=1 (p≈0.368)，已学会 (p=0.99→0.010) 与极难异常 token (p=0.01→0.046) 权重都被压低。", url: URLS.sw_dft, file: "swift/trainers/utils.py#L99-L114" },
+      loss_dft_mul: { title: "DFT + loss_scale 梯度链", kv: [["权重", "exp(-CE.detach())"]], text: "仅 DFT 与 loss_scale 会修改 outputs.loss 并影响反向传播梯度。", url: URLS.sw_dft, file: "swift/trainers/utils.py#L99-L114" },
+      loss_chan_ro: { title: "Channel Loss 只读监控", kv: [["跨卡同步", "all_gather_object + AR(SUM)"]], text: "MeanMetric 仅记录各 channel 在加权后的均值，绝不回写梯度。", url: URLS.sw_metric, file: "swift/metrics/utils.py#L73-L112" },
+      loss_bypass: { title: "label_smoother 静默旁路", kv: [["风险", "跳过 DFT outputs.loss"]], text: "Seq2SeqTrainer.compute_loss() 末尾若启用 label_smoother 会直接覆盖重算损失（表中 ×0.95 为示意近似）。", url: URLS.sw_bypass, file: "swift/trainers/seq2seq_trainer.py#L195-L210" },
+    };
+    Object.entries(lossDrawers).forEach(([id, info]) => {
+      const el = document.querySelector(`[data-node-id="${id}"]`);
+      if (el) el.addEventListener("click", () => openDrawer(info));
+    });
+  }
+
+  // ==================== VIEW 4: 多教师调度与边界审计 ====================
+  function renderScheduleView() {
+    const m = computeScheduleMetrics(state.numTeachers, state.skew, state.sleepOn);
+    const pf = PITFALLS[state.pitfallIdx];
+    const catName = { hard_error: "配置拦截", silent_shift: "静默偏移", status_bound: "实现边界" };
+
+    document.getElementById("canvas-l0").textContent = "verl 独立服务并行 vs KDFlow 串行 wake/sleep 气泡";
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">verl 总耗时 ${m.verlTotal.toFixed(0)}u · 常驻 ${m.verlResidentTeachers} 教师</span>`,
+      `<span class="badge terra">KDFlow 总耗时 ${m.kdTotal.toFixed(0)}u · 常驻 ${m.kdResidentTeachers} 教师</span>`,
+      `<span class="badge ${pf.cat === "hard_error" ? "rust" : "lav"}">${catName[pf.cat]}: ${pf.route}</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `排查：${pf.title} —— ${pf.fix}`.replace("——", "，");
+
+    const maxT = Math.max(m.verlTotal, m.kdTotal, 90);
+    const sx = 128, sw = 720;
+    const tx = (u) => sx + (u / maxT) * sw;
+    const tw = (u) => Math.max(8, (u / maxT) * sw);
+    const tNames = ["math", "code", "general"];
+    const pfTargets = new Set(pf.target);
+
+    // verl tracks
+    const vRollX = tx(0), vRollW = tw(m.rolloutT);
+    const vTeaStart = m.rolloutT;
+    const vUpdStart = m.rolloutT + m.verlTeacherSpan;
+    const verlTeacherBars = m.verlTeacherDurs.map((dur, i) => {
+      const y = 42 + i * 24;
+      const nid = `sch_verl_t${i + 1}`;
+      const hit = pfTargets.has(nid) || (state.bad && i === m.numTeachers - 1 && m.skew > 1);
+      const bubbleW = tw(m.verlTeacherSpan - dur);
+      const tk = regTip(`st_${nid}`, `verl 教师 T${i + 1} (${tNames[i]})`, [["模式", "独立 RolloutReplica + LB"], ["示意耗时", `${dur.toFixed(0)}u`], ["源码", "teacher_model.py#L190-L204"]]);
+      return `
+        <text x="120" y="${y + 14}" text-anchor="end" font-size="9.8" font-weight="700" fill="#172B1C">T${i + 1} (${tNames[i]}) LB</text>
+        <g class="fx-node fx-active ${hit ? "fault-pulse" : ""}" data-node-id="${nid}" data-tip="${tk}">
+          <rect x="${tx(vTeaStart)}" y="${y}" width="${tw(dur)}" height="18" rx="4" fill="${hit ? "#91381E" : "#B5765C"}"/>
+          <text x="${tx(vTeaStart) + tw(dur) / 2}" y="${y + 12.5}" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">RPC ${dur.toFixed(0)}u</text>
+        </g>
+        ${m.verlTeacherSpan - dur > 0.5 ? `<rect x="${tx(vTeaStart + dur)}" y="${y}" width="${bubbleW}" height="18" rx="4" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="3 2"/>
+          <text x="${tx(vTeaStart + dur) + bubbleW / 2}" y="${y + 12.5}" text-anchor="middle" font-size="8.5" fill="#5E556B">等尾</text>` : ""}
+      `;
+    }).join("");
+
+    // KDFlow tracks (sequential teacher wake -> prefill -> sleep)
+    const kdBaseY = 176;
+    let cursor = m.rolloutT;
+    const kdTeacherBars = m.kdTeacherDurs.map((dur, i) => {
+      const y = kdBaseY + 24 + i * 24;
+      const nid = `sch_kd_t${i + 1}`;
+      const hit = pfTargets.has(nid) || (state.bad && m.numTeachers > 1);
+      const start = cursor;
+      cursor += dur;
+      const preBubble = start > m.rolloutT ? `<rect x="${tx(m.rolloutT)}" y="${y}" width="${tw(start - m.rolloutT)}" height="18" rx="4" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="3 2"/>` : "";
+      const postEnd = m.rolloutT + m.kdTeacherSpan;
+      const postBubble = cursor < postEnd ? `<rect x="${tx(cursor)}" y="${y}" width="${tw(postEnd - cursor)}" height="18" rx="4" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="3 2"/>` : "";
+      const tk = regTip(`st_${nid}`, `KDFlow 教师 T${i + 1} (${tNames[i]})`, [["模式", m.sleepOn ? "串行 wake→prefill→sleep" : "串行 prefill (常驻)"], ["示意耗时", `${dur.toFixed(0)}u`], ["源码", "multi_teacher_group.py#L56-L88"]]);
+      return `
+        <text x="120" y="${y + 14}" text-anchor="end" font-size="9.8" font-weight="700" fill="#172B1C">KDF T${i + 1} (${tNames[i]})</text>
+        ${preBubble}
+        <g class="fx-node fx-active ${hit ? "fault-pulse" : ""}" data-node-id="${nid}" data-tip="${tk}">
+          <rect x="${tx(start)}" y="${y}" width="${tw(dur)}" height="18" rx="4" fill="${hit ? "#91381E" : "#778F7A"}"/>
+          <text x="${tx(start) + tw(dur) / 2}" y="${y + 12.5}" text-anchor="middle" font-size="8.8" font-weight="700" fill="#FFFFFF">${m.sleepOn ? "W→P→S" : "Prefill"} ${dur.toFixed(0)}u</text>
+        </g>
+        ${postBubble}
+      `;
+    }).join("");
+
+    const kdUpdStart = m.rolloutT + m.kdTeacherSpan;
+    const kdSyncStart = kdUpdStart + m.updateT;
+    const tkVerlUpd = regTip("st_verl_upd", "verl Actor PPO+Distill 更新", [["耗时", `${m.updateT}u`], ["源码", "distillation/losses.py#L207-L227"]]);
+    const tkKdUpd = regTip("st_kd_upd", "KDFlow FSDP2 KD 更新", [["约束", "on-policy 强制 kd_ratio==1.0"], ["源码", "student_group.py#L135-L161"]]);
+    const tkSwDft = regTip("st_sw_dft", "ms-swift DFT / Channel 对照", [["阶段", "无 rollout / 无教师"], ["教师蒸馏", "独立路径 rlhf_type='gkd'"]]);
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 356" xmlns="http://www.w3.org/2000/svg">
+        <!-- Band 1: verl MOPD -->
+        <rect x="10" y="10" width="860" height="146" rx="10" fill="#E7EAE1" stroke="#D9DFD2"/>
+        <text x="24" y="29" font-size="11.2" font-weight="700" fill="#172B1C">verl MOPD 并行教师甘特（示意时序 · 尾部延迟受最慢 key 决定，常驻 ${m.verlResidentTeachers} 组教师 GPU）</text>
+
+        <text x="120" y="128" text-anchor="end" font-size="9.8" font-weight="700" fill="#172B1C">Student / Actor</text>
+        <rect x="${vRollX}" y="114" width="${vRollW}" height="20" rx="4" fill="#768C98"/>
+        <text x="${vRollX + vRollW / 2}" y="128" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">Rollout ${m.rolloutT}u</text>
+        <rect x="${tx(vTeaStart)}" y="114" width="${tw(m.verlTeacherSpan)}" height="20" rx="4" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="3 2"/>
+        <text x="${tx(vTeaStart) + tw(m.verlTeacherSpan) / 2}" y="128" text-anchor="middle" font-size="8.8" fill="#5E556B">等教师 RPC</text>
+        <g class="fx-node fx-active ${pfTargets.has("sch_verl_upd") ? "fault-pulse" : ""}" data-node-id="sch_verl_upd" data-tip="${tkVerlUpd}">
+          <rect x="${tx(vUpdStart)}" y="114" width="${tw(m.updateT)}" height="20" rx="4" fill="${pfTargets.has("sch_verl_upd") ? "#91381E" : "#778F7A"}"/>
+          <text x="${tx(vUpdStart) + tw(m.updateT) / 2}" y="128" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">PPO+Distill</text>
+        </g>
+        ${verlTeacherBars}
+
+        <!-- Band 2: KDFlow -->
+        <rect x="10" y="168" width="860" height="178" rx="10" fill="#E4E8DE" stroke="#D9DFD2"/>
+        <text x="24" y="187" font-size="11.2" font-weight="700" fill="#0C1E11">KDFlow 串行多教师甘特（示意时序 · 显存峰值仅 ${m.kdResidentTeachers} 教师，但串行气泡占比 ${(m.kdBubbleRatio * 100).toFixed(0)}%）</text>
+        ${kdTeacherBars}
+
+        <text x="120" y="294" text-anchor="end" font-size="9.8" font-weight="700" fill="#172B1C">KDF Student</text>
+        <rect x="${tx(0)}" y="280" width="${tw(m.rolloutT)}" height="20" rx="4" fill="#768C98"/>
+        <text x="${tx(0) + tw(m.rolloutT) / 2}" y="294" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">SGLang ${m.rolloutT}u</text>
+        <rect x="${tx(m.rolloutT)}" y="280" width="${tw(m.kdTeacherSpan)}" height="20" rx="4" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="3 2"/>
+        <text x="${tx(m.rolloutT) + tw(m.kdTeacherSpan) / 2}" y="294" text-anchor="middle" font-size="8.8" fill="#5E556B">串行等待教师组 (${m.kdTeacherSpan.toFixed(0)}u)</text>
+        <g class="fx-node fx-active ${pfTargets.has("sch_kd_upd") ? "fault-pulse" : ""}" data-node-id="sch_kd_upd" data-tip="${tkKdUpd}">
+          <rect x="${tx(kdUpdStart)}" y="280" width="${tw(m.updateT)}" height="20" rx="4" fill="${pfTargets.has("sch_kd_upd") ? "#91381E" : "#B5765C"}"/>
+          <text x="${tx(kdUpdStart) + tw(m.updateT) / 2}" y="294" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">FSDP2 KD</text>
+        </g>
+        <rect x="${tx(kdSyncStart)}" y="280" width="${tw(m.syncT)}" height="20" rx="4" fill="#778F7A"/>
+        <text x="${tx(kdSyncStart) + tw(m.syncT) / 2}" y="294" text-anchor="middle" font-size="8.5" font-weight="700" fill="#FFFFFF">IPC</text>
+
+        <g class="fx-node fx-active ${pfTargets.has("sch_sw_dft") ? "fault-pulse" : ""}" data-node-id="sch_sw_dft" data-tip="${tkSwDft}">
+          <rect x="128" y="312" width="720" height="22" rx="5" fill="${pfTargets.has("sch_sw_dft") ? "#91381E" : "#E8E6EC"}" stroke="${pfTargets.has("sch_sw_dft") ? "#732914" : "#9489A6"}" stroke-dasharray="${pfTargets.has("sch_sw_dft") ? "none" : "4 3"}"/>
+          <text x="488" y="326.5" text-anchor="middle" font-size="9.6" font-weight="700" fill="${pfTargets.has("sch_sw_dft") ? "#FFFFFF" : "#2A2433"}">对照 · ms-swift DFT/Channel Loss：无 rollout / 无教师阶段，直接离线 SFT 逐 token 乘 exp(-CE)</text>
+        </g>
+      </svg>
+    `;
+
+    const shortFile = pf.file.split("/").slice(-1)[0];
+    document.getElementById("canvas-extra").innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:8px;background:#EBECE4;border:1.5px solid ${pf.cat === "hard_error" ? "#91381E" : "#B5765C"};font-size:11.6px;color:#172B1C">
+        <span><b style="color:#91381E">[${esc(pf.status)}]</b> <span class="mute-hide">${esc(pf.reason)}</span></span>
+        <a class="drawer-link" style="flex-shrink:0;white-space:nowrap" href="${esc(pf.url)}" target="_blank" rel="noopener noreferrer">${esc(shortFile)} ↗</a>
+      </div>
+    `;
+
+    const groups = ["hard_error", "silent_shift", "status_bound"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>多教师负载模拟（示意数据）</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>教师数量 M <span>${state.numTeachers} 个</span></label>
+            <div class="btn-row">${[1, 2, 3].map((v) => `<button class="mini-btn slate ${state.numTeachers === v ? "active" : ""}" data-m="${v}">M=${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>最慢教师尾延迟倍率 <span>${state.skew.toFixed(1)}×</span></label>
+            <div class="btn-row">${[1.0, 1.5, 2.5].map((v) => `<button class="mini-btn terra ${state.skew === v ? "active" : ""}" data-sk="${v}">${v.toFixed(1)}×</button>`).join("")}</div>
+          </div>
+          <button class="mini-btn sage ${state.sleepOn ? "active" : ""}" id="btn-sleep">KDFlow enable_sleep: ${state.sleepOn ? "ON (串行省显存)" : "OFF (全常驻)"}</button>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>源码坑点与边界清单（10 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${PITFALLS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.pitfallIdx ? "active" : ""}" data-pi="${idx}">
+                  <span>${esc(it.title)}</span>
+                  <span class="fault-pill ${g}">${esc(it.route)}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+          <div class="code-win">
+            <div class="code-head">
+              <span>kdflow/.../multi_teacher_group.py#L56-L88</span>
+              <a href="${URLS.kd_mt_fwd}" target="_blank" rel="noopener noreferrer">固定 commit ↗</a>
+            </div>
+            <div class="code-line hl" data-code-nodes="sch_kd_t1,sch_kd_t2"><span class="code-ln">1</span><span>for key, grp in self.teacher_groups.items():</span></div>
+            <div class="code-line" data-code-nodes="sch_kd_t1,sch_kd_t2"><span class="code-ln">2</span><span>    grp.wakeup(); h = grp.forward(sub); grp.sleep()</span></div>
+            <div class="code-line" data-code-nodes="sch_verl_t1,sch_verl_t2"><span class="code-ln">3</span><span># verl: AsyncTeacherManager 按 key 并行路由 LB</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const schDrawers = {
+      sch_verl_upd: { title: "verl PPO + Distill 更新", kv: [["合并层", "distillation_ppo_loss"], ["典型陷阱", "k1+PG=False / YAML 分歧"]], text: "Actor 在等所有教师 RPC 完成后统一计算 PPO + 蒸馏损失；注意 YAML 默认 PG=false 而 dataclass 默认 True。", url: URLS.verl_loss_merge, file: "verl/trainer/distillation/losses.py#L207-L227" },
+      sch_kd_upd: { title: "KDFlow FSDP2 学生更新", kv: [["约束", "kd_ratio == 1.0"], ["切分边界", "total_length // effective_actors"]], text: "学生侧加载教师 lm_head 算全词表 KL，随后按 2 GiB bucket 经 Gloo + CUDA IPC 同步回 rollout；注意余数样本静默丢弃风险。", url: URLS.kd_chunk_rem, file: "kdflow/ray/train/student_group.py#L135-L161" },
+      sch_sw_dft: { title: "ms-swift DFT / Channel 边界", kv: [["离线 SFT", "无 rollout / 无教师"], ["真教师蒸馏", "rlhf_type='gkd'"]], text: "DFT 仅对离线 SFT 交叉熵乘 stopgrad(exp(-CE))，Channel Loss 只读统计不改梯度；启用 label_smoother 会静默旁路 DFT。", url: URLS.sw_gkd, file: "swift/arguments/rlhf_args.py#L42-L84" },
+    };
+    for (let i = 0; i < m.numTeachers; i++) {
+      schDrawers[`sch_verl_t${i + 1}`] = {
+        title: `verl 独立教师服务 T${i + 1} (${tNames[i]})`,
+        kv: [["并发模式", "独立 RolloutReplica + LB"], ["示意耗时", `${m.verlTeacherDurs[i].toFixed(0)}u`]],
+        text: "MultiTeacherModelManager 按 bundle 线性切分资源池，各教师常驻独立 GPU 并行响应 AgentLoop RPC；多教师切勿保留默认 teacher_model 键名。",
+        url: URLS.verl_tm_split,
+        file: "verl/experimental/teacher_loop/teacher_model.py#L190-L204",
+      };
+      schDrawers[`sch_kd_t${i + 1}`] = {
+        title: `KDFlow 串行教师组 T${i + 1} (${tNames[i]})`,
+        kv: [["并发模式", m.sleepOn ? "串行 wake→prefill→sleep" : "串行 prefill (常驻)"], ["示意耗时", `${m.kdTeacherDurs[i].toFixed(0)}u`]],
+        text: "MultiTeacherActorGroup.forward() 按 routing_key 切片并逐组唤醒/前向/休眠，显存峰值仅 1 个教师，但多教师时产生串行等待气泡；仅限 vanilla_kd。",
+        url: URLS.kd_mt_fwd,
+        file: "kdflow/ray/train/multi_teacher_group.py#L56-L88",
+      };
+    }
+    Object.entries(schDrawers).forEach(([id, info]) => {
+      const el = document.querySelector(`[data-node-id="${id}"]`);
+      if (el) el.addEventListener("click", () => openDrawer(info));
+    });
+
+    document.querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", () => { state.numTeachers = Number(b.getAttribute("data-m")); render(); }));
+    document.querySelectorAll("[data-sk]").forEach((b) => b.addEventListener("click", () => { state.skew = Number(b.getAttribute("data-sk")); render(); }));
+    document.getElementById("btn-sleep").addEventListener("click", () => { state.sleepOn = !state.sleepOn; render(); });
+    document.querySelectorAll("[data-pi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.pitfallIdx = Number(b.getAttribute("data-pi"));
+        const sel = PITFALLS[state.pitfallIdx];
+        render();
+        openDrawer({ title: sel.title, kv: [["分类", catName[sel.cat]], ["路线", sel.route], ["状态", sel.status]], text: sel.reason, fix: sel.fix, url: sel.url, file: sel.file });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    if (state.view === "routes") {
+      document.querySelectorAll("[data-node-id]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const id = el.getAttribute("data-node-id");
+          const n = ROUTE_NODES.find((x) => x.id === id);
+          if (!n) return;
+          openDrawer({ title: n.label, kv: [["路线", n.route], ["实现状态", n.status], ["机制", n.micro], ["定位", n.file]], text: n.detail, url: n.url, file: n.file, drillView: n.drillView, drillLabel: n.drillLabel });
+        });
+      });
+    }
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "routes") renderRoutesView();
+    else if (state.view === "signal") renderSignalView();
+    else if (state.view === "loss") renderLossView();
+    else renderScheduleView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "routes" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "routes" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "routes" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

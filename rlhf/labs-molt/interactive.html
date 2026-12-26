@@ -1,0 +1,2428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>labs-molt · Agent 契约与 FSDP2 / vLLM 状态所有权图解</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.48;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.4px solid var(--sage-entry);
+    background: var(--node-light);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover {
+    background: var(--plate);
+    border-color: var(--sage-solid);
+  }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-family: var(--font-mono);
+    font-size: 11.2px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .tab-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 2.35fr) minmax(300px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 13px 16px 10px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 58px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px 13px;
+    font-size: 11.2px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 3px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+  .mini-btn.lav.active { background: var(--lavender); border-color: var(--lavender); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 11.8px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.2px;
+    line-height: 1.48;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 8px 0 4px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 6px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--terra);
+    cursor: pointer;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .status-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .status-chip {
+    border-radius: 7px;
+    padding: 5px 7px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    font-size: 10.5px;
+  }
+  .status-chip b { display: block; font-size: 11px; margin-bottom: 2px; }
+  .status-chip.impl { border-left: 3.5px solid var(--sage-solid); }
+  .status-chip.intent { border-left: 3.5px solid var(--terra); }
+  .status-chip.optin { border-left: 3.5px solid var(--lavender); }
+
+  .metric-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .m-cell {
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    padding: 6px 9px;
+  }
+  .m-cell .mk {
+    font-size: 10.2px;
+    color: var(--ink-sub);
+    font-weight: 700;
+  }
+  .m-cell .mv {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-deep);
+    margin-top: 2px;
+  }
+  .m-cell.warn { border-color: var(--rust); background: #EFE4DF; }
+  .m-cell.warn .mv { color: var(--rust); }
+
+  .fault-group-title {
+    font-size: 10.6px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 2px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.fail_loud { border-left-color: var(--rust); }
+  .fault-item.warn_drop { border-left-color: var(--terra); }
+  .fault-item.silent_gap { border-left-color: var(--lavender); }
+  .fault-item.active {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.warn_drop.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.silent_gap.active {
+    background: #E8E6EC;
+    border-color: var(--lavender);
+    color: #2A2433;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .fault-pill.fail_loud { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.warn_drop { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.silent_gap { background: var(--lavender); color: #FFFFFF; }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 15px;
+    text-align: center;
+    font-size: 13.2px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.42; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 300px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 404px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 12px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14.2px; font-weight: 700; }
+  .drawer-body {
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1120px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+    .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">labs-molt · 07ddf03</span>
+    <h1>Agent 契约与状态所有权</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="ownership">状态所有权剧场</button>
+    <button class="tab-btn" data-view="token">TITO 轨迹账本</button>
+    <button class="tab-btn" data-view="timeline">版本与 Refit 时序</button>
+    <button class="tab-btn" data-view="faults">故障与边界沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="暴露 stale、错位、uint8 回绕与观测盲区">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本与底栏，验证纯图形可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">控制器仅做装配，重张量与权重分属各进程</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>路由/控制</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>FSDP2/vLLM 权重</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>TITO/Refit 交接</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>漂移/违约/OOM</span>
+      <span class="lg"><i class="sw dash"></i>heavy_ref/气泡</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码行联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="交互控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：labs-molt 用 token-first 契约与单向 PyNccl 广播隔离三进程状态所有权，重张量经 heavy_ref 绕过控制面点对点交付。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点所有权详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const MIB = 1024 ** 2;
+  const PACKED_THRESHOLD_BYTES = 512 * MIB;
+
+  const URLS = {
+    traj: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/agents/base.py#L122-L155",
+    result: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/agents/base.py#L105-L114",
+    appendAct: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/agents/base.py#L157-L166",
+    absorbR3: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/agents/base.py#L178-L201",
+    stepRunner: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/agents/base.py#L383-L420",
+    chatRunner: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/agents/chat_agent.py#L243-L276",
+    extends: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/agents/_chat_server.py#L278-L291",
+    commitTurn: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/agents/_chat_server.py#L361-L376",
+    rlInit: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rl_trainer.py#L956-L1008",
+    slotPut: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rl_trainer.py#L891-L904",
+    refitLock: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rl_trainer.py#L931-L949",
+    isWarn: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rl_trainer.py#L451-L460",
+    dispatch: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rollout/samples_generator.py#L477-L490",
+    stepSlice: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rollout/samples_generator.py#L546-L567",
+    r3Int16: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rollout/samples_generator.py#L591-L607",
+    offload: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/algorithm/experience.py#L141-L162",
+    replayBuf: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/algorithm/replay_buffer.py#L96-L162",
+    routerPort: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rollout/router.py#L54-L83",
+    routerSp: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rollout/router.py#L120-L156",
+    routerOffp: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/rollout/router.py#L292-L295",
+    vllmEng: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/vllm/vllm_engine.py#L267-L430",
+    resetPrefix: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/vllm/vllm_engine.py#L245-L264",
+    logprobMode: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/vllm/vllm_engine.py#L276-L284",
+    workerWrap: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/vllm/vllm_worker_wrap.py#L47-L97",
+    workerRecv: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/vllm/vllm_worker_wrap.py#L68-L95",
+    policyRefit: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/workers/policy_actor.py#L582-L738",
+    policyFlush: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/workers/policy_actor.py#L618-L629",
+    policyChunk: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/workers/policy_actor.py#L700-L711",
+    syncGroup: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/workers/policy_actor.py#L142-L186",
+    gatherFull: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/fsdp/refit.py#L33-L48",
+    fsdpStrat: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/fsdp/strategy.py#L212-L241",
+    actorBatch: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/workers/actor_group.py#L283-L344",
+    refFp32: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/trainer/workers/actor_group.py#L126-L147",
+    fp32Gate: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/models/base.py#L403-L411",
+    r3Sentinel: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/models/base.py#L452-L486",
+    noAutocast: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/models/base.py#L760-L786",
+    lossFwd: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/models/loss.py#L324-L445",
+    lossIs: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/models/loss.py#L362-L373",
+    lossKl: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/models/loss.py#L412-L418",
+    cliGuard: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/cli/train_rl_ray.py#L961-L1033",
+    cliIsErr: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/cli/train_rl_ray.py#L961-L975",
+    cliPartialWarn: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/cli/train_rl_ray.py#L980-L986",
+    cliTopP: "https://github.com/NVIDIA-NeMo/labs-molt/blob/07ddf03faa8c202bfb8673e1cb72a99e864ef650/molt/cli/train_rl_ray.py#L988-L995",
+  };
+
+  const OWNERSHIP_NODES = [
+    {
+      id: "rl", plane: "控制面 (CPU)", x: 24, y: 48, w: 178, h: 56, kind: "entry",
+      label: "RLTrainer 装配", micro: "queue/slots/VLLMLock",
+      owner: "控制器进程", form: "Ray Queue + Lock 句柄",
+      status: "现行实现", url: URLS.rlInit, file: "rl_trainer.py#L956-L1008",
+      detail: "装配 rollout_queue、rollout_slots(maxsize=async_queue_size) 与跨 actor VLLMLock；不搬重张量、不碰 vLLM 引擎。",
+    },
+    {
+      id: "gen", plane: "控制面 (CPU)", x: 238, y: 48, w: 186, h: 56, kind: "slate",
+      label: "GenerateSamplesActor", micro: "get(slot) → 产批",
+      owner: "常驻生成 Actor", form: "slot 令牌 + 轻量 Experience",
+      status: "现行实现", url: URLS.rlInit, file: "rl_trainer.py#L956-L1008",
+      detail: "先消费一个 rollout_slots 令牌再调 SamplesGenerator 产批；生成走 vllm-router，不直接操控 vLLM 引擎。",
+      drillView: "timeline", drillLabel: "查看 Slot 版本时间线",
+    },
+    {
+      id: "sg", plane: "控制面 (CPU)", x: 460, y: 48, w: 194, h: 56, kind: "terra",
+      label: "SamplesGenerator", micro: "轮转派发 + 组过滤",
+      owner: "生成编排层", form: "per-rollout RR + _gather_group",
+      status: "现行实现", url: URLS.dispatch, file: "samples_generator.py#L477-L490",
+      detail: "每条 rollout 轮转派发到不同 AgentRunnerActor 防事件循环饿死；dynamic_filtering 默认关闭，开启时校验完整组并做 DAPO 过滤。",
+    },
+    {
+      id: "train", plane: "控制面 (CPU)", x: 690, y: 48, w: 186, h: 56, kind: "sage",
+      label: "TrainingActor", micro: "train_step + refit 锁",
+      owner: "常驻训练 Actor", form: "VLLMLock + batch_vllm_engine_call",
+      status: "现行实现", url: URLS.refitLock, file: "rl_trainer.py#L931-L949",
+      detail: "决定 slot 释放时机（force_sync_mode）；唯一触碰 vLLM 引擎执行 pause → refit → reset_prefix_cache → resume 的角色。",
+      drillView: "timeline", drillLabel: "查看 Refit 泳道时序",
+    },
+    {
+      id: "runner", plane: "Rollout 组", x: 24, y: 198, w: 190, h: 64, kind: "terra",
+      label: "AgentRunnerActor", micro: "Env / ChatAgent + TITO",
+      owner: "Agent 进程内 Runner", form: "Trajectory(18 字段) → Experience",
+      status: "现行实现", url: URLS.traj, file: "agents/base.py#L122-L155",
+      detail: "承载 StepEnvRunner 或 loopback FastAPI ChatAgentRunner；按绝对位置记录 action_ranges、rollout_log_probs 与 R3 路由。",
+      drillView: "token", drillLabel: "打开 TITO 轨迹账本",
+    },
+    {
+      id: "store", plane: "Rollout 组", x: 246, y: 198, w: 182, h: 64, kind: "lavender",
+      label: "Ray Object Store", micro: "heavy_ref 留产出地",
+      owner: "产出 Runner 节点", form: "heavy_ref 句柄 (ray.put)",
+      status: "现行实现", url: URLS.offload, file: "experience.py#L141-L162",
+      detail: "Experience.offload() 把 sequences、rollout_log_probs、routed_experts 与 VLM 图像留在产出节点，控制器仅拿轻量字段与句柄。",
+      drillView: "token", drillLabel: "查看张量形状与 dtype",
+    },
+    {
+      id: "router", plane: "Rollout 组", x: 460, y: 198, w: 184, h: 64, kind: "slate",
+      label: "VllmRouterActor", micro: "consistent_hash(sid)",
+      owner: "HTTP 路由代理", form: "x-session-id 粘滞 + 全量采样参数",
+      status: "现行实现（off_policy_len 恒 0）", url: URLS.routerOffp, file: "rollout/router.py#L292-L295",
+      detail: "按 rollout_sid 固定同一 vLLM 引擎保多模态与前缀热身；显式下发全部采样参数；HTTP 路径当前恒返回 off_policy_len=0。",
+    },
+    {
+      id: "vllm", plane: "Rollout 组", x: 676, y: 198, w: 200, h: 64, kind: "sage",
+      label: "RolloutRayActor · vLLM", micro: "权重副本 + KV + Wrap",
+      owner: "独立 PACK 放置组 GPU", form: "AsyncLLMEngine + WorkerWrap",
+      status: "现行实现（prefix 默认关）", url: URLS.workerRecv, file: "vllm_worker_wrap.py#L68-L95",
+      detail: "持有推理权重副本与内部 KV/Prefix Cache；通过 WorkerWrap 接收 512MiB packed 广播并按名 load_weights，无反向写训练通路。",
+      drillView: "timeline", drillLabel: "查看同步组与 Refit",
+    },
+    {
+      id: "policy", plane: "FSDP2 训练组", x: 24, y: 380, w: 236, h: 66, kind: "sage",
+      label: "PolicyModelActor · FSDP2", micro: "DTensor + FP32门 + R3 + IS",
+      owner: "训练放置组 GPU", form: "FSDP2/DTensor 参数 + 优化器",
+      status: "现行实现", url: URLS.r3Sentinel, file: "models/base.py#L452-L486",
+      detail: "消费 rank 按需 reload() heavy_ref；强制 FP32 MoE 路由门、禁 forward autocast、挂 _SentinelRouterReplay，并在 PolicyLoss 算 IS 与 vllm_kl。",
+      drillView: "timeline", drillLabel: "调节 IS 与 vllm_kl 门控",
+    },
+    {
+      id: "ref", plane: "FSDP2 训练组", x: 292, y: 380, w: 184, h: 66, kind: "entry",
+      label: "ReferenceModelActor", micro: "fp32_master · no_grad",
+      owner: "参考模型 Ray 组", form: "只读权重 + CPU logprobs",
+      status: "现行实现", url: URLS.refFp32, file: "actor_group.py#L126-L147",
+      detail: "显式 use_fp32_master_weights=True 且关激活检查点，防 step-0 KL 非零；仅 no_grad 前向产出 base_action_log_probs。",
+    },
+    {
+      id: "gather", plane: "FSDP2 训练组", x: 508, y: 380, w: 164, h: 66, kind: "slate",
+      label: "gather_full_param", micro: "全 rank 聚合 → rank0",
+      owner: "全体 Policy Rank", form: "DTensor.full_tensor()",
+      status: "现行实现", url: URLS.gatherFull, file: "fsdp/refit.py#L33-L48",
+      detail: "Refit 时全体训练 rank 共同执行 full_tensor() 聚合 FSDP+TP/EP 分片；非 rank0 聚合后丢弃，EP 专家非 DTensor 直接抛 RuntimeError。",
+    },
+    {
+      id: "sync", plane: "FSDP2 训练组", x: 704, y: 380, w: 172, h: 66, kind: "terra",
+      label: "PyNccl Sync Group", micro: "512MiB packed · 单向",
+      owner: "Policy rank0 + 全 vLLM", form: "无状态 PyNccl uint8 广播",
+      status: "现行实现", url: URLS.syncGroup, file: "policy_actor.py#L142-L186",
+      detail: "world_size = num_engines * (TP*PP*DP) + 1；按 512MiB 阈值打包 uint8 字节流连同 (name, dtype, shape) 元数据单向广播至全 vLLM。",
+      drillView: "timeline", drillLabel: "打开 512MiB 广播模拟",
+    },
+  ];
+
+  const STEPS = [
+    {
+      id: "s0", title: "三-Actor 装配与背压槽", sym: "RLTrainer.__init__",
+      active: ["rl", "gen", "train"], context: ["sg"], edges: ["e-rl-gen", "e-train-slot"],
+      snippet: "rl_init", hl: [3, 4, 7], badNote: "slot 漏还将永久少批或挂死",
+      summary: "结论：RLTrainer 仅装配队列、rollout_slots 与 VLLMLock，自己不搬重张量也不接触 vLLM 引擎。",
+    },
+    {
+      id: "s1", title: "单条轮转派发与会话粘滞", sym: "_dispatch_to_agent_runners",
+      active: ["sg", "runner", "router", "vllm"], context: ["gen"], edges: ["e-gen-sg", "e-sg-runner", "e-runner-router", "e-router-vllm"],
+      snippet: "dispatch", hl: [4, 5, 7], badNote: "同组堆单 runner 易饿死事件循环",
+      summary: "结论：同一 prompt 的 n_samples 轮转拆至多个 runner 并用 _gather_group 回收，vllm-router 按 x-session-id 固定引擎。",
+    },
+    {
+      id: "s2", title: "TITO 采集与 R3 路由占位", sym: "append_action + absorb_routing",
+      active: ["runner", "vllm"], context: ["router"], edges: ["e-runner-router", "e-router-vllm"],
+      snippet: "tito", hl: [5, 6, 14], badNote: "文本重渲染丢 <think> 致轴错位",
+      summary: "结论：append_action 在追加 token 瞬间锁定区间并占位，absorb_routing 以 first-writer-wins 按绝对位置回填 MoE 路由。",
+    },
+    {
+      id: "s3", title: "heavy_ref 卸载与点对点拉取", sym: "Experience.offload / reload",
+      active: ["runner", "store", "policy", "ref"], context: ["sg"], edges: ["e-runner-store", "e-sg-train", "e-store-policy", "e-store-ref"],
+      snippet: "offload", hl: [2, 5, 9], badNote: "重张量若过控制面，256 截图挤爆单机",
+      summary: "结论：重张量与 VLM 图像留在产出 runner 的 Ray Object Store，控制面仅传轻量字段，训练 rank 按需点对点 reload。",
+    },
+    {
+      id: "s4", title: "Slot 释放时机决定 1 步 Stale", sym: "TrainingActor.fit",
+      active: ["train", "rl", "gen"], context: ["policy"], edges: ["e-train-slot", "e-rl-gen", "e-train-policy"],
+      snippet: "slot_timing", hl: [4, 6, 9], badNote: "默认 force_sync=False 必产 1 步 stale",
+      summary: "结论：默认在 train_step 前归还 slot 换取吞吐重叠，产生 1-step-stale rollout；开 force_sync_mode 才严格 on-policy。",
+    },
+    {
+      id: "s5", title: "FSDP2 前向：FP32 门 + R3 + IS", sym: "_SentinelRouterReplay / PolicyLoss",
+      active: ["policy", "ref"], context: ["store", "train"], edges: ["e-store-policy", "e-policy-ref", "e-train-policy"],
+      snippet: "loss_is", hl: [3, 5, 8], badNote: "未开 R3 时 MoE 路由翻转推高 vllm_kl",
+      summary: "结论：训练侧通过 FP32 路由门、禁 autocast、-1 哨兵 R3 回放与 IS 校正四道闸门对齐推理分布，Ref 用 FP32 主权重防 step-0 KL 漂移。",
+    },
+    {
+      id: "s6", title: "Refit 交接：锁 → Pause → 512MiB 广播", sym: "PolicyTrainer.broadcast_to_vllm",
+      active: ["train", "gather", "sync", "vllm"], context: ["policy"], edges: ["e-train-vllm", "e-policy-gather", "e-gather-sync", "e-sync-vllm"],
+      snippet: "refit_send", hl: [6, 8, 13], badNote: "1GiB 打包在 0.95 显存利用率下易 OOM",
+      summary: "结论：收集分布、发送集中——全训练 rank 聚合 full_tensor，仅 rank0 按 512MiB 打包 uint8 经独立 PyNccl 单向广播。",
+    },
+    {
+      id: "s7", title: "vLLM 还原 Dtype 与清 Prefix Cache", sym: "WorkerWrap.update_weights_packed",
+      active: ["sync", "vllm", "train"], context: ["gather"], edges: ["e-sync-vllm", "e-train-vllm"],
+      snippet: "refit_recv", hl: [4, 8, 10], badNote: "部分权重名未识别不报错，仅全丢告警",
+      summary: "结论：vLLM 按发送端 dtype 忠实还原并 load_weights，随后 reset_prefix_cache 防旧 KV 重放；逐名校验需显式开启 opt-in。",
+    },
+  ];
+
+  const SNIPPETS = {
+    rl_init: {
+      label: "rl_trainer.py#L956-L1008",
+      url: URLS.rlInit,
+      lines: [
+        { code: "self.rollout_queue = Queue(", nodes: ["rl", "gen", "train"] },
+        { code: "    maxsize=async_queue_size)", nodes: ["rl", "gen", "train"] },
+        { code: "self.rollout_slots = Queue(", nodes: ["rl", "gen"] },
+        { code: "    maxsize=async_queue_size)", nodes: ["rl", "gen"] },
+        { code: "for i in range(async_queue_size):", nodes: ["rl", "gen"] },
+        { code: "    self.rollout_slots.put(i)", nodes: ["rl", "gen"] },
+        { code: "self.vllm_lock = VLLMLock.remote()", nodes: ["rl", "train"] },
+        { code: "self.gen_actor = GenerateSamplesActor.remote()", nodes: ["gen", "sg"] },
+        { code: "self.train_actor = TrainingActor.remote()", nodes: ["train"] },
+      ],
+    },
+    dispatch: {
+      label: "samples_generator.py#L477-L490",
+      url: URLS.dispatch,
+      lines: [
+        { code: "for prompt, label, img, tool in zip(...):", nodes: ["sg"] },
+        { code: "    group_id = uuid4().hex", nodes: ["sg"] },
+        { code: "    for _ in range(n_samples):", nodes: ["sg", "runner"] },
+        { code: "        actor = self.agent_runners[", nodes: ["sg", "runner"] },
+        { code: "            self._rr % len(self.agent_runners)]", nodes: ["sg", "runner"] },
+        { code: "        self._rr += 1", nodes: ["sg"] },
+        { code: "        parts.append(actor.run_group.remote(", nodes: ["runner", "router", "vllm"] },
+        { code: "            ..., 1, group_id=group_id))", nodes: ["runner", "router", "vllm"] },
+        { code: "    refs.append(_gather_group.remote(*parts))", nodes: ["sg", "gen"] },
+      ],
+    },
+    tito: {
+      label: "agents/base.py#L157-166, L178-201",
+      url: URLS.appendAct,
+      links: [
+        { t: "L157 ↗", u: URLS.appendAct },
+        { t: "L178 ↗", u: URLS.absorbR3 },
+      ],
+      lines: [
+        { code: "# [agents/base.py#L157-L166]", nodes: ["runner"] },
+        { code: "def append_action(self, action_tokens,", nodes: ["runner"] },
+        { code: "    action_logprobs=None, off_policy_len=0):", nodes: ["runner", "router"] },
+        { code: "    start = len(self.observation_tokens)", nodes: ["runner"] },
+        { code: "    self.observation_tokens.extend(action_tokens)", nodes: ["runner", "vllm"] },
+        { code: "    self.action_ranges.append(", nodes: ["runner"] },
+        { code: "        (start, len(self.observation_tokens)))", nodes: ["runner"] },
+        { code: "    self.off_policy_action_lens.append(", nodes: ["runner", "router"] },
+        { code: "        int(off_policy_len))", nodes: ["runner", "router"] },
+        { code: "    self.routed_experts.extend(", nodes: ["runner"] },
+        { code: "        [None] * len(action_tokens))", nodes: ["runner"] },
+        { code: "# [agents/base.py#L178-L201] absorb_routing()", nodes: ["runner", "vllm"] },
+        { code: "if self.routed_experts[i] is None:", nodes: ["runner", "vllm"] },
+        { code: "    self.routed_experts[i] = routed[i].copy()", nodes: ["runner", "vllm"] },
+      ],
+    },
+    offload: {
+      label: "experience.py#L141-L162 · 骨架示意",
+      url: URLS.offload,
+      lines: [
+        { code: "# 骨架示意 [experience.py#L141-L162]", nodes: ["runner", "store"] },
+        { code: "def offload(self):  # 骨架示意 (runner)", nodes: ["runner", "store"] },
+        { code: "    payload = {f: getattr(self, f)", nodes: ["runner", "store"] },
+        { code: "               for f in HEAVY_FIELDS}  # 示意", nodes: ["runner", "store"] },
+        { code: "    self.heavy_ref = ray.put(payload)  # 示意", nodes: ["store"] },
+        { code: "    for f in HEAVY_FIELDS:", nodes: ["runner", "sg"] },
+        { code: "        setattr(self, f, None)", nodes: ["runner", "sg"] },
+        { code: "# 控制面仅传 group_id/reward/heavy_ref", nodes: ["sg", "train"] },
+        { code: "def reload(self):  # 训练 rank P2P 拉取", nodes: ["store", "policy", "ref"] },
+      ],
+    },
+    slot_timing: {
+      label: "rl_trainer.py#L891-L904",
+      url: URLS.slotPut,
+      lines: [
+        { code: "force_sync = getattr(", nodes: ["train"] },
+        { code: "    self.args.train, 'force_sync_mode', False)", nodes: ["train"] },
+        { code: "if not force_sync:", nodes: ["train", "rl"] },
+        { code: "    self.rollout_slots.put(global_step)", nodes: ["rl", "gen"] },
+        { code: "    # block=True -> 1-step-stale rollout", nodes: ["rl", "gen"] },
+        { code: "status, global_step = self.train_step(", nodes: ["train", "policy"] },
+        { code: "    rollout_samples, global_step)", nodes: ["train", "policy"] },
+        { code: "if force_sync:  # strictly on-policy", nodes: ["train"] },
+        { code: "    self.rollout_slots.put(global_step)", nodes: ["rl", "gen"] },
+      ],
+    },
+    loss_is: {
+      label: "loss.py#L362-418 + base.py/rl_trainer",
+      url: URLS.lossFwd,
+      links: [
+        { t: "loss ↗", u: URLS.lossIs },
+        { t: "kl ↗", u: URLS.lossKl },
+      ],
+      lines: [
+        { code: "# [models/base.py#L403, L452] FP32门+R3哨兵", nodes: ["policy"] },
+        { code: "# [models/loss.py#L362-L373]", nodes: ["policy"] },
+        { code: "is_log_ratio = (old_log_probs.float()", nodes: ["policy", "store"] },
+        { code: "    - rollout_log_probs.float()).clamp(...)", nodes: ["policy"] },
+        { code: "token_ratio = torch.exp(is_log_ratio).detach()", nodes: ["policy"] },
+        { code: "loss = coef * loss  # mask / clip / trunc", nodes: ["policy"] },
+        { code: "# [models/loss.py#L412-L418]", nodes: ["policy", "ref"] },
+        { code: "vllm_kl = masked_mean(", nodes: ["policy", "ref"] },
+        { code: "    rollout_log_probs - old_log_probs, mask)", nodes: ["policy", "ref"] },
+        { code: "# [rl_trainer.py#L451-L460] filter>=0.999", nodes: ["policy", "train"] },
+      ],
+    },
+    refit_send: {
+      label: "rl_trainer#L931 + policy_actor#L582-711",
+      url: URLS.policyRefit,
+      links: [
+        { t: "lock ↗", u: URLS.refitLock },
+        { t: "refit ↗", u: URLS.gatherFull },
+        { t: "bcast ↗", u: URLS.policyFlush },
+      ],
+      lines: [
+        { code: "# [rl_trainer.py#L931-L949]", nodes: ["train", "rl"] },
+        { code: "ray.get(self.vllm_lock.acquire.remote())", nodes: ["train", "rl"] },
+        { code: "batch_vllm_engine_call(", nodes: ["train", "vllm"] },
+        { code: "    self.vllm_engines, 'pause_generation')", nodes: ["train", "vllm"] },
+        { code: "# [fsdp/refit.py#L33-L48] 全 rank 聚合", nodes: ["policy", "gather"] },
+        { code: "full = gather_full_param(param)", nodes: ["policy", "gather"] },
+        { code: "# [policy_actor.py#L700-L711] 512MiB", nodes: ["gather", "sync"] },
+        { code: "if pending_bytes + nbytes >= 512 * 1024**2:", nodes: ["gather", "sync"] },
+        { code: "# [policy_actor.py#L618-L629] _flush()", nodes: ["sync", "vllm"] },
+        { code: "refs = [e.update_weights_packed.remote(metas)", nodes: ["sync", "vllm"] },
+        { code: "        for e in self.vllm_engines]", nodes: ["sync", "vllm"] },
+        { code: "flat = torch.cat([t.view(uint8).view(-1)...])", nodes: ["sync"] },
+        { code: "self._model_update_group.broadcast(flat, 0)", nodes: ["sync", "vllm"] },
+        { code: "ray.get(refs)", nodes: ["sync", "vllm"] },
+      ],
+    },
+    refit_recv: {
+      label: "vllm_worker_wrap.py#L68-L95",
+      url: URLS.workerRecv,
+      links: [
+        { t: "wrap ↗", u: URLS.workerRecv },
+        { t: "reset ↗", u: URLS.refitLock },
+      ],
+      lines: [
+        { code: "# [vllm_worker_wrap.py#L68-L95]", nodes: ["vllm"] },
+        { code: "sizes = [math.prod(sh) * dt.itemsize", nodes: ["vllm"] },
+        { code: "         for _, dt, sh in metas]", nodes: ["vllm"] },
+        { code: "buf = torch.empty(sum(sizes), uint8, 'cuda')", nodes: ["vllm", "sync"] },
+        { code: "self._model_update_group.broadcast(buf, 0)", nodes: ["sync", "vllm"] },
+        { code: "weights = [(n, p.view(dt).view(*sh))", nodes: ["vllm"] },
+        { code: "  for (n, dt, sh), p in zip(metas, parts)]", nodes: ["vllm"] },
+        { code: "loaded = model.load_weights(weights=weights)", nodes: ["vllm"] },
+        { code: "if loaded is not None and len(loaded) == 0:", nodes: ["vllm", "train"] },
+        { code: "    print('[refit] WARNING: loaded 0 of N')", nodes: ["vllm", "train"] },
+        { code: "# [rl_trainer.py#L931-L949] reset + resume", nodes: ["train", "vllm"] },
+      ],
+    },
+    token_axis: {
+      label: "_chat_server#L278 + samples_gen#L546-607",
+      url: URLS.stepSlice,
+      links: [
+        { t: "chat ↗", u: URLS.extends },
+        { t: "L546 ↗", u: URLS.stepSlice },
+        { t: "L591 ↗", u: URLS.r3Int16 },
+      ],
+      lines: [
+        { code: "# [_chat_server.py#L278-L291] Qwen3 <think>", nodes: ["trk-cmp"] },
+        { code: "extends = bool(session.trajectories) and ...", nodes: ["trk-cmp"] },
+        { code: "if extends: extends = full.startswith(prefix)", nodes: ["trk-cmp", "trk-obs"] },
+        { code: "# [samples_generator.py#L546-L567]", nodes: ["trk-obs", "trk-mask"] },
+        { code: "step_slice = slice(1, truncate_length)", nodes: ["trk-obs", "trk-mask"] },
+        { code: "action_mask = action_token_mask[step_slice]", nodes: ["trk-mask"] },
+        { code: "if len(raw_lp) != len(trajectory_tokens):", nodes: ["trk-lp"] },
+        { code: "    return None, 'logprob_misalign'", nodes: ["trk-lp"] },
+        { code: "# [samples_generator.py#L591-L607] int16(-1)", nodes: ["trk-r3"] },
+        { code: "sentinel = np.full(row_shape, -1, np.int16)", nodes: ["trk-r3"] },
+        { code: "routed_experts = torch.from_numpy(arr)", nodes: ["trk-r3"] },
+        { code: "    .permute(1, 2, 0).contiguous().unsqueeze(0)", nodes: ["trk-r3"] },
+      ],
+    },
+    timeline_refit: {
+      label: "rl_trainer#L891-949 + policy_actor#L618",
+      url: URLS.refitLock,
+      links: [
+        { t: "slot ↗", u: URLS.slotPut },
+        { t: "lock ↗", u: URLS.refitLock },
+        { t: "bcast ↗", u: URLS.policyFlush },
+      ],
+      lines: [
+        { code: "# [rl_trainer.py#L891-L904] slot 释放时机", nodes: ["tl-slot", "tl-rollout"] },
+        { code: "if not force_sync:", nodes: ["tl-slot", "tl-rollout"] },
+        { code: "    self.rollout_slots.put(global_step)", nodes: ["tl-slot", "tl-rollout"] },
+        { code: "status, global_step = self.train_step(...)", nodes: ["tl-train", "tl-is"] },
+        { code: "# [rl_trainer.py#L931-L949] refit 锁序", nodes: ["tl-lock", "tl-refit"] },
+        { code: "ray.get(self.vllm_lock.acquire.remote())", nodes: ["tl-lock", "tl-refit"] },
+        { code: "batch_vllm_engine_call(eng, 'pause_generation')", nodes: ["tl-refit", "tl-rollout"] },
+        { code: "# [policy_actor.py#L618-L629] 512MiB 广播", nodes: ["tl-refit", "tl-sync"] },
+        { code: "self._model_update_group.broadcast(flat, 0)", nodes: ["tl-refit", "tl-sync"] },
+        { code: "# [rl_trainer.py#L931-L949] reset & resume", nodes: ["tl-refit", "tl-rollout"] },
+        { code: "if self._prefix_caching_enabled:", nodes: ["tl-refit"] },
+        { code: "    batch_vllm_engine_call(eng, 'reset_prefix')", nodes: ["tl-refit"] },
+        { code: "batch_vllm_engine_call(eng, 'resume_generation')", nodes: ["tl-refit", "tl-rollout"] },
+      ],
+    },
+    fault_guards: {
+      label: "cli/train_rl_ray.py#L961 + 各闸门",
+      url: URLS.cliGuard,
+      lines: [
+        { code: "# [train_rl_ray.py#L961-995] 异步须IS,top_p=1", nodes: ["rl", "train"] },
+        { code: "# [train_rl_ray.py#L961-1033] R3互斥partial", nodes: ["policy", "vllm"] },
+        { code: "# [actor_group.py#L283] DP 余数不整 -> Err", nodes: ["policy", "ref"] },
+        { code: "# [policy_actor.py#L582] EP非DTensor -> Err", nodes: ["gather", "sync"] },
+        { code: "# [worker_wrap.py#L68] loaded==0 告警(部分盲)", nodes: ["vllm", "sync"] },
+        { code: "# [rl_trainer.py#L451] filter>=0.999 零梯度", nodes: ["policy", "train"] },
+      ],
+    },
+  };
+
+  const FAULTS = [
+    {
+      cat: "fail_loud", status: "现行显式拦截", combo: "异步/Partial 未开 IS",
+      target: ["rl", "train"], url: URLS.cliIsErr, file: "train_rl_ray.py#L961-L975",
+      signal: "启动即 ValueError",
+      reason: "开启异步队列或 partial_rollout_enable 时必然产生 stale token；关闭 IS 校正时 CLI 直接拒绝启动。",
+      fix: "开启 IS 校正（is_correction_level != off）或切回 force_sync_mode=True。",
+    },
+    {
+      cat: "fail_loud", status: "现行显式拦截", combo: "top_p < 1.0 且开启 IS",
+      target: ["router", "policy"], url: URLS.cliTopP, file: "train_rl_ray.py#L988-L995",
+      signal: "启动即 ValueError",
+      reason: "vLLM 在 top-p 截断后重归一化 logprob，训练侧在全词表上重算，二者恒差 -log(kept mass)。",
+      fix: "开启 IS 时固定 top_p=1.0，并通过 router 全量显式下发采样参数。",
+    },
+    {
+      cat: "fail_loud", status: "现行显式拦截", combo: "EP 专家非 DTensor 参与 Refit",
+      target: ["policy", "gather", "sync"], url: URLS.policyRefit, file: "policy_actor.py#L582-L738",
+      signal: "Refit 抛 RuntimeError",
+      reason: "ep_size > 1 且参数含 expert 时若不是 DTensor，广播只会发出 rank0 的专家切片，导致推理专家缺失。",
+      fix: "确保 TE GroupedLinear 专家权重经 FSDP2/EP 包装为 DTensor。",
+    },
+    {
+      cat: "fail_loud", status: "现行显式拦截", combo: "DP 分块余数不整除",
+      target: ["train", "policy", "ref"], url: URLS.actorBatch, file: "actor_group.py#L283-L344",
+      signal: "前向前 ValueError",
+      reason: "每次 forward 都伴随 FSDP all-gather；不同 rank 前向次数不等会让多出一项的 rank 死锁至 600s NCCL 超时。",
+      fix: "保持批大小可被 effective_actors 整除，或开启 dynamic_filtering 补齐完整组。",
+    },
+    {
+      cat: "fail_loud", status: "现行显式拦截", combo: "VLM 首轮超长 / Env 错返回",
+      target: ["runner"], url: URLS.stepRunner, file: "agents/base.py#L383-L420",
+      signal: "ValueError / TypeError",
+      reason: "带图首轮截断会破坏 image token 与 pixel_values 对齐直接抛错；Env/Agent 返回非 Result 抛 TypeError。",
+      fix: "增大 max_initial_length 或控制图像预算；严格返回 Result dataclass。",
+    },
+    {
+      cat: "fail_loud", status: "现行显式拦截", combo: "R3 与 Partial Rollout / MTP 互斥",
+      target: ["policy", "vllm"], url: URLS.cliGuard, file: "train_rl_ray.py#L961-L1033",
+      signal: "启动即 ValueError",
+      reason: "Partial rollout 抢占会丢失已捕获路由，MTP 会令引擎 routed_experts 位置错位，无法按绝对轴回放。",
+      fix: "使用 R3 路由回放时关闭 partial_rollout_enable 与投机解码 MTP。",
+    },
+    {
+      cat: "warn_drop", status: "现行计数/告警", combo: "is_filter_ratio >= 0.999 零梯度",
+      target: ["policy", "train"], url: URLS.isWarn, file: "rl_trainer.py#L451-L460",
+      signal: "Trainer Warning（不中断）",
+      reason: "训推 logprob 偏差过大（常见于 MoE 忘开 R3 或 dtype 降精）令 IS 过滤掉几乎全部序列，本步策略梯度为零。",
+      fix: "核查 vllm_kl、开启 --train.routing_replay 并保持 FP32 路由门与忠实 refit。",
+    },
+    {
+      cat: "warn_drop", status: "现行计数/告警", combo: "logprob 错位 / VLM 尾部截断",
+      target: ["runner", "sg"], url: URLS.stepSlice, file: "samples_generator.py#L546-L567",
+      signal: "rollout/dropped/<reason>",
+      reason: "rollout_log_probs 长度与 trajectory_tokens 不等丢 logprob_misalign；尾部截断含 media token 丢 vlm_truncation。",
+      fix: "坚持 TITO 路线并监控 rollout/dropped/* 指标，避免模板改写破坏对齐。",
+    },
+    {
+      cat: "warn_drop", status: "现行计数/告警", combo: "reset_prefix_cache 被 vLLM 拒绝",
+      target: ["train", "vllm"], url: URLS.resetPrefix, file: "vllm_engine.py#L245-L264",
+      signal: "[refit] WARNING（不抛错）",
+      reason: "pause_generation(mode='keep') 保留在途请求，若 vLLM 拒绝或不支持 reset_running_requests，旧 KV 会回流污染前缀缓存。",
+      fix: "默认保持 enable_prefix_caching=False；开启前验证 vLLM 版本与 logprob 对齐。",
+    },
+    {
+      cat: "warn_drop", status: "现行仅覆盖全丢", combo: "vLLM loaded 0 of N 全丢告警",
+      target: ["sync", "vllm"], url: URLS.workerRecv, file: "vllm_worker_wrap.py#L68-L95",
+      signal: "[refit] WARNING（不中断）",
+      reason: "一次 flush 中全部发送名均未被 vLLM load_weights 识别时打印前 10 个样本名，rollout 停留在旧权重。",
+      fix: "检查 state_dict_adapter 的 AutoModel→HF 名称映射。",
+    },
+    {
+      cat: "silent_gap", status: "默认关闭 (Opt-In)", combo: "部分权重名未识别静默陈旧",
+      target: ["sync", "vllm"], url: URLS.workerWrap, file: "vllm_worker_wrap.py#L47-L97",
+      signal: "默认无告警（盲区）",
+      reason: "接收端仅在 loaded==0 时警告；部分层名失配被静默跳过。逐名覆盖校验 --train.check_weight_update_equal 默认关闭。",
+      fix: "上线新模型或改 adapter 后务必开启 --train.check_weight_update_equal 验证覆盖率。",
+    },
+    {
+      cat: "silent_gap", status: "设计预留 / 未落地", combo: "HTTP 路径 off_policy_len 恒为 0",
+      target: ["router", "runner", "policy"], url: URLS.routerOffp, file: "rollout/router.py#L292-L295",
+      signal: "CLI Warning + 靠 IS 兜底",
+      reason: "Trajectory 预留了 off_policy_action_lens 剔除跨 refit 前导 token，但当前 HTTP 路径无法观测中途权重边界，恒返 0。",
+      fix: "明确认知：partial rollout 当前靠逐 token IS 校正而非 action_mask 剔除。",
+    },
+    {
+      cat: "silent_gap", status: "默认关闭 (Opt-In)", combo: "未开动态过滤时缺响应组直通",
+      target: ["sg", "policy"], url: URLS.dispatch, file: "samples_generator.py#L477-L490",
+      signal: "无 incomplete_group 丢弃",
+      reason: "--algo.dynamic_filtering_enable 默认为 False；关闭时不校验组内样本数是否凑齐 n_samples，缺响应组直接进批。",
+      fix: "需严格组完整性时显式开启 dynamic_filtering_enable。",
+    },
+    {
+      cat: "silent_gap", status: "无运行时门控", combo: "MOLT_GATE_PRECISION 被覆写",
+      target: ["policy"], url: URLS.fp32Gate, file: "models/base.py#L403-L411",
+      signal: "仅体现在 vllm_kl 抬升",
+      reason: "默认强制 MoE 路由门为 float32；若环境变量被改成 bf16，无运行时断言拦截，仅表现为 top-k 翻转与 KL 漂移。",
+      fix: "保持 MOLT_GATE_PRECISION=float32 且严禁在 _forward_backbone 套 autocast。",
+    },
+  ];
+
+  // Pure calculation functions (exported on globalThis.__VISUAL_MODEL__)
+  function computeTrajectoryLayout(promptLen, turnGens, feedbackLens, offPolicyFirst) {
+    const p = Math.max(64, Math.floor(promptLen));
+    const gens = turnGens.map((g) => Math.max(16, Math.floor(g)));
+    const fbs = feedbackLens.map((f) => Math.max(0, Math.floor(f)));
+    const segments = [];
+    const actionRanges = [];
+    const offPolicyLens = [];
+    let cursor = 0;
+
+    segments.push({ kind: "prompt", label: "Prompt", start: cursor, end: cursor + p, len: p });
+    cursor += p;
+
+    for (let i = 0; i < gens.length; i++) {
+      const aStart = cursor;
+      const aEnd = cursor + gens[i];
+      segments.push({ kind: "action", label: `A${i + 1}`, turn: i + 1, start: aStart, end: aEnd, len: gens[i] });
+      actionRanges.push([aStart, aEnd]);
+      offPolicyLens.push(i === 0 ? Math.min(gens[i], Math.max(0, Math.floor(offPolicyFirst || 0))) : 0);
+      cursor = aEnd;
+      if (i < fbs.length && fbs[i] > 0) {
+        segments.push({ kind: "feedback", label: `Tool${i + 1}`, turn: i + 1, start: cursor, end: cursor + fbs[i], len: fbs[i] });
+        cursor += fbs[i];
+      }
+    }
+
+    const totalTokens = cursor;
+    const stepAxisLen = Math.max(0, totalTokens - 1); // slice(1, T)
+    const rawActionTokens = gens.reduce((a, b) => a + b, 0);
+    const offPolicyTotal = offPolicyLens.reduce((a, b) => a + b, 0);
+    const trainableTokens = Math.max(0, rawActionTokens - offPolicyTotal);
+    return {
+      totalTokens,
+      stepAxisLen,
+      rawActionTokens,
+      offPolicyTotal,
+      trainableTokens,
+      actionRanges,
+      offPolicyLens,
+      segments,
+    };
+  }
+
+  function computeRoutingStorage(totalTokens, numLayers, topK, numExperts) {
+    const T = Math.max(1, Math.floor(totalTokens));
+    const L = Math.max(1, Math.floor(numLayers));
+    const K = Math.max(1, Math.floor(topK));
+    const E = Math.max(2, Math.floor(numExperts));
+    const uint8Bytes = T * L * K * 1;
+    const int16Bytes = T * L * K * 2;
+    const uint8WrapVal = 255;
+    const uint8Oob = uint8WrapVal >= E;
+    return {
+      shape: [1, L, K, T],
+      uint8Bytes,
+      int16Bytes,
+      int16MiB: int16Bytes / MIB,
+      uint8WrapVal,
+      uint8Oob,
+    };
+  }
+
+  function computeSyncGroupTopology(numEngines, engineWorld, modelParamGiB, thresholdMiB) {
+    const ne = Math.max(1, Math.floor(numEngines));
+    const ew = Math.max(1, Math.floor(engineWorld));
+    const worldSize = ne * ew + 1; // rank 0 = Policy rank0
+    const engines = [];
+    for (let i = 0; i < ne; i++) {
+      const startRank = i * ew + 1;
+      const endRank = startRank + ew - 1;
+      engines.push({ engineIdx: i, startRank, endRank, count: ew });
+    }
+    const threshMiB = Math.max(64, Number(thresholdMiB) || 512);
+    const totalMiB = Math.max(1, Number(modelParamGiB) || 16) * 1024;
+    const flushCount = Math.ceil(totalMiB / threshMiB);
+    const oomRisk = threshMiB >= 1024;
+    return {
+      numEngines: ne,
+      engineWorld: ew,
+      worldSize,
+      engines,
+      thresholdMiB: threshMiB,
+      totalMiB,
+      flushCount,
+      oomRisk,
+    };
+  }
+
+  function computeIsCorrection(oldMinusRollout, low, high, mode) {
+    const diff = Number(oldMinusRollout) || 0;
+    const lo = Number(low) > 0 ? Number(low) : 0.5;
+    const hi = Number(high) > lo ? Number(high) : 5.0;
+    const vllmKl = -diff; // masked_mean(rollout_log_probs - old_log_probs)
+    const rawRatio = Math.exp(Math.max(-20, Math.min(20, diff)));
+    const outOfBand = rawRatio < lo || rawRatio > hi;
+    let effectiveCoef = rawRatio;
+    let status = "in_band";
+    if (mode === "mask") {
+      if (outOfBand) {
+        effectiveCoef = 0;
+        status = rawRatio > hi ? "masked_high" : "masked_low";
+      }
+    } else if (mode === "clip") {
+      effectiveCoef = Math.min(hi, Math.max(lo, rawRatio));
+      if (outOfBand) status = rawRatio > hi ? "clipped_high" : "clipped_low";
+    } else if (mode === "trunc") {
+      effectiveCoef = Math.min(hi, rawRatio);
+      if (rawRatio > hi) status = "truncated_high";
+      else if (rawRatio < lo) status = "kept_low";
+    }
+    return {
+      oldMinusRollout: diff,
+      vllmKl,
+      rawRatio,
+      effectiveCoef,
+      low: lo,
+      high: hi,
+      outOfBand,
+      status,
+      zeroGradRisk: mode === "mask" && outOfBand,
+    };
+  }
+
+  const ARTICLE_SPEC = {
+    slug: "labs-molt",
+    commit: "07ddf03faa8c202bfb8673e1cb72a99e864ef650",
+    VIEWS: ["ownership", "token", "timeline", "faults"],
+    OWNERSHIP_NODES,
+    STEPS,
+    SNIPPETS,
+    FAULTS,
+    URLS,
+    PACKED_THRESHOLD_BYTES,
+  };
+
+  globalThis.__VISUAL_MODEL__ = {
+    ...ARTICLE_SPEC,
+    ARTICLE_SPEC,
+    computeTrajectoryLayout,
+    computeRoutingStorage,
+    computeSyncGroupTopology,
+    computeIsCorrection,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+  const state = {
+    view: "ownership",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    // View 2 simulator state (defaults match Section 1.1 synthetic example)
+    scene: "normal", // normal | qwen_think | vlm_trunc | partial_design
+    promptLen: 1200,
+    t1: 300,
+    t2: 250,
+    t3: 200,
+    experts: 128,
+    // View 3 simulator state
+    sched: "async_default", // async_default | force_sync | partial_rollout
+    numEngines: 2,
+    engineWorld: 4,
+    modelGiB: 16,
+    logRatioDiff: 0.10, // old - rollout
+    isMode: "mask", // mask | clip | trunc
+    // View 4 state
+    faultIdx: 6,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (ARTICLE_SPEC.VIEWS.includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (["normal", "qwen_think", "vlm_trunc", "partial_design"].includes(q.get("scene"))) state.scene = q.get("scene");
+    if (q.has("prompt")) state.promptLen = Math.max(256, Math.min(2048, Number(q.get("prompt")) || 1200));
+    if (q.has("t1")) state.t1 = Math.max(64, Math.min(600, Number(q.get("t1")) || 300));
+    if ([128, 256].includes(Number(q.get("experts")))) state.experts = Number(q.get("experts"));
+    if (["async_default", "force_sync", "partial_rollout"].includes(q.get("sched"))) state.sched = q.get("sched");
+    if ([1, 2, 4].includes(Number(q.get("eng")))) state.numEngines = Number(q.get("eng"));
+    if ([2, 4, 8].includes(Number(q.get("ew")))) state.engineWorld = Number(q.get("ew"));
+    if (q.has("lr")) state.logRatioDiff = Math.max(-1.2, Math.min(2.0, Number(q.get("lr")) || 0.1));
+    if (["mask", "clip", "trunc"].includes(q.get("ismode"))) state.isMode = q.get("ismode");
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// query fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码与状态详情";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视角")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>应对策略：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2300);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderCodeWindow(snippetKey, hlList) {
+    const sn = SNIPPETS[snippetKey];
+    const hlSet = new Set(hlList || []);
+    const linksHtml = (sn.links && sn.links.length)
+      ? `<span class="code-links">${sn.links.map((lk) => `<a href="${esc(lk.u)}" target="_blank" rel="noopener noreferrer">${esc(lk.t)}</a>`).join("")}</span>`
+      : `<a href="${esc(sn.url)}" target="_blank" rel="noopener noreferrer">真源码 ↗</a>`;
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>${esc(sn.label)}</span>
+          ${linksHtml}
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function renderOwnershipSvg(activeList, contextList, edgeList, faultMode) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edges = [
+      { id: "e-rl-gen", d: "M 202 76 L 234 76", kind: "data" },
+      { id: "e-gen-sg", d: "M 424 76 L 456 76", kind: "data" },
+      { id: "e-sg-train", d: "M 654 76 L 686 76", kind: "data" },
+      { id: "e-train-slot", d: "M 752 104 L 752 126 L 113 126 L 113 108", kind: "ctrl" },
+      { id: "e-sg-runner", d: "M 530 104 L 530 155 L 119 155 L 119 194", kind: "data" },
+      { id: "e-train-vllm", d: "M 842 104 L 842 194", kind: "ctrl" },
+      { id: "e-runner-store", d: "M 214 230 L 242 230", kind: "p2p" },
+      { id: "e-runner-router", d: "M 119 262 L 119 294 L 552 294 L 552 266", kind: "data" },
+      { id: "e-router-vllm", d: "M 644 230 L 672 230", kind: "data" },
+      { id: "e-store-policy", d: "M 326 262 L 326 336 L 136 336 L 136 376", kind: "p2p" },
+      { id: "e-store-ref", d: "M 348 262 L 348 336 L 384 336 L 384 376", kind: "p2p" },
+      { id: "e-train-policy", d: "M 712 104 L 712 138 L 660 138 L 660 302 L 218 302 L 218 376", kind: "ctrl" },
+      { id: "e-policy-ref", d: "M 260 413 L 288 413", kind: "data" },
+      { id: "e-policy-gather", d: "M 188 446 L 188 472 L 590 472 L 590 450", kind: "data" },
+      { id: "e-gather-sync", d: "M 672 413 L 700 413", kind: "refit" },
+      { id: "e-sync-vllm", d: "M 842 380 L 842 266", kind: "refit" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const isP2P = e.kind === "p2p";
+      const isRefit = e.kind === "refit";
+      const stroke = on
+        ? (faultMode ? "#91381E" : (isP2P ? "#9489A6" : (isRefit ? "#91381E" : "#B5765C")))
+        : (isP2P ? "#9489A6" : "#849D87");
+      const marker = on
+        ? (faultMode || isRefit ? "url(#arr-rust)" : (isP2P ? "url(#arr-lav)" : "url(#arr-terra)"))
+        : (isP2P ? "url(#arr-lav)" : "url(#arr-sage)");
+      const sw = on ? (isRefit ? 3.4 : 2.8) : 1.7;
+      const op = on ? 1 : (faultMode ? 0.22 : 0.34);
+      const dash = on ? "" : (isP2P ? 'stroke-dasharray="5 4"' : "");
+      return `<path d="${e.d}" fill="none" stroke="${stroke}" stroke-width="${sw}" opacity="${op}" ${dash} class="${on ? "flow-line" : ""}" marker-end="${marker}"/>`;
+    }).join("");
+
+    const badBadges = (state.bad && !faultMode) ? [
+      { x: 24, y: 112, w: 178, txt: "slot 提前还 -> 1-step stale" },
+      { x: 246, y: 266, w: 182, txt: "若过控制面 -> 256图爆单机" },
+      { x: 672, y: 266, w: 158, txt: "部分漏载无告警 / 旧KV" },
+      { x: 704, y: 454, w: 172, txt: "1GiB 打包在 0.95 易 OOM" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="18" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 12.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const refitPillOp = (activeSet.has("sync") || edgeSet.has("e-sync-vllm")) ? 1 : (faultMode ? 0.18 : 0.35);
+    const p2pPillOp = (activeSet.has("store") || edgeSet.has("e-store-policy") || edgeSet.has("e-store-ref")) ? 1 : (faultMode ? 0.18 : 0.35);
+
+    const nodesSvg = OWNERSHIP_NODES.map((n) => {
+      const col = (faultMode && activeSet.has(n.id)) ? PAL.rust : PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet) + (faultMode && activeSet.has(n.id) ? " fault-pulse" : "");
+      const tk = regTip(`own_${n.id}`, n.label, [
+        ["归属", n.owner],
+        ["形态", n.form],
+        ["状态", n.status],
+        ["源码", n.file],
+      ]);
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.5 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 23}" text-anchor="middle" font-size="11.6" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 42}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 900 508" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-terra" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-rust" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+          <marker id="arr-sage" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          <marker id="arr-lav" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#9489A6"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="880" height="134" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.4" font-weight="700" fill="#172B1C">CPU 控制面 · 三-Actor 编排 / 队列 / 背压与锁</text>
+
+        <rect x="10" y="162" width="880" height="148" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="150" y="182" font-size="11.4" font-weight="700" fill="#0C1E11">Rollout 放置组 · Agent 契约 / Local Object Store / vLLM 推理引擎</text>
+
+        <rect x="10" y="346" width="880" height="152" rx="10" fill="#E5E7DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="418" y="366" font-size="11.4" font-weight="700" fill="#0C1E11">FSDP2 训练放置组 · 分片参数 / FP32 路由门 + R3 / 单向 PyNccl</text>
+
+        ${edgeSvg}
+
+        <g opacity="${refitPillOp}" style="transition:opacity 0.3s">
+          <rect x="756" y="316" width="122" height="20" rx="10" fill="#B5765C"/>
+          <text x="817" y="329.5" text-anchor="middle" font-size="9.4" font-weight="700" fill="#FFFFFF">单向 Refit · 512MiB</text>
+        </g>
+
+        <g opacity="${p2pPillOp}" style="transition:opacity 0.3s">
+          <rect x="266" y="327" width="126" height="18" rx="9" fill="#E8E6EC" stroke="#9489A6" stroke-width="1.1"/>
+          <text x="329" y="339.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#2A2433">heavy_ref P2P 拉取</text>
+        </g>
+
+        ${nodesSvg}
+        ${badBadges}
+      </svg>
+    `;
+  }
+
+  function renderOwnershipView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : `<span class="badge terra">现行实现 · 07ddf03</span>`,
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderOwnershipSvg(st.active, st.context, st.edges, false);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>状态交接剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(st.snippet, st.hl)}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderTokenView() {
+    const offp = state.scene === "partial_design" ? 90 : 0;
+    const tr = computeTrajectoryLayout(state.promptLen, [state.t1, state.t2, state.t3], [40, 50], offp);
+    const r3 = computeRoutingStorage(tr.totalTokens, 32, 8, state.experts);
+
+    const sceneMeta = {
+      normal: { l0: "多轮 TITO 同轴对齐：token / mask / logprob / R3", badge: "extends=True · 续接同段", cls: "sage" },
+      qwen_think: { l0: "模板吞 <think> 触发封段，拒绝硬拼错位前缀", badge: "extends=False · 封段起新段", cls: "terra" },
+      vlm_trunc: { l0: "VLM 尾部截断切到图像位，整条丢弃保对齐", badge: "drop: vlm_truncation", cls: "rust" },
+      partial_design: { l0: "off_policy_action_lens 预留 mask vs 现行恒 0", badge: "设计预留 · HTTP 现行恒 0", cls: "lav" },
+    }[state.scene];
+
+    document.getElementById("canvas-l0").textContent = sceneMeta.l0;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${sceneMeta.cls}">${sceneMeta.badge}</span>`,
+      `<span class="badge slate">示意数据 · T=${tr.totalTokens}</span>`,
+      state.bad ? `<span class="badge rust">坏状态：重渲染错位 + uint8(255) 越界</span>` : `<span class="badge sage">step_slice=[1..${tr.totalTokens})</span>`,
+    ].join("");
+
+    document.getElementById("summary-bar").textContent = state.scene === "partial_design"
+      ? `结论：Trajectory 预留 off_policy_action_lens（示意前导 ${offp} tok 留 False），但现行 HTTP 路径恒返 0，实际依赖逐 token IS 校正。`
+      : `结论：示意轨迹 T=${tr.totalTokens} 经 step_slice=slice(1,T) 对齐 next-token，action_mask 仅保留 ${tr.trainableTokens} 动作位，R3 用 int16(-1) 防 uint8 回绕 255。`;
+
+    const axisX = 166;
+    const axisW = 706;
+    const scale = (n) => (n / tr.totalTokens) * axisW;
+
+    const segColors = {
+      prompt: { fill: "#768C98", text: "#FFFFFF" },
+      action: { fill: "#778F7A", text: "#FFFFFF" },
+      feedback: { fill: "#E7EAE1", text: "#172B1C", stroke: "#829C84" },
+    };
+
+    const obsBlocks = tr.segments.map((seg) => {
+      const x = axisX + scale(seg.start);
+      const w = Math.max(6, scale(seg.len));
+      const c = segColors[seg.kind];
+      const tk = regTip(`seg_${seg.label}`, `${seg.label} (${seg.kind})`, [
+        ["区间", `[${seg.start}, ${seg.end})`],
+        ["长度", `${seg.len} tok (示意数据)`],
+        ["Mask", seg.kind === "action" ? "True" : "False"],
+      ]);
+      const showLbl = w >= 36 ? `${seg.label}:${seg.len}` : (w >= 20 ? seg.label : "");
+      return `
+        <g data-tip="${tk}">
+          <rect x="${x.toFixed(1)}" y="52" width="${Math.max(2, w - 1.5).toFixed(1)}" height="32" rx="4" fill="${c.fill}" stroke="${c.stroke || "#617764"}" stroke-width="1.2"/>
+          ${showLbl ? `<text x="${(x + w / 2).toFixed(1)}" y="72" text-anchor="middle" font-size="9.5" font-weight="700" fill="${c.text}">${showLbl}</text>` : ""}
+        </g>
+      `;
+    }).join("");
+
+    // Track 2: action_mask[1:T] (pos 0 dropped in step_slice; clamped split for partial_design)
+    const p0Tip = regTip("pos0_drop", "pos 0 dropped · step_slice = slice(1, T)", [
+      ["原因", "pos k-1 预测 pos k"],
+      ["适用轨道", "action_mask & rollout_log_probs"],
+      ["全长轨道", "observation_tokens & routed_experts"],
+    ]);
+    const maskBlocks = tr.segments.map((seg, idx) => {
+      const x = axisX + scale(seg.start) + (idx === 0 ? 6 : 0);
+      const w = Math.max(6, scale(seg.len) - (idx === 0 ? 6 : 0));
+      if (seg.kind !== "action") {
+        const tk = regTip(`msk_${seg.label}`, `${seg.label} · action_mask=False`, [
+          ["区间", `[${seg.start}, ${seg.end})`],
+          ["训练梯度", "False（不计入 response_length）"],
+        ]);
+        return `<g data-tip="${tk}"><rect x="${x.toFixed(1)}" y="106" width="${Math.max(2, w - 1.5).toFixed(1)}" height="28" rx="4" fill="#EBECE4" stroke="#D9DFD2" stroke-dasharray="3 2"/>
+                ${w >= 34 ? `<text x="${(x + w / 2).toFixed(1)}" y="124" text-anchor="middle" font-size="9.2" fill="#4D6552">False</text>` : ""}</g>`;
+      }
+      if (state.scene === "partial_design" && idx === 1 && offp > 0) {
+        const ow = Math.min(Math.max(2, w - 2), scale(offp));
+        const rw = Math.max(0, w - ow);
+        const tkOff = regTip("msk_offp", `A1 前导 stale (off_policy_len=${offp})`, [
+          ["设计预留", `前导 ${offp} tok 置 False`],
+          ["现行 HTTP", "off_policy_len 恒返 0（靠 IS 校正）"],
+        ]);
+        const tkTrn = regTip("msk_trn", `A1 尾部可训练 (${Math.max(0, seg.len - offp)} tok)`, [
+          ["Mask", "True"],
+          ["区间", `[${seg.start + offp}, ${seg.end})`],
+        ]);
+        return `
+          <g data-tip="${tkOff}">
+            <rect x="${x.toFixed(1)}" y="106" width="${Math.max(1, ow - 1).toFixed(1)}" height="28" rx="4" fill="#E8E6EC" stroke="#9489A6" stroke-dasharray="3 2"/>
+            ${ow >= 42 ? `<text x="${(x + ow / 2).toFixed(1)}" y="123" text-anchor="middle" font-size="8.6" font-weight="700" fill="#2A2433">stale:${offp}</text>` : ""}
+          </g>
+          ${rw > 0 ? `<g data-tip="${tkTrn}">
+            <rect x="${(x + ow).toFixed(1)}" y="106" width="${Math.max(1, rw - 1.5).toFixed(1)}" height="28" rx="4" fill="#B5765C" stroke="#996048"/>
+            ${rw >= 28 ? `<text x="${(x + ow + rw / 2).toFixed(1)}" y="124" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">True</text>` : ""}
+          </g>` : ""}
+        `;
+      }
+      const tkAct = regTip(`msk_${seg.label}`, `${seg.label} · action_mask=True`, [
+        ["区间", `[${seg.start}, ${seg.end})`],
+        ["长度", `${seg.len} tok`],
+      ]);
+      return `<g data-tip="${tkAct}"><rect x="${x.toFixed(1)}" y="106" width="${Math.max(2, w - 1.5).toFixed(1)}" height="28" rx="4" fill="#B5765C" stroke="#996048"/>
+              ${w >= 32 ? `<text x="${(x + w / 2).toFixed(1)}" y="124" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">True</text>` : ""}</g>`;
+    }).join("");
+
+    // Track 3: rollout_log_probs[1:T] (pos 0 dropped in step_slice)
+    const lpMisalign = state.bad || state.scene === "vlm_trunc";
+    const lpBlocks = tr.segments.map((seg, idx) => {
+      const shiftPx = state.bad ? 16 : 0;
+      const baseX = axisX + scale(seg.start) + (idx === 0 ? 6 : 0);
+      const x = Math.min(axisX + axisW - 8, baseX + shiftPx);
+      const rawW = scale(seg.len) - (idx === 0 ? 6 : 0);
+      const w = Math.max(4, Math.min(axisX + axisW - x, rawW));
+      const fill = seg.kind === "action" ? (lpMisalign ? "#91381E" : "#768C98") : "#E7EAE1";
+      const txt = seg.kind === "action" ? (state.bad ? "错位!" : "lp_t") : "0.0";
+      return `<rect x="${x.toFixed(1)}" y="156" width="${Math.max(2, w - 1.5).toFixed(1)}" height="26" rx="4" fill="${fill}" stroke="#D9DFD2"/>
+              ${w >= 30 ? `<text x="${(x + w / 2).toFixed(1)}" y="173" text-anchor="middle" font-size="9" font-weight="700" fill="${seg.kind === "action" ? "#FFFFFF" : "#4D6552"}">${txt}</text>` : ""}`;
+    }).join("");
+
+    // Track 4: routed_experts (int16 -1 sentinel vs uint8 255 bad state; L=32, K=8 illustrative)
+    const r3Blocks = tr.segments.map((seg) => {
+      const x = axisX + scale(seg.start);
+      const w = Math.max(6, scale(seg.len));
+      const isAct = seg.kind === "action";
+      const badWrap = state.bad && !isAct && r3.uint8Oob;
+      const fill = isAct ? "#778F7A" : (badWrap ? "#91381E" : "#E8E6EC");
+      const stroke = isAct ? "#617764" : (badWrap ? "#732914" : "#9489A6");
+      const lbl = isAct ? "topK(1st)" : (badWrap ? `255>=${state.experts}` : "-1(live)");
+      return `<rect x="${x.toFixed(1)}" y="206" width="${Math.max(2, w - 1.5).toFixed(1)}" height="28" rx="4" fill="${fill}" stroke="${stroke}" stroke-dasharray="${isAct ? "none" : "3 2"}"/>
+              ${w >= 38 ? `<text x="${(x + w / 2).toFixed(1)}" y="224" text-anchor="middle" font-size="9" font-weight="700" fill="${isAct || badWrap ? "#FFFFFF" : "#2A2433"}">${lbl}</text>` : ""}`;
+    }).join("");
+
+    const leftBad = state.scene === "vlm_trunc"
+      ? { title: "盲目截断 VLM 尾部 (破坏对齐)", line1: "尾部截掉 <image_pad> token", line2: "pixel_values 仍是全图 -> scatter 错位", pill: "drop: vlm_truncation" }
+      : { title: "文本回路重渲染 (Naive / 失效路径)", line1: "Qwen3 新 user 轮吞掉旧 <think> 块", line2: "full.startswith(prefix) == False -> 轴漂移", pill: "drop: logprob_misalign" };
+
+    const rightGood = state.scene === "qwen_think"
+      ? { title: "Molt TITO + extends 封段 (现行实现)", line1: "检测到 prefix 改写 -> 封存 Seg 1", line2: "重渲染完整对话起 Seg 2，段内逐位精确", pill: "commit-after-generate" }
+      : state.scene === "vlm_trunc"
+        ? { title: "Molt VLM 截断保护 (现行实现)", line1: "检查被截尾部是否含 media token", line2: "含图或 media id 不可解 -> 保守整条 drop", pill: "vlm_media_unresolved" }
+        : { title: "Molt TITO + Delta 分词 (现行实现)", line1: "原样回传旧 observation_tokens + delta_ids", line2: "生成成功后才 append_feedback + append_action", pill: "幂等重放 last_response" };
+
+    const svg = `
+      <svg viewBox="0 0 900 456" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="880" height="248" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.5" font-weight="700" fill="#0C1E11">单条多轮轨迹物理 Token 轴对齐（示意数据：T = ${tr.totalTokens}，step_slice = [1, ${tr.totalTokens})）</text>
+
+        <g class="fx-node fx-active" data-node-id="trk-obs">
+          <rect x="20" y="48" width="136" height="40" rx="6" fill="#E7EAE1" stroke="#829C84"/>
+          <text x="88" y="65" text-anchor="middle" font-size="10.4" font-weight="700" fill="#172B1C">observation_tokens</text>
+          <text x="88" y="80" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="#4D6552">int64 · (1, ${tr.totalTokens})</text>
+          ${obsBlocks}
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="trk-mask">
+          <rect x="20" y="102" width="136" height="36" rx="6" fill="#E5E7DE" stroke="#B5765C"/>
+          <text x="88" y="118" text-anchor="middle" font-size="10.4" font-weight="700" fill="#172B1C">action_mask[1:T]</text>
+          <text x="88" y="132" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="#7D4B37">bool · (1, ${tr.stepAxisLen})</text>
+          <rect x="${axisX}" y="106" width="4.5" height="28" rx="1.5" fill="#91381E" opacity="0.65" data-tip="${p0Tip}"/>
+          ${maskBlocks}
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="trk-lp">
+          <rect x="20" y="152" width="136" height="34" rx="6" fill="#E7EAE1" stroke="#768C98"/>
+          <text x="88" y="167" text-anchor="middle" font-size="10.2" font-weight="700" fill="#172B1C">rollout_log_probs</text>
+          <text x="88" y="180" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="#4D6552">fp32 · (1, ${tr.stepAxisLen})</text>
+          <rect x="${axisX}" y="156" width="4.5" height="26" rx="1.5" fill="#91381E" opacity="0.65" data-tip="${p0Tip}"/>
+          ${lpBlocks}
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="trk-r3">
+          <rect x="20" y="202" width="136" height="36" rx="6" fill="#E8E6EC" stroke="#9489A6"/>
+          <text x="88" y="218" text-anchor="middle" font-size="10.4" font-weight="700" fill="#2A2433">routed_experts</text>
+          <text x="88" y="232" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="#5E556B">int16 (1,32,8,${tr.totalTokens})*</text>
+          ${r3Blocks}
+        </g>
+
+        <line x1="171.5" y1="98" x2="171.5" y2="188" stroke="#91381E" stroke-width="1.3" stroke-dasharray="3 2"/>
+        <text x="166" y="248" font-size="9.1" font-weight="700" fill="#7D4B37">红条=pos 0 dropped（仅 mask/lp 切 [1:T)）；*L=32, K=8 (示意)</text>
+        <text x="872" y="248" text-anchor="end" font-size="9.2" font-family="ui-monospace, monospace" fill="#4D6552">action_ranges = ${tr.actionRanges.map((r) => `(${r[0]},${r[1]})`).join(" ")}</text>
+
+        <g class="fx-node fx-active" data-node-id="trk-cmp">
+          <rect x="10" y="270" width="880" height="176" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="24" y="291" font-size="11.5" font-weight="700" fill="#0C1E11">分屏对照：为什么不能靠文本重渲染，必须用 Loopback TITO + 分段</text>
+
+          <rect x="24" y="304" width="410" height="128" rx="8" fill="#EBECE4" stroke="#91381E" stroke-width="1.6"/>
+          <rect x="24" y="304" width="410" height="28" rx="8" fill="#91381E"/>
+          <text x="38" y="322" font-size="11.2" font-weight="700" fill="#FFFFFF">${esc(leftBad.title)}</text>
+          <text x="38" y="354" font-size="11" font-weight="700" fill="#172B1C">1. ${esc(leftBad.line1)}</text>
+          <text x="38" y="378" font-size="10.8" fill="#4D6552">2. ${esc(leftBad.line2)}</text>
+          <rect x="38" y="396" width="170" height="22" rx="11" fill="#EFE4DF" stroke="#91381E"/>
+          <text x="123" y="410.5" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" font-weight="700" fill="#91381E">${esc(leftBad.pill)}</text>
+
+          <path d="M 436 368 L 462 368" stroke="#B5765C" stroke-width="2.4" marker-end="url(#arr-t)"/>
+
+          <rect x="466" y="304" width="410" height="128" rx="8" fill="#EBECE4" stroke="#778F7A" stroke-width="1.6"/>
+          <rect x="466" y="304" width="410" height="28" rx="8" fill="#778F7A"/>
+          <text x="480" y="322" font-size="11.2" font-weight="700" fill="#FFFFFF">${esc(rightGood.title)}</text>
+          <text x="480" y="354" font-size="11" font-weight="700" fill="#172B1C">1. ${esc(rightGood.line1)}</text>
+          <text x="480" y="378" font-size="10.8" fill="#4D6552">2. ${esc(rightGood.line2)}</text>
+          <rect x="480" y="396" width="184" height="22" rx="11" fill="#E4E8DE" stroke="#778F7A"/>
+          <text x="572" y="410.5" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">${esc(rightGood.pill)}</text>
+        </g>
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="metric-strip">
+        <div class="m-cell"><div class="mk">总 Token (示意)</div><div class="mv">${tr.totalTokens} tok</div></div>
+        <div class="m-cell"><div class="mk">可训练动作位</div><div class="mv">${tr.trainableTokens} / ${tr.rawActionTokens}</div></div>
+        <div class="m-cell"><div class="mk">R3 int16 (L=32,K=8 示意)</div><div class="mv">${r3.int16MiB.toFixed(2)} MiB</div></div>
+        <div class="m-cell ${state.bad && r3.uint8Oob ? "warn" : ""}"><div class="mk">uint8(-1) 检测</div><div class="mv">${r3.uint8Oob ? `255 >= ${state.experts} (越界)` : `255 < ${state.experts}`}</div></div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>边界场景切换</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn ${state.scene === "normal" ? "active" : ""}" data-sc="normal">正常续接</button>
+            <button class="mini-btn terra ${state.scene === "qwen_think" ? "active" : ""}" data-sc="qwen_think">Qwen3 吞 think</button>
+            <button class="mini-btn rust ${state.scene === "vlm_trunc" ? "active" : ""}" data-sc="vlm_trunc">VLM 截断</button>
+            <button class="mini-btn lav ${state.scene === "partial_design" ? "active" : ""}" data-sc="partial_design">off_policy_len</button>
+          </div>
+          <div class="status-grid">
+            <div class="status-chip impl"><b>现行实现</b>TITO+封段+int16</div>
+            <div class="status-chip intent"><b>设计预留</b>off_policy_len 恒0</div>
+            <div class="status-chip optin"><b>默认关闭</b>dynamic_filter</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>示意轨迹参数微调</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>首轮 Prompt (示意数据) <span>${state.promptLen} tok</span></label>
+            <input type="range" id="sl-prompt" min="400" max="1800" step="100" value="${state.promptLen}">
+          </div>
+          <div class="slider-row">
+            <label>Turn 1 动作生成长度 <span>${state.t1} tok</span></label>
+            <input type="range" id="sl-t1" min="100" max="500" step="50" value="${state.t1}">
+          </div>
+          <div class="slider-row">
+            <label>MoE 专家数 E（检 uint8 回绕） <span>E=${state.experts}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.experts === 128 ? "active" : ""}" data-exp="128">128 (omni3)</button>
+              <button class="mini-btn slate ${state.experts === 256 ? "active" : ""}" data-exp="256">256</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <div class="rc-header sage"><span>核心对齐代码</span><span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮轨道</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow("token_axis", [3, 5, 10])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-sc]").forEach((b) => b.addEventListener("click", () => { state.scene = b.getAttribute("data-sc"); render(); }));
+    document.getElementById("sl-prompt").addEventListener("input", (e) => { state.promptLen = Number(e.target.value); render(); });
+    document.getElementById("sl-t1").addEventListener("input", (e) => { state.t1 = Number(e.target.value); render(); });
+    document.querySelectorAll("[data-exp]").forEach((b) => b.addEventListener("click", () => { state.experts = Number(b.getAttribute("data-exp")); render(); }));
+  }
+
+  function renderTimelineView() {
+    const threshMiB = state.bad ? 1024 : 512;
+    const topo = computeSyncGroupTopology(state.numEngines, state.engineWorld, state.modelGiB, threshMiB);
+    const isRes = computeIsCorrection(state.logRatioDiff, 0.5, 5.0, state.isMode);
+
+    const schedTitle = {
+      async_default: "默认异步：slot 提前归还，重叠吞吐换来 1-step stale",
+      force_sync: "force_sync_mode=True：延后归还 slot，严格 on-policy 但留气泡",
+      partial_rollout: "partial_rollout：跳锁中途插 refit，单请求跨版本靠 IS 定价",
+    }[state.sched];
+
+    document.getElementById("canvas-l0").textContent = schedTitle;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">sync_group=${topo.worldSize} ranks</span>`,
+      `<span class="badge ${topo.oomRisk ? "rust" : "terra"}">${topo.thresholdMiB}MiB × ${topo.flushCount} flush</span>`,
+      `<span class="badge ${isRes.zeroGradRisk ? "rust" : "slate"}">vllm_kl=${isRes.vllmKl.toFixed(2)} · exp=${isRes.rawRatio.toFixed(2)}</span>`,
+    ].join("");
+
+    document.getElementById("summary-bar").textContent = isRes.zeroGradRisk
+      ? `结论：exp(old-rollout)=${isRes.rawRatio.toFixed(2)} 超出 [0.5, 5.0]，mask 模式下本单元系数置 0；全批超界触发 is_filter_ratio>=0.999 零梯度告警。`
+      : `结论：${topo.numEngines} 引擎 × ${topo.engineWorld} 卡组成 ${topo.worldSize}-rank 无状态 PyNccl 同步组，512MiB 打包（示意 ${state.modelGiB}GiB 约 ${topo.flushCount} 轮）平衡 RPC 与 0.95 显存余量。`;
+
+    // Gantt blocks depending on sched mode
+    let ganttBars = "";
+    if (state.sched === "async_default") {
+      ganttBars = `
+        <g class="fx-node fx-active" data-node-id="tl-slot">
+          <rect x="164" y="44" width="110" height="22" rx="4" fill="#768C98"/><text x="219" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">get(slot) B1</text>
+          <rect x="336" y="44" width="144" height="22" rx="4" fill="#91381E"/><text x="408" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">train前还slot -> B2即启</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-rollout">
+          <rect x="164" y="76" width="170" height="30" rx="5" fill="#778F7A"/><text x="249" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">Batch 1 (v0)</text>
+          <rect x="342" y="76" width="218" height="30" rx="5" fill="#91381E"/><text x="451" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">Batch 2 (v0 -> 1-step stale!)</text>
+          <rect x="564" y="76" width="124" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/><text x="626" y="95" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5E556B">pause 等待 refit</text>
+          <rect x="694" y="76" width="174" height="30" rx="5" fill="#778F7A"/><text x="781" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">Batch 3 (v1)</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-lock">
+          <rect x="164" y="114" width="396" height="20" rx="4" fill="#E7EAE1" stroke="#829C84"/><text x="362" y="128" text-anchor="middle" font-size="9" font-weight="700" fill="#172B1C">Rollout 持有 / 释放 VLLMLock</text>
+          <rect x="564" y="114" width="124" height="20" rx="4" fill="#B5765C"/><text x="626" y="128" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">Refit 持锁</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-train">
+          <rect x="164" y="144" width="170" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/><text x="249" y="163" text-anchor="middle" font-size="9.5" fill="#5E556B">首批等待气泡</text>
+          <rect x="338" y="144" width="222" height="30" rx="5" fill="#768C98"/><text x="449" y="163" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">train_step(B1) -> v1</text>
+          <rect x="694" y="144" width="174" height="30" rx="5" fill="#768C98"/><text x="781" y="163" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">train_step(B2) + IS</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-refit">
+          <rect x="564" y="182" width="124" height="30" rx="5" fill="#B5765C"/><text x="626" y="201" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">pause→512M→reset</text>
+        </g>
+      `;
+    } else if (state.sched === "force_sync") {
+      ganttBars = `
+        <g class="fx-node fx-active" data-node-id="tl-slot">
+          <rect x="164" y="44" width="110" height="22" rx="4" fill="#768C98"/><text x="219" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">get(slot) B1</text>
+          <rect x="614" y="44" width="144" height="22" rx="4" fill="#778F7A"/><text x="686" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">refit后还slot -> B2</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-rollout">
+          <rect x="164" y="76" width="166" height="30" rx="5" fill="#778F7A"/><text x="247" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">Batch 1 (v0)</text>
+          <rect x="336" y="76" width="272" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/><text x="472" y="95" text-anchor="middle" font-size="9.8" font-weight="700" fill="#5E556B">空等气泡（无重叠，零 stale）</text>
+          <rect x="614" y="76" width="254" height="30" rx="5" fill="#778F7A"/><text x="741" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">Batch 2 (严格 on-policy v1)</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-lock">
+          <rect x="164" y="114" width="166" height="20" rx="4" fill="#E7EAE1" stroke="#829C84"/><text x="247" y="128" text-anchor="middle" font-size="9" font-weight="700" fill="#172B1C">Rollout 持锁</text>
+          <rect x="498" y="114" width="110" height="20" rx="4" fill="#B5765C"/><text x="553" y="128" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">Refit 持锁</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-train">
+          <rect x="164" y="144" width="166" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/><text x="247" y="163" text-anchor="middle" font-size="9.5" fill="#5E556B">等待 B1 气泡</text>
+          <rect x="336" y="144" width="156" height="30" rx="5" fill="#768C98"/><text x="414" y="163" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">train_step(B1)</text>
+          <rect x="614" y="144" width="254" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/><text x="741" y="163" text-anchor="middle" font-size="9.5" fill="#5E556B">等待 B2 气泡</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-refit">
+          <rect x="498" y="182" width="110" height="30" rx="5" fill="#B5765C"/><text x="553" y="201" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">refit v1</text>
+        </g>
+      `;
+    } else {
+      ganttBars = `
+        <g class="fx-node fx-active" data-node-id="tl-slot">
+          <rect x="164" y="44" width="120" height="22" rx="4" fill="#768C98"/><text x="224" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">get(slot) B1</text>
+          <rect x="336" y="44" width="144" height="22" rx="4" fill="#B5765C"/><text x="408" y="59" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">slot 提前还 (飞行中)</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-rollout">
+          <rect x="164" y="76" width="166" height="30" rx="5" fill="#778F7A"/><text x="247" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">Batch 1 (v0)</text>
+          <rect x="336" y="76" width="144" height="30" rx="5" fill="#91381E"/><text x="408" y="95" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">B2 前缀 (v0)</text>
+          <rect x="484" y="76" width="100" height="30" rx="5" fill="#E8E6EC" stroke="#9489A6" stroke-dasharray="4 3"/><text x="534" y="95" text-anchor="middle" font-size="9" font-weight="700" fill="#2A2433">pause(keep)</text>
+          <rect x="588" y="76" width="134" height="30" rx="5" fill="#B5765C"/><text x="655" y="95" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">B2 续写尾 (v1)</text>
+          <rect x="728" y="76" width="140" height="30" rx="5" fill="#778F7A"/><text x="798" y="95" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">B3 (v1)</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-lock">
+          <rect x="164" y="114" width="316" height="20" rx="4" fill="#E8E6EC" stroke="#9489A6" stroke-dasharray="3 2"/><text x="322" y="128" text-anchor="middle" font-size="9" font-weight="700" fill="#2A2433">生成跳过 VLLMLock（仅 Refit 持锁）</text>
+          <rect x="484" y="114" width="100" height="20" rx="4" fill="#B5765C"/><text x="534" y="128" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">Refit 插入</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-train">
+          <rect x="336" y="144" width="144" height="30" rx="5" fill="#768C98"/><text x="408" y="163" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">train(B1)→v1</text>
+          <rect x="728" y="144" width="140" height="30" rx="5" fill="#91381E"/><text x="798" y="163" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">offp=0 靠 IS 定价</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-refit">
+          <rect x="484" y="182" width="100" height="30" rx="5" fill="#B5765C"/><text x="534" y="201" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">中途 refit v1</text>
+        </g>
+      `;
+    }
+
+    // Sync group engine boxes (left bottom panel)
+    const engW = Math.min(92, (286 - (topo.numEngines - 1) * 8) / topo.numEngines);
+    const engBoxes = topo.engines.map((eg, idx) => {
+      const x = 148 + idx * (engW + 8);
+      return `
+        <path d="M 118 358 L ${x + engW / 2} 358 L ${x + engW / 2} 336" fill="none" stroke="${topo.oomRisk ? "#91381E" : "#B5765C"}" stroke-width="2" marker-end="url(#arr-g)"/>
+        <rect x="${x.toFixed(1)}" y="284" width="${engW.toFixed(1)}" height="48" rx="6" fill="#778F7A" stroke="#617764"/>
+        <text x="${(x + engW / 2).toFixed(1)}" y="303" text-anchor="middle" font-size="9.8" font-weight="700" fill="#FFFFFF">Engine ${eg.engineIdx}</text>
+        <text x="${(x + engW / 2).toFixed(1)}" y="320" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="#EDF2EE">R${eg.startRank}..R${eg.endRank}</text>
+      `;
+    }).join("");
+
+    // IS log-ratio gauge (right bottom panel: x=494..858 maps logRatioDiff in [-1.2, +2.0])
+    const gaugeX = 496, gaugeW = 362;
+    const mapX = (d) => gaugeX + ((d - (-1.2)) / (2.0 - (-1.2))) * gaugeW;
+    const loX = mapX(Math.log(0.5)); // -0.693
+    const hiX = mapX(Math.log(5.0)); // +1.609
+    const curX = Math.max(gaugeX, Math.min(gaugeX + gaugeW, mapX(state.logRatioDiff)));
+
+    const svg = `
+      <svg viewBox="0 0 900 448" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${topo.oomRisk ? "#91381E" : "#B5765C"}"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="880" height="218" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="29" font-size="11.4" font-weight="700" fill="#0C1E11">多轨版本与 Refit 交接甘特图（时间从左至右，虚线框为等待气泡/暂停窗口）</text>
+
+        <text x="150" y="59" text-anchor="end" font-size="10.2" font-weight="700" fill="#172B1C">rollout_slots</text>
+        <text x="150" y="95" text-anchor="end" font-size="10.2" font-weight="700" fill="#172B1C">vLLM Rollout</text>
+        <text x="150" y="128" text-anchor="end" font-size="10.2" font-weight="700" fill="#172B1C">VLLMLock</text>
+        <text x="150" y="163" text-anchor="end" font-size="10.2" font-weight="700" fill="#172B1C">FSDP2 Train</text>
+        <text x="150" y="201" text-anchor="end" font-size="10.2" font-weight="700" fill="#172B1C">PyNccl Refit</text>
+        <line x1="158" y1="38" x2="158" y2="218" stroke="#D9DFD2" stroke-width="1.4"/>
+        ${ganttBars}
+
+        <g class="fx-node fx-active" data-node-id="tl-sync">
+          <rect x="10" y="242" width="446" height="196" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="24" y="264" font-size="11.4" font-weight="700" fill="#0C1E11">无状态 PyNccl sync_group（world = ${topo.worldSize}）</text>
+          <rect x="24" y="330" width="94" height="52" rx="7" fill="#B5765C"/>
+          <text x="71" y="352" text-anchor="middle" font-size="10.2" font-weight="700" fill="#FFFFFF">Policy R0</text>
+          <text x="71" y="369" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="#F8ECE6">sync rank 0</text>
+          ${engBoxes}
+          <rect x="24" y="396" width="416" height="28" rx="6" fill="${topo.oomRisk ? "#EFE4DF" : "#EBECE4"}" stroke="${topo.oomRisk ? "#91381E" : "#829C84"}"/>
+          <text x="232" y="414" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" font-weight="700" fill="${topo.oomRisk ? "#91381E" : "#172B1C"}">${topo.oomRisk ? "坏状态 1024MiB 连续 buffer -> 0.95 利用率易 OOM" : `512MiB 打包 · 示意 ${state.modelGiB}GiB 约 ${topo.flushCount} 次广播（dtype 忠实）`}</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="tl-is">
+          <rect x="468" y="242" width="422" height="196" rx="10" fill="#E5E7DE" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="484" y="264" font-size="11.4" font-weight="700" fill="#0C1E11">IS 比率与 vllm_kl 门控计价器（示意数据）</text>
+
+          <rect x="${gaugeX}" y="296" width="${gaugeW}" height="24" rx="5" fill="#EFE4DF" stroke="#91381E"/>
+          <rect x="${loX.toFixed(1)}" y="296" width="${(hiX - loX).toFixed(1)}" height="24" rx="3" fill="#E4E8DE" stroke="#778F7A" stroke-width="1.5"/>
+          <text x="${((loX + hiX) / 2).toFixed(1)}" y="312" text-anchor="middle" font-size="9.5" font-weight="700" fill="#172B1C">安全带 [0.5, 5.0]</text>
+
+          <line x1="${curX.toFixed(1)}" y1="286" x2="${curX.toFixed(1)}" y2="332" stroke="${isRes.outOfBand ? "#91381E" : "#B5765C"}" stroke-width="3"/>
+          <circle cx="${curX.toFixed(1)}" cy="286" r="5" fill="${isRes.outOfBand ? "#91381E" : "#B5765C"}"/>
+
+          <line x1="${gaugeX}" y1="320" x2="${gaugeX}" y2="325" stroke="#91381E" stroke-width="1"/>
+          <line x1="${gaugeX + gaugeW}" y1="320" x2="${gaugeX + gaugeW}" y2="325" stroke="#91381E" stroke-width="1"/>
+          <text x="${gaugeX}" y="335" text-anchor="start" font-size="8.4" font-family="ui-monospace, monospace" fill="#91381E">-1.2</text>
+          <text x="${gaugeX + gaugeW}" y="335" text-anchor="end" font-size="8.4" font-family="ui-monospace, monospace" fill="#91381E">+2.0</text>
+          <line x1="${loX.toFixed(1)}" y1="320" x2="${loX.toFixed(1)}" y2="338" stroke="#778F7A" stroke-width="1" stroke-dasharray="2 2"/>
+          <line x1="${hiX.toFixed(1)}" y1="320" x2="${hiX.toFixed(1)}" y2="338" stroke="#778F7A" stroke-width="1" stroke-dasharray="2 2"/>
+          <text x="${loX.toFixed(1)}" y="350" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="#4D6552">-0.69 (0.5x)</text>
+          <text x="${hiX.toFixed(1)}" y="350" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="#4D6552">+1.61 (5.0x)</text>
+
+          <rect x="484" y="360" width="390" height="64" rx="7" fill="#EBECE4" stroke="${isRes.zeroGradRisk ? "#91381E" : "#D9DFD2"}"/>
+          <text x="498" y="381" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">old - rollout = ${state.logRatioDiff >= 0 ? "+" : ""}${state.logRatioDiff.toFixed(2)}  |  vllm_kl = ${isRes.vllmKl.toFixed(2)}</text>
+          <text x="498" y="401" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="${isRes.outOfBand ? "#91381E" : "#4D6552"}">raw exp = ${isRes.rawRatio.toFixed(3)}x  ->  ${state.isMode} 系数 = ${isRes.effectiveCoef.toFixed(3)}</text>
+          <text x="498" y="418" font-size="9.5" font-weight="700" fill="${isRes.zeroGradRisk ? "#91381E" : "#4D6552"}">${isRes.zeroGradRisk ? "超界置零：整批超界将触发 is_filter_ratio >= 0.999 零梯度告警" : "在阈值带或由 clip/trunc 限幅，不丢弃整条梯度"}</text>
+        </g>
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+    document.getElementById("canvas-extra").innerHTML = "";
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>调度语义切换</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn rust ${state.sched === "async_default" ? "active" : ""}" data-sch="async_default">默认异步 (1-stale)</button>
+            <button class="mini-btn ${state.sched === "force_sync" ? "active" : ""}" data-sch="force_sync">force_sync (严格)</button>
+            <button class="mini-btn terra ${state.sched === "partial_rollout" ? "active" : ""}" data-sch="partial_rollout">partial_rollout</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>Sync Group 与 IS 模拟器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>vLLM Engines <span>${state.numEngines}</span></label>
+            <div class="btn-row">${[1, 2, 4].map((v) => `<button class="mini-btn slate ${state.numEngines === v ? "active" : ""}" data-eng="${v}">${v} 引擎</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>单引擎卡数 (TP×PP×DP) <span>${state.engineWorld}</span></label>
+            <div class="btn-row">${[2, 4, 8].map((v) => `<button class="mini-btn slate ${state.engineWorld === v ? "active" : ""}" data-ew="${v}">${v} 卡</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>old - rollout log-ratio (示意) <span>${state.logRatioDiff >= 0 ? "+" : ""}${state.logRatioDiff.toFixed(2)}</span></label>
+            <input type="range" id="sl-lr" min="-1.2" max="2.0" step="0.05" value="${state.logRatioDiff}">
+          </div>
+          <div class="btn-row">
+            ${["mask", "clip", "trunc"].map((m) => `<button class="mini-btn ${state.isMode === m ? "active" : ""}" data-ism="${m}">IS: ${m}</button>`).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <div class="rc-header sage"><span>Refit 交接源码</span><span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮泳道</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow("timeline_refit", [3, 6, 9])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-sch]").forEach((b) => b.addEventListener("click", () => { state.sched = b.getAttribute("data-sch"); render(); }));
+    document.querySelectorAll("[data-eng]").forEach((b) => b.addEventListener("click", () => { state.numEngines = Number(b.getAttribute("data-eng")); render(); }));
+    document.querySelectorAll("[data-ew]").forEach((b) => b.addEventListener("click", () => { state.engineWorld = Number(b.getAttribute("data-ew")); render(); }));
+    document.getElementById("sl-lr").addEventListener("input", (e) => { state.logRatioDiff = Number(e.target.value); render(); });
+    document.querySelectorAll("[data-ism]").forEach((b) => b.addEventListener("click", () => { state.isMode = b.getAttribute("data-ism"); render(); }));
+  }
+
+  function renderFaultsView() {
+    const f = FAULTS[state.faultIdx];
+    const catName = { fail_loud: "显式报错", warn_drop: "告警/丢弃", silent_gap: "静默/盲区" };
+    const catBadge = { fail_loud: "rust", warn_drop: "terra", silent_gap: "lav" }[f.cat];
+
+    document.getElementById("canvas-l0").textContent = `故障注入：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${catBadge}">${catName[f.cat]}</span>`,
+      `<span class="badge slate">${esc(f.status)}</span>`,
+      `<span class="badge sage">${esc(f.signal)}</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：[${catName[f.cat]}] ${f.combo} —— ${f.fix}`;
+
+    // Highlight culprit nodes and connected edges
+    const faultEdges = [];
+    if (f.target.includes("sync") || f.target.includes("vllm")) faultEdges.push("e-sync-vllm", "e-train-vllm");
+    if (f.target.includes("gather")) faultEdges.push("e-policy-gather", "e-gather-sync");
+    if (f.target.includes("runner")) faultEdges.push("e-sg-runner", "e-runner-router");
+    if (f.target.includes("policy") && f.target.includes("train")) faultEdges.push("e-train-policy");
+
+    document.getElementById("canvas-stage").innerHTML = renderOwnershipSvg(f.target, ["rl", "sg", "store"], faultEdges, true);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="mute-hide" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:8px;background:#EBECE4;border:1.5px solid #91381E;font-size:11.8px;color:#172B1C">
+        <span><b style="color:#91381E">${esc(f.signal)}：</b>${esc(f.reason)}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.file)} ↗</a>
+      </div>
+    `;
+
+    const groups = ["fail_loud", "warn_drop", "silent_gap"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>故障与违约目录（14 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : ""}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>闸门守卫索引</span><span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮节点</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow("fault_guards", [1, 4, 5])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({
+          title: sel.combo,
+          kv: [["暴露级别", catName[sel.cat]], ["实现状态", sel.status], ["首处信号", sel.signal], ["源码定位", sel.file]],
+          text: sel.reason,
+          fix: sel.fix,
+          url: sel.url,
+          file: sel.file,
+        });
+      });
+    });
+  }
+
+  const AUX_NODE_DRAWERS = {
+    "trk-obs": { title: "observation_tokens 绝对位置轴", kv: [["形态", "int64 · (1, T)"], ["归属", "Trajectory → Experience"]], text: "记录 vLLM 实际生成过的完整 token 序列；续接时只对新增 delta 分词，不重写历史前缀。", url: URLS.traj, file: "agents/base.py#L122-L155" },
+    "trk-mask": { title: "action_mask 与 step_slice", kv: [["形态", "bool · (1, T-1)"], ["切片", "slice(1, truncate_length)"]], text: "pos k-1 预测 pos k，故丢弃 pos 0；多轮工具反馈保持 False，不计入 response_length 与梯度。", url: URLS.stepSlice, file: "samples_generator.py#L546-L567" },
+    "trk-lp": { title: "rollout_log_probs 长度校验", kv: [["形态", "float32 · (1, T-1)"], ["违约码", "logprob_misalign"]], text: "切片前必须与 trajectory_tokens 严格等长；不齐时直接返回 drop 码 logprob_misalign。", url: URLS.stepSlice, file: "samples_generator.py#L546-L567" },
+    "trk-r3": { title: "routed_experts 与 -1 哨兵", kv: [["形态", "int16 · (1, L, K, T)"], ["回放", "_SentinelRouterReplay"]], text: "由引擎 uint8 升 int16，未捕获位填 -1 哨兵（防 uint8 回绕 255 越界）；训练侧 torch.where(r>=0, r, live) 保留 live 路由。", url: URLS.r3Int16, file: "samples_generator.py#L591-L607" },
+    "trk-cmp": { title: "Loopback Chat Server 分段契约", kv: [["判定", "full.startswith(prefix)"], ["提交", "commit-after-generate"]], text: "检测到 Qwen3 模板吞掉 <think> 或 compaction 改写历史时，宁可封段起新段也不硬拼错位前缀；生成失败不污染 session。", url: URLS.extends, file: "agents/_chat_server.py#L278-L291" },
+    "tl-slot": { title: "rollout_slots 背压令牌", kv: [["默认", "force_sync_mode=False"], ["容量", "async_queue_size (默认 1)"]], text: "在 train_step 前归还 slot 换取生成/训练重叠，导致 1-step stale；开启 force_sync_mode 则推迟到 refit 后归还。", url: URLS.slotPut, file: "rl_trainer.py#L891-L904" },
+    "tl-rollout": { title: "vLLM Rollout 执行轨", kv: [["模式", "默认异步 / force_sync / partial"], ["Prefix Cache", "默认 False"]], text: "partial_rollout_enable=True 时跳过 VLLMLock 允许中途 pause(mode='keep') 插入 refit；HTTP 路径现行 off_policy_len 恒 0。", url: URLS.routerOffp, file: "rollout/router.py#L292-L295" },
+    "tl-lock": { title: "VLLMLock 跨 Actor 互斥锁", kv: [["持有者", "RLTrainer 装配"], ["释放", "finally 块"]], text: "协调生成与 refit 互斥；分开计时 broadcast_lock_wait 与 broadcast_transfer，避免误把等锁算进 NCCL 传输。", url: URLS.refitLock, file: "rl_trainer.py#L931-L949" },
+    "tl-train": { title: "FSDP2 TrainingActor 训练步", kv: [["梯度同步", "defer_fsdp_grad_sync=False"], ["Ref 锚点", "use_fp32_master_weights=True"]], text: "每个 micro-batch 均 reduce-scatter 梯度，靠推迟 optimizer_step 做累积；强制 FP32 路由门与 R3 哨兵回放。", url: URLS.fsdpStrat, file: "fsdp/strategy.py#L212-L241" },
+    "tl-refit": { title: "Refit 五步交接", kv: [["顺序", "lock→pause→bcast→reset→resume"], ["阈值", "512 MiB"]], text: "仅 TrainingActor 接触 vLLM 引擎；在 prefix caching 开启时调用 reset_prefix_cache(reset_running_requests=True)。", url: URLS.refitLock, file: "rl_trainer.py#L931-L949" },
+    "tl-sync": { title: "无状态 PyNccl sync_group", kv: [["公式", "num_engines * (TP*PP*DP) + 1"], ["打包", "512 MiB uint8 + meta"]], text: "Policy rank0 占 sync rank 0，其余训练 rank 只参与 gather_full_param；512MiB 上限防 0.95 显存利用率下接收端 OOM。", url: URLS.syncGroup, file: "policy_actor.py#L142-L186" },
+    "tl-is": { title: "IS 校正与 vllm_kl 计价", kv: [["公式", "vllm_kl = masked_mean(rollout - old)"], ["默认带", "[0.5, 5.0] · mask"]], text: "以指数放大训推分布偏差；当 is_filter_ratio >= 0.999 时打印零策略梯度告警并提示核查 --train.routing_replay。", url: URLS.lossKl, file: "models/loss.py#L412-L418" },
+  };
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const n = OWNERSHIP_NODES.find((x) => x.id === id);
+        if (n) {
+          openDrawer({
+            title: n.label,
+            kv: [["平面", n.plane], ["所有权归属", n.owner], ["跨边界形态", n.form], ["实现状态", n.status], ["源码定位", n.file]],
+            text: n.detail,
+            url: n.url,
+            file: n.file,
+            drillView: n.drillView,
+            drillLabel: n.drillLabel,
+          });
+          return;
+        }
+        const aux = AUX_NODE_DRAWERS[id];
+        if (aux) openDrawer(aux);
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "ownership") renderOwnershipView();
+    else if (state.view === "token") renderTokenView();
+    else if (state.view === "timeline") renderTimelineView();
+    else renderFaultsView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "ownership" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "ownership" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "ownership" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
