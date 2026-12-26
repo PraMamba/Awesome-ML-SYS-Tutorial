@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>verl 异步 Rollout 恢复与权重同步 · 莫兰迪交互式视觉导读</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.46;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--card-a);
+    color: var(--ink-sub);
+    text-decoration: none;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    letter-spacing: 0.01em;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .tab-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 2.35fr) minmax(305px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 12px 16px 10px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 58px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 11px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 6px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 3px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 11.8px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.6px;
+    line-height: 1.5;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 8px 0 4px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 6px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.4px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--terra);
+    cursor: pointer;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .trace-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+    padding: 7px 10px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    font-size: 11px;
+  }
+  .trace-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .trace-k {
+    font-size: 10px;
+    color: var(--ink-sub);
+    font-weight: 700;
+  }
+  .trace-v {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-deep);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .trace-v.rust { color: var(--rust); }
+  .trace-v.sage { color: var(--sage-solid); }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .data-table th, .data-table td {
+    padding: 4px 7px;
+    border-bottom: 1px solid var(--divider);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .data-table th:first-child, .data-table td:first-child { text-align: left; }
+  .data-table th {
+    background: var(--plate);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-weight: 700;
+  }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr.hl-rust td { background: #F1E5DF; color: var(--rust); font-weight: 700; }
+
+  .fault-group-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 2px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_shift { border-left-color: var(--terra); }
+  .fault-item.status_gap { border-left-color: var(--lavender); }
+  .fault-item.active {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_shift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.status_gap.active {
+    background: #E8E6EC;
+    border-color: var(--lavender);
+    color: #3D3549;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 5px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_shift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.status_gap { background: var(--lavender); color: #FFFFFF; }
+
+  .status-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .status-box {
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    border-radius: 7px;
+    padding: 5px 7px;
+    font-size: 10.6px;
+  }
+  .status-box b { display: block; color: var(--ink); margin-bottom: 1px; }
+  .status-box code { font-family: var(--font-mono); font-size: 9.6px; color: var(--sage-solid); font-weight: 700; }
+  .status-box.unimpl { border-style: dashed; border-color: var(--lavender); }
+  .status-box.unimpl code { color: var(--lavender); }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.4; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    line-height: 1.4;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 400px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 11px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+  .drawer-body {
+    padding: 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1100px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../../index.html">← 总览</a>
+    <span class="tb-pill">verl · 10db40d0</span>
+    <h1>异步 Rollout 恢复与权重同步</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="theater">续传剧场</button>
+    <button class="tab-btn" data-view="timeline">64K时序与显存</button>
+    <button class="tab-btn" data-view="ledger">版本账本与准入</button>
+    <button class="tab-btn" data-view="pitfall">边界故障沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="暴露真实源码痛点与混合版本陷阱">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验看图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">关提交门并等待在途请求落地</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>编排/推理算子</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>KV池/状态存储</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>续传/权重同步</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>失效/死锁警告</span>
+      <span class="lg"><i class="sw dash"></i>气泡/未实现</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码行联亮节点 · 点击节点看源码</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：权重同步点即 KV 失效点；verl 存 token 不存 KV，用 re-prefill 重建新权重前缀。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const GIB = 1024 ** 3;
+  const KIB = 1024;
+  const SPEC_70B = {
+    params: 70e9,
+    layers: 80,
+    kvHeads: 8,
+    headDim: 128,
+    dtypeBytes: 2,
+    promptTokens: 1024,
+    responseCap: 65536,
+    kvBytesPerToken: 2 * 80 * 8 * 128 * 2, // 327,680 B = 320 KiB
+    compactTokenBytes: 4,
+  };
+
+  const URLS = {
+    repo: "https://github.com/volcengine/verl/tree/10db40d0da4d59150bb389960b77585f81a89b8d",
+    replicaMode: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/replica.py#L54-L67",
+    replicaKv: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/replica.py#L285-L291",
+    ppoYaml: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/config/ppo_trainer.yaml#L227-L290",
+    samplerYaml: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/config/ppo_trainer.yaml#L281-L290",
+    trainerSync: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_sync.py#L24-L44",
+    trainerColocate: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_colocate_async.py#L19-L50",
+    sepAssert: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_separate_async.py#L63-L65",
+    sepAnchor: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_separate_async.py#L154-L178",
+    sepBorrow: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_separate_async.py#L292-L359",
+    ckptUpdate: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/checkpoint_engine/base.py#L504-L557",
+    ckptAbort: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/checkpoint_engine/base.py#L477-L484",
+    vllmGate: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/vllm_rollout/vllm_async_server.py#L932-L987",
+    vllmAdmit: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/vllm_rollout/vllm_async_server.py#L660-L665",
+    vllmKv: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/vllm_rollout/vllm_async_server.py#L876-L893",
+    vllmSleepLvl: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/vllm_rollout/vllm_async_server.py#L1248-L1264",
+    vllmBudget: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/vllm_rollout/vllm_async_server.py#L599-L615",
+    vllmEmpty: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/vllm_rollout/vllm_async_server.py#L690-L701",
+    sglangPause: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/sglang_rollout/async_sglang_server.py#L728-L736",
+    engineSync: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/engine_workers.py#L767-L820",
+    clientLoop: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/llm_server.py#L281-L343",
+    clientCap: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/llm_server.py#L245-L266",
+    clientVer: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/workers/rollout/llm_server.py#L315-L319",
+    testCap: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/tests/workers/rollout/test_llm_server_response_length_cap_on_cpu.py#L14-L30",
+    tqTag: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/agent_loop_tq.py#L205-L220",
+    reissue: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_base.py#L872-L918",
+    bypass: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_base.py#L1576-L1590",
+    advOrder: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_base.py#L1685-L1744",
+    metricsSpan: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/trainer_base.py#L1902-L1929",
+    rbAsync: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/replay_buffer.py#L503-L598",
+    rbWait: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/replay_buffer.py#L530-L545",
+    rbSyncNoop: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/replay_buffer.py#L306-L323",
+    rbSelect: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/v1/replay_buffer.py#L372-L381",
+    legacyRollouter: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/experimental/fully_async_policy/fully_async_rollouter.py#L491-L506",
+    corrYaml: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/config/algorithm/rollout_correction.yaml#L1-L28",
+    corrRatio: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/rollout_corr_helper.py#L848-L849",
+    corrRs: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/rollout_corr_helper.py#L240-L413",
+    lossApply: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/core_algos.py#L1363-L1365",
+    klPenalty: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/ppo/ray_trainer.py#L100-L102",
+    ncclBuf: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/checkpoint_engine/nccl_checkpoint_engine.py#L165-L173",
+    ncclDeadlock: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/checkpoint_engine/nccl_checkpoint_engine.py#L329-L332",
+    ncclSenders: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/checkpoint_engine/nccl_checkpoint_engine.py#L338-L398",
+    rolloutYaml: "https://github.com/volcengine/verl/blob/10db40d0da4d59150bb389960b77585f81a89b8d/verl/trainer/config/rollout/rollout.yaml#L275-L296",
+  };
+
+  const ARCH_NODES = [
+    { id: "ckpt", plane: "cpu", x: 24, y: 46, w: 192, h: 56, kind: "terra", status: "当前实现", label: "CheckpointEngine", micro: "update_weights(v+1)", url: URLS.ckptUpdate, file: "checkpoint_engine/base.py#L504-L557", detail: "8步编排器：abort → 临时 WG → release_kv → 建组 → 并发收发权重 → finalize → restore_kv → resume。naive 后端不走 abort。", drillView: "timeline", drillLabel: "打开 64K 时序与显存" },
+    { id: "gate", plane: "cpu", x: 248, y: 46, w: 176, h: 56, kind: "slate", status: "当前实现", label: "提交门控 Barrier", micro: "_admitting == 0", url: URLS.vllmGate, file: "vllm_async_server.py#L932-L987", detail: "先置 _submission_paused=True 并等 _admitting 归零，再 pause_generation，防止刚过门未入 request_states 的请求逃逸。", drillView: "pitfall", drillLabel: "查看门控竞态故障" },
+    { id: "client", plane: "cpu", x: 456, y: 46, w: 180, h: 56, kind: "terra", status: "当前实现", label: "FullyAsyncClient", micro: "prompt + token_ids", url: URLS.clientLoop, file: "rollout/llm_server.py#L281-L343", detail: "续传循环：把已生成 token_ids 拼回 prompt 触发 re-prefill；仅追加 log_probs 不覆写；钉住 max_tokens 防溢出。", drillView: "timeline", drillLabel: "模拟中断点与预算" },
+    { id: "reissue", plane: "cpu", x: 668, y: 46, w: 188, h: 56, kind: "lavender", status: "当前实现", label: "进程重启重发", micro: "丢弃残片 · 从头重跑", url: URLS.reissue, file: "v1/trainer_base.py#L872-L918", detail: "_reissue_inflight_prompts() 仅用于进程重启恢复：清空 pending/running 组并重写 global_steps，不保留部分 token。", drillView: "pitfall", drillLabel: "对比恢复语义边界" },
+
+    { id: "tq", plane: "cpu", x: 456, y: 148, w: 180, h: 56, kind: "entry", status: "当前实现", label: "TransferQueue 标签", micro: "prompt/min/max_step", url: URLS.tqTag, file: "v1/agent_loop_tq.py#L205-L220", detail: "把派发步 global_steps 与生成首尾 min/max_global_steps 写入 tag；不包含拼接点 k 或 per-token 版本。", drillView: "ledger", drillLabel: "打开三层版本账本" },
+    { id: "rb", plane: "cpu", x: 668, y: 148, w: 188, h: 56, kind: "sage", status: "当前实现", label: "ReplayBufferAsync", micro: "drop >8 | wait >=8", url: URLS.rbAsync, file: "v1/replay_buffer.py#L503-L598", detail: "按 prompt_global_steps 计算 span = s - p + 1；drop 用 > 驱逐超龄组，wait 用 >= 对在途组刹车；优先消费最老样本。", drillView: "ledger", drillLabel: "模拟准入与策略分叉" },
+
+    { id: "nccl", plane: "gpu", x: 24, y: 284, w: 174, h: 66, kind: "terra", status: "当前实现", label: "NCCL 双缓冲", micro: "2×2048MB = 4 GiB", url: URLS.ncclBuf, file: "nccl_checkpoint_engine.py#L165-L173", detail: "每 rank 分配 2×bucket_size(默认 4 GiB)。单发送者可流水线，多发送者退化顺序等待防死锁；rank<0 也须消费生成器。", drillView: "timeline", drillLabel: "查看显存分屏对照" },
+    { id: "kv", plane: "gpu", x: 218, y: 284, w: 174, h: 66, kind: "sage", status: "当前实现", label: "KV 池与前缀缓存", micro: "sleep→wake+reset", url: URLS.vllmKv, file: "vllm_async_server.py#L876-L893", detail: "同步前 sleep 释放 KV 并 wake(weights)；同步后 wake(kv_cache) 并强制 reset_prefix_cache(reset_connector=True)。", drillView: "timeline", drillLabel: "查看 KV 显存释放" },
+    { id: "vllm", plane: "gpu", x: 412, y: 284, w: 188, h: 66, kind: "slate", status: "当前实现", label: "vLLM / SGLang 引擎", micro: "re-prefill 33K (v+1)", url: URLS.vllmEmpty, file: "vllm_async_server.py#L690-L701", detail: "abort 产空输出或已生成前缀；续传时对 prompt+已生成 token 整段重算 KV，仅返回新生成 token 的 logprob。", drillView: "timeline", drillLabel: "查看 64K 续传甘特" },
+    { id: "corr", plane: "gpu", x: 624, y: 284, w: 232, h: 66, kind: "lavender", status: "可选(默认关)", label: "IS / 拒绝采样校正", micro: "rollout_is=null (默认)", url: URLS.corrYaml, file: "algorithm/rollout_correction.yaml#L1-L28", detail: "log_ratio = old - rollout 截断至 [-20, 20]。IS 权重 detach()；RS 会将不通过 token 的 response_mask 置 0。", drillView: "ledger", drillLabel: "演算 IS / RS 数值" },
+
+    { id: "loss", plane: "gpu", x: 24, y: 388, w: 832, h: 66, kind: "sage", status: "当前实现", label: "PPO 策略损失层合并：pg_losses = pg_losses * rollout_is_weights", micro: "动作分布可重加权 · 状态分布偏移 / GRPO 组基线混版 / bypass KL 参照跳变无法靠 IS 消除", url: URLS.lossApply, file: "ppo/core_algos.py#L1363-L1365", detail: "V1 中 IS 在 per-token policy loss 层乘入，不改 advantage 公式；bypass 模式下 old_log_probs 直接等于分段 rollout_log_probs。", drillView: "ledger", drillLabel: "检验 5 种 IS 口径" },
+  ];
+
+  const STEPS = [
+    {
+      id: "s0", title: "关提交门并等在途落地", sym: "vLLMHttpServer.abort_all_requests()",
+      active: ["ckpt", "gate"], context: ["vllm"], edges: ["e-ckpt-gate", "e-gate-vllm"],
+      snippet: "gate", hl: [1, 2, 4, 5],
+      badNote: "无门控 -> 新请求逃过 pause 混用新旧状态",
+      trace: { phase: "T2 门控拦截", saved: "32,768 tok (int64)", kv: "10.00 GiB (θ_v)", note: "_admitting 归零才停" },
+      summary: "结论：先关提交门并等 _admitting 归零再 pause_generation，把覆盖全部在途请求变成确定性事件。",
+    },
+    {
+      id: "s1", title: "中止 32K 解码并清旧 KV", sym: "pause_generation(clear_cache=True)",
+      active: ["gate", "vllm", "kv"], context: ["client"], edges: ["e-gate-vllm", "e-vllm-kv"],
+      snippet: "gate", hl: [6, 7, 8],
+      badNote: "复用旧 KV -> Q_new 与 K_old 空间错配",
+      trace: { phase: "T2 中止清缓存", saved: "32K IDs + logp(θ_v)", kv: "10.00 → 0 GiB", note: "Q_new·K_old 数学失效" },
+      summary: "结论：KV cache 绑定生成它的权重；权重更新必须作废旧 KV，仅保留 128 KiB 紧凑 token 序列。",
+    },
+    {
+      id: "s2", title: "释放 KV 池腾出双缓冲空间", sym: "release_kv_cache() -> sleep/wake",
+      active: ["ckpt", "kv", "nccl"], context: ["vllm"], edges: ["e-ckpt-kv", "e-kv-nccl"],
+      snippet: "kv", hl: [3, 4, 5],
+      badNote: "不释 KV -> 10 GiB + 4 GiB 双缓冲 OOM",
+      trace: { phase: "T3 释放 KV 池", saved: "weights 留驻显存", kv: "0 GiB (level=1/2)", note: "腾出 4.00 GiB NCCL" },
+      summary: "结论：同步前 sleep 释放 KV 再 wake(weights)，既防新旧重叠 OOM，也为 4 GiB NCCL 双缓冲腾地。",
+    },
+    {
+      id: "s3", title: "并发收发权重与死锁预防", sym: "CheckpointEngineManager.update_weights()",
+      active: ["ckpt", "nccl"], context: ["kv"], edges: ["e-ckpt-nccl"],
+      snippet: "ckpt", hl: [4, 5, 6, 7],
+      badNote: "rank<0 跳过生成器 -> 集合通信死锁",
+      trace: { phase: "T3 权重同步", saved: "θ_v → θ_{v+1}", kv: "NCCL 2×2048 MB", note: "actor+rollout 并发" },
+      summary: "结论：actor 与 rollout 并发执行收发，未入组 rank 仍须消费惰性权重生成器以防集体通信死锁。",
+    },
+    {
+      id: "s4", title: "恢复 KV 池并清外置前缀缓存", sym: "resume_kv_cache() + reset_connector",
+      active: ["ckpt", "kv", "vllm"], context: ["nccl", "client"], edges: ["e-ckpt-kv", "e-vllm-kv"],
+      snippet: "kv", hl: [7, 8, 9],
+      badNote: "漏 reset_connector -> 外部旧 KV 复活",
+      trace: { phase: "T4 恢复 KV 池", saved: "prefix cache = 0", kv: "空池就绪 (θ_{v+1})", note: "reset_connector=True" },
+      summary: "结论：恢复 KV 池后必须 reset_prefix_cache(reset_connector=True)，阻断外接 KV store 命中旧权重前缀。",
+    },
+    {
+      id: "s5", title: "拼回 32K 前缀触发 re-prefill", sym: "FullyAsyncLLMServerClient.generate()",
+      active: ["client", "vllm"], context: ["gate", "tq"], edges: ["e-client-gate", "e-gate-vllm", "e-vllm-tq"],
+      snippet: "resume", hl: [2, 3, 5, 10],
+      badNote: "未钉 max_tokens -> 累计响应溢出 64K",
+      trace: { phase: "T5-6 续传生成", saved: "33K prefill + 32K dec", kv: "20.0 GiB (全 θ_{v+1})", note: "前缀 logp 仍为 θ_v" },
+      summary: "结论：客户端拼回已生成 token 触发新权重 re-prefill，并钉住剩余预算，但前缀 log_probs 保持旧版本。",
+    },
+    {
+      id: "s6", title: "三层账本分流与版本准入", sym: "AgentLoopWorkerTQ / ReplayBufferAsync",
+      active: ["client", "tq", "rb"], context: ["reissue", "corr"], edges: ["e-client-tq", "e-tq-rb"],
+      snippet: "admit", hl: [1, 2, 5, 6],
+      badNote: "混淆 prompt_step 与 min/max 轨迹跨度",
+      trace: { phase: "准入判定(示意)", saved: "p=10, s=14 -> span=5", kv: "min=12, max=13", note: "drop >8 | wait >=8" },
+      summary: "结论：准入只看 prompt_global_steps，监控看 min/max 跨度，IS 只吃 rollout_log_probs，三本账分家。",
+    },
+    {
+      id: "s7", title: "分段 logp 进 IS 并乘入 loss", sym: "rollout_corr_helper / ppo_loss",
+      active: ["rb", "corr", "loss"], context: ["tq"], edges: ["e-rb-corr", "e-corr-loss"],
+      snippet: "is_loss", hl: [2, 4, 6, 9],
+      badNote: "seq IS 跨版本连乘 · 拼接点 k 丢失",
+      trace: { phase: "损失校正(示意)", saved: "logp_12=-1.80, 13=-0.95", kv: "TIS<=2.0 · detach()", note: "RS 改写 response_mask" },
+      summary: "结论：IS 在 policy loss 层乘权且默认关闭；状态分布偏移、GRPO 组基线混版与 bypass KL 跳变无法靠 IS 消除。",
+    },
+  ];
+
+  const SNIPPETS = {
+    gate: {
+      label: "vllm_async_server.py#L932-L987",
+      url: URLS.vllmGate,
+      lines: [
+        { code: "self._submission_paused = True", nodes: ["gate"] },
+        { code: "self._resume_event.clear()", nodes: ["gate"] },
+        { code: "deadline = time.monotonic() + _GATE_BARRIER_TIMEOUT_S", nodes: ["gate"] },
+        { code: "while self._admitting > 0:", nodes: ["gate", "ckpt"] },
+        { code: "    await asyncio.sleep(0.01)", nodes: ["gate"] },
+        { code: "await self.engine.pause_generation(", nodes: ["vllm"] },
+        { code: "    wait_for_inflight_requests=False,", nodes: ["vllm"] },
+        { code: "    clear_cache=reset_prefix_cache)", nodes: ["vllm", "kv"] },
+      ],
+    },
+    kv: {
+      label: "vllm_async_server.py#L876-L893",
+      url: URLS.vllmKv,
+      lines: [
+        { code: "async def release_kv_cache(self):", nodes: ["kv", "ckpt"] },
+        { code: "    if self.rollout_mode == RolloutMode.COLOCATED: return", nodes: ["kv"] },
+        { code: "    lvl = self._resolve_sleep_level()  # MTP/LoRA/NPU -> 1", nodes: ["kv"] },
+        { code: "    await self.engine.sleep(level=lvl)", nodes: ["kv", "nccl"] },
+        { code: "    await self.engine.wake_up(tags=['weights'])", nodes: ["kv", "nccl"] },
+        { code: "async def resume_kv_cache(self):", nodes: ["kv", "ckpt"] },
+        { code: "    await self.engine.wake_up(tags=['kv_cache'])", nodes: ["kv", "vllm"] },
+        { code: "    await self.engine.reset_prefix_cache(", nodes: ["kv", "vllm"] },
+        { code: "        reset_connector=True)", nodes: ["kv"] },
+      ],
+    },
+    ckpt: {
+      label: "checkpoint_engine/base.py#L504-L557",
+      url: URLS.ckptUpdate,
+      lines: [
+        { code: "if self.backend == 'naive':", nodes: ["ckpt"] },
+        { code: "    ray.get(self.actor_wg.update_weights(...)); return {}", nodes: ["ckpt"] },
+        { code: "await self.abort_replicas()           # 1. abort+save", nodes: ["ckpt", "gate"] },
+        { code: "await self.release_kv_cache_replicas() # 3. free KV", nodes: ["ckpt", "kv"] },
+        { code: "self.build_process_group(rollout)      # 4. NCCL PG", nodes: ["ckpt", "nccl"] },
+        { code: "ray.get(actor_wg.update_weights(v+1)", nodes: ["ckpt", "nccl"] },
+        { code: "      + rollout.update_weights(v+1))   # 5. concurrent", nodes: ["nccl"] },
+        { code: "await self.resume_kv_cache_replicas()  # 7. restore KV", nodes: ["kv"] },
+        { code: "await self.resume_generation_replicas()# 8. resume", nodes: ["gate", "vllm"] },
+      ],
+    },
+    resume: {
+      label: "rollout/llm_server.py#L281-L343",
+      url: URLS.clientLoop,
+      lines: [
+        { code: "while True:", nodes: ["client"] },
+        { code: "    out = await super().generate(", nodes: ["client", "vllm"] },
+        { code: "        prompt_ids=prompt_ids + final.token_ids,", nodes: ["client", "vllm"] },
+        { code: "        sampling_params=sampling_params)", nodes: ["client"] },
+        { code: "    final.token_ids.extend(out.token_ids)", nodes: ["client", "tq"] },
+        { code: "    if out.log_probs is not None:", nodes: ["client"] },
+        { code: "        final.log_probs.extend(out.log_probs)", nodes: ["client", "tq"] },
+        { code: "    if min_gs is None: min_gs = gs", nodes: ["tq"] },
+        { code: "    max_gs = gs", nodes: ["tq"] },
+        { code: "    sampling_params[key] = orig_max - len(toks)", nodes: ["client"] },
+        { code: "    if out.stop_reason not in ('aborted','abort'):", nodes: ["client", "vllm"] },
+        { code: "        break", nodes: ["client"] },
+      ],
+    },
+    admit: {
+      label: "v1/replay_buffer.py#L503-L598",
+      url: URLS.rbAsync,
+      lines: [
+        { code: "# ReplayBufferAsync._stale_terminal_keys:", nodes: ["rb"] },
+        { code: "span = global_steps - prompt_gs[uid] + 1", nodes: ["tq", "rb"] },
+        { code: "if span > max_off_policy_threshold: evict(uid)", nodes: ["rb"] },
+        { code: "# _has_enough_samples (wait):", nodes: ["rb"] },
+        { code: "for k in pending_keys | running_keys:", nodes: ["tq", "rb"] },
+        { code: "    if (global_steps - prompt_gs[k] + 1) >= T:", nodes: ["rb"] },
+        { code: "        return False  # stall trainer", nodes: ["rb"] },
+      ],
+    },
+    is_loss: {
+      label: "IS/RS 与 Loss",
+      url: URLS.corrRatio,
+      links: [
+        { text: "corr#L848-L849", url: URLS.corrRatio },
+        { text: "RS#L240-L413", url: URLS.corrRs },
+        { text: "core_algos#L1363-L1365", url: URLS.lossApply },
+      ],
+      lines: [
+        { code: "# rollout_corr_helper.py#L848-L849 (default null)", nodes: ["corr"] },
+        { code: "log_ratio = old_log_prob - rollout_log_prob", nodes: ["corr"] },
+        { code: "safe = torch.clamp(log_ratio, -20.0, 20.0)", nodes: ["corr"] },
+        { code: "is_w = torch.exp(safe).clamp(max=T).detach()", nodes: ["corr"] },
+        { code: "# rollout_corr_helper.py#L240-L413 (RS mask)", nodes: ["corr", "loss"] },
+        { code: "response_mask = response_mask * rs_mask", nodes: ["corr", "loss"] },
+        { code: "# core_algos.py#L1363-L1365:", nodes: ["loss"] },
+        { code: "if rollout_is_weights is not None:", nodes: ["loss"] },
+        { code: "    pg_losses = pg_losses * rollout_is_weights", nodes: ["loss"] },
+      ],
+    },
+    timeline_code: {
+      label: "双缓冲与预算",
+      url: URLS.ncclBuf,
+      links: [
+        { text: "nccl#L165-L173", url: URLS.ncclBuf },
+        { text: "nccl#L338-L398", url: URLS.ncclSenders },
+        { text: "llm_server#L245-L266", url: URLS.clientCap },
+      ],
+      lines: [
+        { code: "# nccl_checkpoint_engine.py#L165-L173 (2*bucket)", nodes: ["mem-nccl", "tl-nccl"] },
+        { code: "send_buf = torch.empty(bucket_size, uint8)", nodes: ["mem-nccl", "tl-nccl"] },
+        { code: "recv_buf = torch.empty(bucket_size, uint8)", nodes: ["mem-nccl", "tl-nccl"] },
+        { code: "# nccl_checkpoint_engine.py#L338-L398:", nodes: ["tl-nccl"] },
+        { code: "if num_senders == 1: pipeline(send, recv)", nodes: ["tl-nccl"] },
+        { code: "else: sequential_wait() # avoid deadlock", nodes: ["tl-nccl"] },
+        { code: "# llm_server.py#L245-L266: pin max_tokens", nodes: ["tl-budget", "tl-reprefill"] },
+        { code: "params['max_tokens'] = resp_len - len(toks)", nodes: ["tl-budget"] },
+      ],
+    },
+    ledger_code: {
+      label: "三本账源码",
+      url: URLS.metricsSpan,
+      links: [
+        { text: "trainer_base#L1902-L1929", url: URLS.metricsSpan },
+        { text: "replay_buffer#L503-L598", url: URLS.rbAsync },
+        { text: "rollout_corr#L848-L849", url: URLS.corrRatio },
+      ],
+      lines: [
+        { code: "# 1. v1/trainer_base.py#L1902-L1929 (监控):", nodes: ["lg-span"] },
+        { code: "traj_spans = max_gs - min_gs + 1", nodes: ["lg-span"] },
+        { code: "traj_stale = (global_steps - 1) - max_gs", nodes: ["lg-span"] },
+        { code: "traj_worst = (global_steps - 1) - min_gs", nodes: ["lg-span"] },
+        { code: "# 2. v1/replay_buffer.py#L503-L598 (准入):", nodes: ["lg-admit"] },
+        { code: "admit_span = global_steps - prompt_gs + 1", nodes: ["lg-admit"] },
+        { code: "# 3. rollout_corr_helper.py#L848-L849 (IS):", nodes: ["lg-rlp", "lg-is"] },
+        { code: "log_ratio = old_logp - rollout_logp # no k", nodes: ["lg-olp", "lg-is"] },
+      ],
+    },
+  };
+
+  const FAULTS = [
+    { cat: "hard_error", status: "当前断言", combo: "separate_async + backend='naive'", target: ["ckpt", "nccl"], url: URLS.sepAssert, file: "trainer_separate_async.py#L63-L65", reason: "独立 rollout 服务器无法通过同进程 CUDA IPC 更新权重，构造函数直接断言 backend != 'naive'。", fix: "改用 nccl 等跨进程 checkpoint_engine 后端。" },
+    { cat: "hard_error", status: "死锁防线", combo: "NCCL rank < 0 跳过权重生成器", target: ["nccl", "ckpt"], url: URLS.ncclDeadlock, file: "nccl_checkpoint_engine.py#L329-L332", reason: "per_tensor_generator 内部含 FSDP/Megatron 集合通信；不入通信组的 rank 若跳过消费会导致全员死锁。", fix: "保持 rank < 0 完整遍历生成器，且 actor/rollout 并发发起。" },
+    { cat: "hard_error", status: "死锁防线", combo: "NCCL num_senders > 1 流水并发", target: ["nccl"], url: URLS.ncclSenders, file: "nccl_checkpoint_engine.py#L338-L398", reason: "多发送者重叠广播与填充会触发多源 NCCL 集合死锁，源码被迫退化为顺序等待。", fix: "单 sender 享双缓冲流水，多 sender 接受顺序同步代价。" },
+    { cat: "hard_error", status: "竞态防线", combo: "无提交门控直接 pause_generation", target: ["gate", "vllm"], url: URLS.vllmGate, file: "vllm_async_server.py#L932-L987", reason: "已进入 generate() 但尚未写入 request_states 的请求会逃过 pause，落成旧 KV + 新权重混合态。", fix: "先置 _submission_paused=True 并等 _admitting==0 再 pause。" },
+    { cat: "silent_shift", status: "已修(CPU测试)", combo: "续传未钉 max_tokens 预算", target: ["client", "vllm"], url: URLS.clientCap, file: "rollout/llm_server.py#L245-L266", reason: "短 prompt 续传时未用 prompt 预算会泄漏进 response，累计长度超过 response_length。", fix: "客户端进入循环前用 _configured_response_length() 钉住 max_tokens。" },
+    { cat: "silent_shift", status: "当前实现", combo: "恢复 KV 后漏清 prefix/connector", target: ["kv", "vllm"], url: URLS.vllmKv, file: "vllm_async_server.py#L876-L893", reason: "仅重建 KV 池而不清 prefix cache 或外接 MooncakeStoreConnector，会命中旧权重算出的 KV。", fix: "resume_kv_cache() 与 wake_up() 均强制 reset_prefix_cache(reset_connector=True)。" },
+    { cat: "silent_shift", status: "当前实现", combo: "MTP/LoRA/NPU 误用 sleep(level=2)", target: ["kv"], url: URLS.vllmSleepLvl, file: "vllm_async_server.py#L1248-L1264", reason: "level=2 会卸载权重：MTP drafter 无法由 actor 同步恢复，LoRA 需保 base 权重，NPU 不支持 level 2。", fix: "_resolve_sleep_level() 自动降级为 level=1 仅释放 KV。" },
+    { cat: "silent_shift", status: "数学局限", combo: "Sequence IS 跨版本连乘拼接轨迹", target: ["corr", "loss"], url: URLS.corrRatio, file: "rollout_corr_helper.py#L848-L849", reason: "对分段 rollout_log_probs 整条求和再 exp，把 θ_v 与 θ_{v+1} 比率连乘成不存在的混合策略权重。", fix: "优先用 token IS + TIS/IcePop，配合较小 max_off_policy_threshold。" },
+    { cat: "silent_shift", status: "数学局限", combo: "Bypass + use_kl_in_reward 混版参照", target: ["corr", "loss"], url: URLS.bypass, file: "v1/trainer_base.py#L1576-L1590", reason: "bypass 直接把分段 rollout_log_probs 当 old_log_probs，导致 KL 惩罚在拼接点两侧参照不同版本。", fix: "开启 KL-in-reward 时优先用 decoupled 模式（separate_async 还支持 CPU 锚定）。" },
+    { cat: "status_gap", status: "未实现字段", combo: "拼接点 k 丢失 · 无 per-token 版本", target: ["client", "tq", "corr"], url: URLS.clientVer, file: "rollout/llm_server.py#L315-L319", reason: "TokenOutput 仅留首尾 min/max_global_steps，恢复瞬间的断点长度 k 未写回字段，无法分段 mask。", fix: "当前靠准入+PPO clip+TIS 控损；分段校正需扩展协议字段。" },
+    { cat: "status_gap", status: "静默 no-op", combo: "sync 模式配 max_off_policy_strategy", target: ["rb"], url: URLS.rbSyncNoop, file: "v1/replay_buffer.py#L306-L323", reason: "同步基类 ReplayBuffer 不覆写 _stale_terminal_keys，驱逐集合恒空，drop/wait 配置不生效。", fix: "仅 colocate_async / separate_async 使用 ReplayBufferAsync 才生效。" },
+    { cat: "status_gap", status: "旧版并存", combo: "混读 fully_async_policy 与 V1 口径", target: ["rb", "reissue"], url: URLS.legacyRollouter, file: "fully_async_rollouter.py#L491-L506", reason: "旧实验路径靠 staleness_threshold=0.1 限流且不逐组淘汰，与 V1 drop/wait 语义完全不同。", fix: "先确认 trainer.use_v1 与 trainer.v1.trainer_mode 入口。" },
+  ];
+
+  // Pure domain models (exported on globalThis.__VISUAL_MODEL__)
+  function computeCotMetrics(interruptK, strategy) {
+    const k = Math.max(1024, Math.min(SPEC_70B.responseCap - 1024, Math.round(interruptK)));
+    const p = SPEC_70B.promptTokens;
+    const cap = SPEC_70B.responseCap;
+    const rem = cap - k;
+    const kvAtKGiB = (k * SPEC_70B.kvBytesPerToken) / GIB;
+    const kvFullGiB = (cap * SPEC_70B.kvBytesPerToken) / GIB;
+    const tokenCompactKiB = (k * SPEC_70B.compactTokenBytes) / KIB;
+    const kvToTokenRatio = (k * SPEC_70B.kvBytesPerToken) / (k * SPEC_70B.compactTokenBytes);
+    const reprefillTokens = p + k;
+    const reprefillFlopsPeta = (2 * SPEC_70B.params * reprefillTokens) / 1e15;
+    const prefixOnlyFlopsPeta = (2 * SPEC_70B.params * k) / 1e15;
+    // Relative serial-decode units (prefill is parallel, decode is serial; illustrative cost index)
+    let wastedDecode = 0;
+    let totalDecode = cap;
+    let tailStall = false;
+    if (strategy === "A") {
+      wastedDecode = 0;
+      totalDecode = cap;
+      tailStall = true;
+    } else if (strategy === "B") {
+      wastedDecode = k;
+      totalDecode = k + cap;
+    } else {
+      wastedDecode = 0;
+      totalDecode = cap;
+    }
+    // Unpinned server default leak example when prompt_length=8192 and actual prompt=1024
+    const leakedBudget = Math.min(cap, 8192 + cap - (p + k));
+    const overflowTotal = k + leakedBudget;
+    return {
+      k, p, cap, rem,
+      kvAtKGiB, kvFullGiB, tokenCompactKiB, kvToTokenRatio,
+      reprefillTokens, reprefillFlopsPeta, prefixOnlyFlopsPeta,
+      wastedDecode, totalDecode, tailStall,
+      leakedBudget, overflowTotal,
+    };
+  }
+
+  function computeSyncMemMetrics(bucketMB, kvFreedGiB, numSenders) {
+    const ncclDoubleBufGiB = (2 * bucketMB) / 1024;
+    const rolloutWeightsGiB = 17.5; // 70B BF16 / TP=8 per-rank illustrative
+    const actorWeightsGiB = 17.5;
+    const naiveChunkGiB = 1.0;
+    const ncclBeforeGiB = rolloutWeightsGiB + kvFreedGiB;
+    const ncclDuringGiB = rolloutWeightsGiB + ncclDoubleBufGiB;
+    const ncclBadNoReleaseGiB = rolloutWeightsGiB + kvFreedGiB + ncclDoubleBufGiB;
+    const naivePeakGiB = actorWeightsGiB + rolloutWeightsGiB + naiveChunkGiB;
+    const naivePostOffloadGiB = rolloutWeightsGiB + kvFreedGiB;
+    return {
+      bucketMB,
+      ncclDoubleBufGiB,
+      rolloutWeightsGiB,
+      actorWeightsGiB,
+      naiveChunkGiB,
+      ncclBeforeGiB,
+      ncclDuringGiB,
+      ncclBadNoReleaseGiB,
+      naivePeakGiB,
+      naivePostOffloadGiB,
+      pipelined: numSenders === 1,
+    };
+  }
+
+  function computeAdmissionMetrics(currentStep, promptStep, minStep, maxStep, threshold, strategy) {
+    const admitSpan = currentStep - promptStep + 1;
+    const trajectorySpans = maxStep - minStep + 1;
+    const trajectoryStaleness = (currentStep - 1) - maxStep;
+    const trajectoryStalenessWorst = (currentStep - 1) - minStep;
+    const dropEvicted = admitSpan > threshold;
+    const waitStalled = admitSpan >= threshold;
+    let verdict = "ADMIT";
+    if (strategy === "drop" && dropEvicted) verdict = "EVICT";
+    else if (strategy === "wait" && waitStalled) verdict = "WAIT";
+    return {
+      currentStep, promptStep, minStep, maxStep, threshold, strategy,
+      admitSpan, trajectorySpans, trajectoryStaleness, trajectoryStalenessWorst,
+      dropEvicted, waitStalled, verdict,
+    };
+  }
+
+  function computeIsTrace(mode, isThreshold) {
+    // Concrete synthetic 4-token trace (示意数据, v=12 -> θ_12 / θ_13), all logp strictly <= 0
+    const raw = [
+      { pos: "t=1024", seg: "前缀(θ_12)", rolloutLogp: -1.80, oldLogpDecoupled: -1.25 },
+      { pos: "t=32000", seg: "前缀(θ_12)", rolloutLogp: -2.40, oldLogpDecoupled: -1.30 },
+      { pos: "t=33000", seg: "后缀(θ_13)", rolloutLogp: -0.95, oldLogpDecoupled: -0.90 },
+      { pos: "t=64000", seg: "后缀(θ_13)", rolloutLogp: -0.70, oldLogpDecoupled: -0.75 },
+    ];
+    const safety = 20.0;
+    const rows = raw.map((r) => {
+      const oldLogp = mode === "bypass" ? r.rolloutLogp : r.oldLogpDecoupled;
+      const logRatio = oldLogp - r.rolloutLogp;
+      const safe = Math.max(-safety, Math.min(safety, logRatio));
+      const rawIs = Math.exp(safe);
+      const tokenIs = mode === "decoupled_token" ? Math.min(rawIs, isThreshold) : (mode === "decoupled_none" || mode === "bypass" ? 1.0 : rawIs);
+      const k1 = -safe;
+      const k2 = 0.5 * safe * safe;
+      const k3 = Math.exp(safe) - 1.0 - safe;
+      const rsKeep = k2 <= 0.5; // illustrative RS threshold
+      return { ...r, oldLogp, logRatio, safe, rawIs, tokenIs, k1, k2, k3, rsKeep };
+    });
+    const sumLogRatio = rows.reduce((a, b) => a + b.logRatio, 0);
+    const seqSafe = Math.max(-safety, Math.min(safety, sumLogRatio));
+    const seqRawIs = Math.exp(seqSafe);
+    const seqClippedIs = Math.min(seqRawIs, isThreshold);
+    return { mode, isThreshold, rows, sumLogRatio, seqRawIs, seqClippedIs };
+  }
+
+  globalThis.__VISUAL_MODEL__ = {
+    VIEWS: ["theater", "timeline", "ledger", "pitfall"],
+    SPEC_70B,
+    URLS,
+    ARCH_NODES,
+    STEPS,
+    SNIPPETS,
+    FAULTS,
+    computeCotMetrics,
+    computeSyncMemMetrics,
+    computeAdmissionMetrics,
+    computeIsTrace,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "theater",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    interruptK: 32768,
+    strategy: "C",
+    bucketMB: 2048,
+    numSenders: 1,
+    currentStep: 14,
+    promptStep: 10,
+    minStep: 12,
+    maxStep: 13,
+    threshold: 8,
+    admitStrat: "drop",
+    isMode: "decoupled_token",
+    isThresh: 2.0,
+    faultIdx: 3,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (["theater", "timeline", "ledger", "pitfall"].includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if ([8192, 16384, 32768, 49152].includes(Number(q.get("k")))) state.interruptK = Number(q.get("k"));
+    if (["A", "B", "C"].includes(q.get("strat"))) state.strategy = q.get("strat");
+    if ([512, 1024, 2048, 4096].includes(Number(q.get("bucket")))) state.bucketMB = Number(q.get("bucket"));
+    if ([1, 2].includes(Number(q.get("senders")))) state.numSenders = Number(q.get("senders"));
+    if (q.has("s")) state.currentStep = Math.max(13, Math.min(22, Number(q.get("s")) || 14));
+    if (q.has("p")) state.promptStep = Math.max(8, Math.min(12, Number(q.get("p")) || 10));
+    if ([4, 8, 12].includes(Number(q.get("t")))) state.threshold = Number(q.get("t"));
+    if (["drop", "wait"].includes(q.get("as"))) state.admitStrat = q.get("as");
+    if (["decoupled_none", "decoupled_token", "decoupled_seq", "bypass"].includes(q.get("im"))) state.isMode = q.get("im");
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// query fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>应对策略：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.file || "GitHub 固定源码")} ↗</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2400);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderTopologySvg(activeList, contextList, edgeList, faultCat) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+    const isFault = Boolean(faultCat);
+
+    // Strictly planar orthogonal routes — zero crossings across all 13 edges
+    const edges = [
+      { id: "e-ckpt-gate", d: "M 216 74 L 248 74" },
+      { id: "e-client-gate", d: "M 456 74 L 424 74" },
+      { id: "e-ckpt-nccl", d: "M 111 102 L 111 284" },
+      { id: "e-ckpt-kv", d: "M 186 102 L 186 184 L 290 184 L 290 284" },
+      { id: "e-gate-vllm", d: "M 378 102 L 378 240 L 478 240 L 478 284" },
+      { id: "e-client-tq", d: "M 546 102 L 546 148" },
+      { id: "e-vllm-tq", d: "M 546 284 L 546 204" },
+      { id: "e-tq-rb", d: "M 636 176 L 668 176" },
+      { id: "e-reissue-rb", d: "M 762 102 L 762 148" },
+      { id: "e-rb-corr", d: "M 762 204 L 762 284" },
+      { id: "e-vllm-kv", d: "M 412 317 L 392 317" },
+      { id: "e-kv-nccl", d: "M 218 317 L 198 317" },
+      { id: "e-corr-loss", d: "M 740 350 L 740 388" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? (isFault ? "#91381E" : "#B5765C") : "#849D87";
+      const marker = on ? (isFault ? "arr-rust" : "arr-on") : "arr-dim";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3.0 : 1.9}" opacity="${on ? 1 : (isFault ? 0.22 : 0.34)}" class="${on ? "flow-line" : ""}" marker-end="url(#${marker})"/>`;
+    }).join("");
+
+    const badTags = (state.bad && !isFault) ? [
+      { x: 204, y: 112, w: 164, txt: "无门控 -> 请求逃过 pause" },
+      { x: 24, y: 358, w: 174, txt: "rank<0 跳过 -> 集合死锁" },
+      { x: 218, y: 358, w: 174, txt: "旧 KV 复用 -> Q·K 错配" },
+      { x: 412, y: 358, w: 188, txt: "拼接点 k 未落盘 · logp 分段" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="18" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 12.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const faultPal = faultCat === "silent_shift" ? PAL.terra : (faultCat === "status_gap" ? PAL.lavender : PAL.rust);
+
+    const nodesSvg = ARCH_NODES.map((n) => {
+      const col = (isFault && activeSet.has(n.id)) ? faultPal : PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet) + (isFault && activeSet.has(n.id) ? " fault-pulse" : "");
+      const tkey = regTip(`n_${n.id}`, n.label, [["平面", n.plane.toUpperCase()], ["状态", n.status], ["接口", n.micro], ["定位", n.file]]);
+      const statusBadge = n.status === "可选(默认关)"
+        ? `<rect x="${n.x + n.w - 64}" y="${n.y + 4}" width="60" height="13" rx="6" fill="#9489A6"/><text x="${n.x + n.w - 34}" y="${n.y + 13.5}" text-anchor="middle" font-size="8.2" font-weight="700" fill="#FFFFFF">默认关</text>`
+        : "";
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.5 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          ${statusBadge}
+          <text x="${n.x + n.w / 2}" y="${n.y + (n.h > 60 ? 27 : 23)}" text-anchor="middle" font-size="11.6" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + (n.h > 60 ? 47 : 41)}" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 474" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-rust" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="222" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.5" font-weight="700" fill="#172B1C">控制面 · Ray 编排 / 门控 / 客户端续传 / TransferQueue 准入</text>
+
+        <rect x="10" y="246" width="860" height="218" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="266" font-size="11.5" font-weight="700" fill="#0C1E11">GPU 执行面 · NCCL 双缓冲 / KV 池 / vLLM-SGLang / IS 与 PPO Loss</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badTags}
+      </svg>
+    `;
+  }
+
+  function renderCodeHead(sn) {
+    const links = sn.links && sn.links.length
+      ? sn.links
+      : [{ text: sn.label.split("#")[0], url: sn.url }];
+    const linksHtml = links.map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.text)} ↗</a>`).join("");
+    return `
+      <div class="code-head">
+        <span>${esc(sn.label)}</span>
+        <span class="code-links">${linksHtml}</span>
+      </div>
+    `;
+  }
+
+  function renderTheaterView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderTopologySvg(st.active, st.context, st.edges, null);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="trace-strip">
+        <div class="trace-cell"><span class="trace-k">阶段状态</span><span class="trace-v">${esc(st.trace.phase)}</span></div>
+        <div class="trace-cell"><span class="trace-k">载荷 / 张量</span><span class="trace-v">${esc(st.trace.saved)}</span></div>
+        <div class="trace-cell"><span class="trace-k">KV / 显存 / 版本</span><span class="trace-v sage">${esc(st.trace.kv)}</span></div>
+        <div class="trace-cell"><span class="trace-k">关键约束</span><span class="trace-v ${state.bad ? "rust" : ""}">${esc(st.trace.note)}</span></div>
+      </div>
+    `;
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const sn = SNIPPETS[st.snippet];
+    const hlSet = new Set(st.hl);
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>8 步续传剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          <div class="code-win">
+            ${renderCodeHead(sn)}
+            ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderTimelineView() {
+    const cot = computeCotMetrics(state.interruptK, state.strategy);
+    const mem = computeSyncMemMetrics(state.bucketMB, cot.kvAtKGiB, state.numSenders);
+    const stratLabel = { A: "A: 等待完成", B: "B: Abort 丢弃", C: "C/D: Re-prefill 续传" }[state.strategy];
+
+    document.getElementById("canvas-l0").textContent = `64K CoT 于 ${cot.k / 1024}K 处撞上同步：存 token 省 4 个量级`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">KV=${cot.kvAtKGiB.toFixed(1)} GiB</span>`,
+      `<span class="badge slate">Token=${cot.tokenCompactKiB.toFixed(0)} KiB</span>`,
+      `<span class="badge terra">Re-prefill ${cot.reprefillFlopsPeta.toFixed(1)} PFLOPs</span>`,
+      state.bad ? `<span class="badge rust">未钉预算(示意P_len=8192)→${(cot.overflowTotal / 1024).toFixed(0)}K</span>` : `<span class="badge">NCCL 双缓冲 ${mem.ncclDoubleBufGiB.toFixed(1)} GiB</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：70B 估算下 ${cot.k / 1024}K KV 约 ${cot.kvAtKGiB.toFixed(1)} GiB 而紧凑 token 仅 ${cot.tokenCompactKiB.toFixed(0)} KiB；同步前先释 KV 才容得下 ${mem.ncclDoubleBufGiB.toFixed(1)} GiB NCCL 双缓冲。`;
+
+    // Gantt coordinates
+    const gx = 152, gw = 704;
+    const fracK = cot.k / cot.cap;
+    const w1 = Math.round(130 + fracK * 110); // T1 decode(v)
+    const w2 = 76;  // T2 gate + abort
+    const w3 = 112; // T3 release + NCCL
+    const w4 = 68;  // T4 wake + reset
+    const w5 = Math.round(58 + fracK * 50); // T5 re-prefill
+    const w6 = gw - w1 - w2 - w3 - w4 - w5; // T6 decode(v+1)
+    const x1 = gx, x2 = x1 + w1, x3 = x2 + w2, x4 = x3 + w3, x5 = x4 + w4, x6 = x5 + w5;
+
+    const phaseGuides = [x1, x2, x3, x4, x5, x6, gx + gw].map((x) => `<line x1="${x}" y1="36" x2="${x}" y2="230" stroke="#D9DFD2" stroke-width="1" stroke-dasharray="3 3"/>`).join("");
+    const phaseHeaders = [
+      { x: x1 + w1 / 2, t: `T1 解码(v)` },
+      { x: x2 + w2 / 2, t: `T2 门控` },
+      { x: x3 + w3 / 2, t: `T3 同步` },
+      { x: x4 + w4 / 2, t: `T4 清前缀` },
+      { x: x5 + w5 / 2, t: `T5 重填` },
+      { x: x6 + w6 / 2, t: `T6 续解码` },
+    ].map((h) => `<text x="${h.x}" y="30" text-anchor="middle" font-size="9.8" font-weight="700" fill="#4D6552">${h.t}</text>`).join("");
+
+    // Strategy overlays on vLLM lane (y=136)
+    let vllmT5 = `<g class="fx-node fx-active" data-node-id="tl-reprefill" data-tip="${regTip("t_re", "Re-prefill (θ_{v+1})", [["长度", `${cot.reprefillTokens} tok`], ["估算算力", `${cot.reprefillFlopsPeta.toFixed(2)} PFLOPs`], ["前缀 logp", "不覆写(仍θ_v)"]])}">
+        <rect x="${x5 + 2}" y="136" width="${w5 - 4}" height="34" rx="5" fill="#768C98" stroke="#5F7480" stroke-width="1.5"/>
+        <text x="${x5 + w5 / 2}" y="151" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">re-prefill</text>
+        <text x="${x5 + w5 / 2}" y="164" text-anchor="middle" font-size="8.6" font-family="ui-monospace, monospace" fill="#EAF0F2">${(cot.reprefillTokens / 1024).toFixed(0)}K</text>
+      </g>`;
+    let vllmT6 = `<g class="fx-node fx-active" data-node-id="tl-budget" data-tip="${regTip("t_dec2", "续传解码 (θ_{v+1})", [["剩余预算", `${cot.rem} tok`], ["未钉预算后果", `溢至 ${cot.overflowTotal} tok`], ["示意前提", "示意 prompt_length=8192, prompt=1024"]])}">
+        <rect x="${x6 + 2}" y="136" width="${Math.max(54, w6 - 4)}" height="34" rx="5" fill="${state.bad ? "#91381E" : "#778F7A"}" stroke="${state.bad ? "#732914" : "#617764"}" stroke-width="1.5"/>
+        <text x="${x6 + w6 / 2}" y="151" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">${state.bad ? "预算溢出!" : `续解 ${cot.rem / 1024}K`}</text>
+        <text x="${x6 + w6 / 2}" y="164" text-anchor="middle" font-size="8.6" font-family="ui-monospace, monospace" fill="#EDF2EE">${state.bad ? `>${cot.cap / 1024}K` : "θ_{v+1}"}</text>
+      </g>`;
+    let stratBanner = "";
+    if (state.strategy === "A") {
+      stratBanner = `<rect x="${x2 + 2}" y="44" width="${w2 + w3 + w4 + w5 - 4}" height="32" rx="5" fill="#F1E5DF" stroke="#91381E" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <text x="${x2 + (w2 + w3 + w4 + w5) / 2}" y="64" text-anchor="middle" font-size="10" font-weight="700" fill="#91381E">策略 A：训练与其余副本被 64K 长尾阻塞</text>`;
+    } else if (state.strategy === "B") {
+      stratBanner = `<rect x="${x1 + 2}" y="136" width="${w1 - 4}" height="34" rx="5" fill="#91381E" stroke="#732914" stroke-width="1.5"/>
+        <text x="${x1 + w1 / 2}" y="157" text-anchor="middle" font-size="9.8" font-weight="700" fill="#FFFFFF">策略 B：${cot.k / 1024}K 解码作废</text>`;
+      vllmT5 = `<rect x="${x5 + 2}" y="136" width="${w5 + w6 - 4}" height="34" rx="5" fill="#91381E" stroke="#732914" stroke-width="1.5"/>
+        <text x="${x5 + (w5 + w6) / 2}" y="157" text-anchor="middle" font-size="9.8" font-weight="700" fill="#FFFFFF">从 0 重跑 64K（总串行 ${(cot.totalDecode / 1024).toFixed(0)}K）</text>`;
+      vllmT6 = "";
+    }
+
+    // Split-screen memory bars (max scale = 42 GiB; labeled KV bars enforce >=18px min height so text never overflows at k=8192)
+    const mScale = 132 / 42;
+    const barH = (g) => Math.max(8, Math.round(g * mScale));
+    const kvBarH = (g) => Math.max(18, Math.round(g * mScale));
+    const baseY = 472;
+
+    // Left: Async NCCL (Before / During / After)
+    const nW = barH(mem.rolloutWeightsGiB);
+    const nKv = kvBarH(cot.kvAtKGiB);
+    const nBuf = barH(mem.ncclDoubleBufGiB);
+
+    // Right: Sync Naive (Before / Overlap Peak / After Offload)
+    const sW = barH(mem.rolloutWeightsGiB);
+    const sAct = barH(mem.actorWeightsGiB);
+    const sChk = barH(mem.naiveChunkGiB);
+
+    const svg = `
+      <svg viewBox="0 0 880 512" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+        </defs>
+
+        <rect x="10" y="8" width="860" height="236" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="22" y="28" font-size="11.2" font-weight="700" fill="#172B1C">多轨时序（策略 ${state.strategy === "C" ? "C/D" : state.strategy}）</text>
+        ${phaseGuides}
+        ${phaseHeaders}
+
+        <!-- Lane Labels -->
+        <text x="22" y="64" font-size="10.8" font-weight="700" fill="#172B1C">Actor Trainer</text>
+        <text x="22" y="110" font-size="10.8" font-weight="700" fill="#172B1C">CheckpointEngine</text>
+        <text x="22" y="157" font-size="10.8" font-weight="700" fill="#172B1C">vLLM Replica</text>
+        <text x="22" y="204" font-size="10.8" font-weight="700" fill="#172B1C">FullyAsyncClient</text>
+
+        <!-- Actor Track -->
+        <rect x="${x1 + 2}" y="44" width="${w1 - 4}" height="32" rx="5" fill="#768C98"/>
+        <text x="${x1 + w1 / 2}" y="64" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">update_actor → v+1</text>
+        ${stratBanner || `
+          <rect x="${x3 + 2}" y="44" width="${w3 - 4}" height="32" rx="5" fill="#B5765C"/>
+          <text x="${x3 + w3 / 2}" y="64" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">send_weights</text>
+          <rect x="${x5 + 2}" y="44" width="${w5 + w6 - 4}" height="32" rx="5" fill="#E4E8DE" stroke="#829C84" stroke-dasharray="3 2"/>
+          <text x="${x5 + (w5 + w6) / 2}" y="64" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4D6552">继续下一训练步 (异步重叠)</text>
+        `}
+
+        <!-- CheckpointEngine Track -->
+        <g class="fx-node fx-active" data-node-id="tl-gate" data-tip="${regTip("t_gate", "Gate Barrier + Abort", [["门控", "_submission_paused=True"], ["等待", "_admitting == 0"]])}">
+          <rect x="${x2 + 4}" y="90" width="${w2 - 10}" height="32" rx="5" fill="#B5765C"/>
+          <text x="${x2 + w2 / 2 - 1}" y="110" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">abort</text>
+        </g>
+        <g class="fx-node fx-active" data-node-id="tl-nccl" data-tip="${regTip("t_nccl", "NCCL 双缓冲广播", [["每 rank 缓冲", `${mem.ncclDoubleBufGiB.toFixed(1)} GiB`], ["模式", mem.pipelined ? "单源流水线" : "多源顺序等待"]])}">
+          <rect x="${x3 + 6}" y="90" width="${w3 - 12}" height="32" rx="5" fill="${mem.pipelined ? "#B5765C" : "#91381E"}"/>
+          <text x="${x3 + w3 / 2}" y="104" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">free KV+NCCL</text>
+          <text x="${x3 + w3 / 2}" y="117" text-anchor="middle" font-size="8.4" font-family="ui-monospace, monospace" fill="#F8ECE6">${mem.pipelined ? "pipeline" : "seq wait"}</text>
+        </g>
+        <rect x="${x4 + 6}" y="90" width="${w4 - 10}" height="32" rx="5" fill="#778F7A"/>
+        <text x="${x4 + w4 / 2 + 1}" y="110" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">wake</text>
+        <path d="M ${x2 + w2 - 6} 106 L ${x3 + 4} 106" stroke="#B5765C" stroke-width="2" marker-end="url(#arr-t)"/>
+        <path d="M ${x3 + w3 - 6} 106 L ${x4 + 4} 106" stroke="#B5765C" stroke-width="2" marker-end="url(#arr-t)"/>
+
+        <!-- vLLM Track -->
+        ${state.strategy === "B" ? "" : `
+          <rect x="${x1 + 2}" y="136" width="${w1 - 4}" height="34" rx="5" fill="#778F7A"/>
+          <text x="${x1 + w1 / 2}" y="151" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">decode 1..${cot.k / 1024}K</text>
+          <text x="${x1 + w1 / 2}" y="164" text-anchor="middle" font-size="8.6" font-family="ui-monospace, monospace" fill="#EDF2EE">θ_v · KV ${cot.kvAtKGiB.toFixed(1)}G</text>
+        `}
+        <rect x="${x2 + 2}" y="136" width="${w2 + w3 + w4 - 4}" height="34" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <text x="${x2 + (w2 + w3 + w4) / 2}" y="151" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5E556B">同步气泡：清旧 KV / 收新权重 / reset_connector</text>
+        <text x="${x2 + (w2 + w3 + w4) / 2}" y="164" text-anchor="middle" font-size="8.6" font-family="ui-monospace, monospace" fill="#5E556B">KV pool = 0 GiB</text>
+        ${vllmT5}
+        ${vllmT6}
+
+        <!-- Client Track -->
+        <rect x="${x1 + 2}" y="184" width="${w1 + w2 - 10}" height="32" rx="5" fill="#EBECE4" stroke="#829C84" stroke-width="1.4"/>
+        <text x="${x1 + (w1 + w2) / 2 - 3}" y="204" text-anchor="middle" font-size="9.5" font-weight="700" fill="#172B1C">收 aborted · 存 ${cot.k / 1024}K IDs (${cot.tokenCompactKiB.toFixed(0)} KiB)</text>
+        <rect x="${x3 + 6}" y="184" width="${w3 + w4 - 14}" height="32" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="3 2"/>
+        <text x="${x3 + (w3 + w4) / 2 - 1}" y="204" text-anchor="middle" font-size="9.2" font-weight="700" fill="#5E556B">sleep(1) 等待恢复</text>
+        <rect x="${x5 + 6}" y="184" width="${w5 + w6 - 8}" height="32" rx="5" fill="#B5765C"/>
+        <text x="${x5 + (w5 + w6) / 2 + 2}" y="204" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">拼 prompt+${cot.k / 1024}K · 钉 max_tokens=${cot.rem / 1024}K</text>
+        <path d="M ${x2 + w2 - 8} 200 L ${x3 + 4} 200" stroke="#849D87" stroke-width="1.8" marker-end="url(#arr-g)"/>
+        <path d="M ${x4 + w4 - 8} 200 L ${x5 + 4} 200" stroke="#B5765C" stroke-width="2" marker-end="url(#arr-t)"/>
+
+        <!-- Bottom Split-Screen HBM/Host Comparator -->
+        <rect x="10" y="256" width="424" height="248" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="278" font-size="11.5" font-weight="700" fill="#0C1E11">左屏 · 异步 NCCL 独立卡 HBM 账本（示意 70B/TP8）</text>
+        <text x="24" y="295" font-size="9.5" font-family="ui-monospace, monospace" fill="#4D6552">bucket=${mem.bucketMB}MB (rollout.yaml#L296, 注释写512MB)</text>
+
+        <g class="fx-node fx-active" data-node-id="mem-nccl" data-tip="${regTip("m_nccl", "异步 NCCL HBM 峰值", [["同步前", `${mem.ncclBeforeGiB.toFixed(1)} GiB`], ["同步中(释KV)", `${mem.ncclDuringGiB.toFixed(1)} GiB`], ["若不释KV", `${mem.ncclBadNoReleaseGiB.toFixed(1)} GiB`]])}">
+          <!-- Col 1: Before -->
+          <rect x="34" y="${baseY - nW}" width="92" height="${nW}" rx="4" fill="#768C98"/>
+          <text x="80" y="${baseY - nW / 2 + 3.4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">权重 17.5G</text>
+          <rect x="34" y="${baseY - nW - nKv}" width="92" height="${nKv}" rx="4" fill="#778F7A"/>
+          <text x="80" y="${baseY - nW - nKv / 2 + 3.2}" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">KV ${cot.kvAtKGiB.toFixed(1)}G</text>
+          <text x="80" y="492" text-anchor="middle" font-size="9.8" font-weight="700" fill="#172B1C">1. 同步前</text>
+
+          <path d="M 130 426 L 164 426" stroke="#849D87" stroke-width="2.2" marker-end="url(#arr-g)"/>
+
+          <!-- Col 2: During -->
+          <rect x="170" y="${baseY - nW}" width="102" height="${nW}" rx="4" fill="#768C98"/>
+          <text x="221" y="${baseY - nW / 2 + 3.4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">原地覆写</text>
+          ${state.bad ? `
+            <rect x="170" y="${baseY - nW - nKv}" width="102" height="${nKv}" rx="4" fill="#91381E"/>
+            <text x="221" y="${baseY - nW - nKv / 2 + 3.2}" text-anchor="middle" font-size="8.8" font-weight="700" fill="#FFFFFF">未释KV ${cot.kvAtKGiB.toFixed(1)}G</text>
+            <rect x="170" y="${baseY - nW - nKv - nBuf}" width="102" height="${nBuf}" rx="4" fill="#B5765C"/>
+            <text x="221" y="${baseY - nW - nKv - nBuf - 5}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#91381E">峰 ${mem.ncclBadNoReleaseGiB.toFixed(1)}G!</text>
+          ` : `
+            <rect x="170" y="${baseY - nW - nBuf}" width="102" height="${nBuf}" rx="4" fill="#B5765C"/>
+            <text x="221" y="${baseY - nW - nBuf - 5}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#B5765C">双缓冲 ${mem.ncclDoubleBufGiB.toFixed(1)}G</text>
+          `}
+          <text x="221" y="492" text-anchor="middle" font-size="9.8" font-weight="700" fill="#172B1C">2. 同步中</text>
+
+          <path d="M 276 426 L 310 426" stroke="#849D87" stroke-width="2.2" marker-end="url(#arr-g)"/>
+
+          <!-- Col 3: After -->
+          <rect x="316" y="${baseY - nW}" width="92" height="${nW}" rx="4" fill="#768C98"/>
+          <text x="362" y="${baseY - nW / 2 + 3.4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">权重(v+1)</text>
+          <rect x="316" y="${baseY - nW - nKv}" width="92" height="${nKv}" rx="4" fill="#E7EAE1" stroke="#778F7A" stroke-dasharray="3 2"/>
+          <text x="362" y="${baseY - nW - nKv / 2 + 3.2}" text-anchor="middle" font-size="9" font-weight="700" fill="#4D6552">重建 KV</text>
+          <text x="362" y="492" text-anchor="middle" font-size="9.8" font-weight="700" fill="#172B1C">3. 恢复后</text>
+        </g>
+
+        <!-- Right Split: Sync Naive -->
+        <rect x="446" y="256" width="424" height="248" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="460" y="278" font-size="11.5" font-weight="700" fill="#0C1E11">右屏 · 同步 Naive 共置卡显存交接（无 abort）</text>
+        <text x="460" y="295" font-size="9.5" font-family="ui-monospace, monospace" fill="#4D6552">expandable_segments=False · 无 4G NCCL 双缓冲</text>
+
+        <g class="fx-node fx-active" data-node-id="mem-naive" data-tip="${regTip("m_naive", "同步 Naive 显存交接", [["三份短暂重叠", `${mem.naivePeakGiB.toFixed(1)} GiB`], ["交接后", "Actor offload 至 Host CPU"]])}">
+          <!-- Col 1: Overlap Peak -->
+          <rect x="470" y="${baseY - sAct}" width="102" height="${sAct}" rx="4" fill="#B5765C"/>
+          <text x="521" y="${baseY - sAct / 2 + 4}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">Actor 17.5G</text>
+          <rect x="470" y="${baseY - sAct - sW}" width="102" height="${sW}" rx="4" fill="#768C98"/>
+          <text x="521" y="${baseY - sAct - sW / 2 + 4}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">Rollout 17.5G</text>
+          <rect x="470" y="${baseY - sAct - sW - sChk}" width="102" height="${sChk}" rx="3" fill="#91381E"/>
+          <text x="521" y="${baseY - sAct - sW - sChk - 6}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#91381E">三份重叠 ${mem.naivePeakGiB.toFixed(1)}G</text>
+          <text x="521" y="492" text-anchor="middle" font-size="9.8" font-weight="700" fill="#172B1C">1. CUDA IPC 写入</text>
+
+          <path d="M 578 426 L 614 426" stroke="#849D87" stroke-width="2.2" marker-end="url(#arr-g)"/>
+
+          <!-- Col 2: After Offload -->
+          <rect x="620" y="${baseY - sW}" width="102" height="${sW}" rx="4" fill="#768C98"/>
+          <text x="671" y="${baseY - sW / 2 + 3.4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">Rollout 17.5G</text>
+          <rect x="620" y="${baseY - sW - nKv}" width="102" height="${nKv}" rx="4" fill="#778F7A"/>
+          <text x="671" y="${baseY - sW - nKv / 2 + 3.2}" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">恢复 KV 池</text>
+          <text x="671" y="492" text-anchor="middle" font-size="9.8" font-weight="700" fill="#172B1C">2. 释放训练侧</text>
+
+          <!-- Host CPU Offload box -->
+          <rect x="742" y="346" width="112" height="126" rx="8" fill="#EBECE4" stroke="#9489A6" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <text x="798" y="370" text-anchor="middle" font-size="10" font-weight="700" fill="#2A2433">Host CPU</text>
+          <rect x="754" y="384" width="88" height="44" rx="5" fill="#B5765C"/>
+          <text x="798" y="404" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">Actor 参数</text>
+          <text x="798" y="418" text-anchor="middle" font-size="8.5" fill="#F8ECE6">offload</text>
+          <text x="798" y="454" text-anchor="middle" font-size="8.6" fill="#5E556B">expandable=True</text>
+        </g>
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="trace-strip">
+        <div class="trace-cell"><span class="trace-k">中断点 k (示意 70B)</span><span class="trace-v">${cot.k.toLocaleString()} / 65,536</span></div>
+        <div class="trace-cell"><span class="trace-k">KV vs 紧凑 Token</span><span class="trace-v sage">${cot.kvAtKGiB.toFixed(2)} GiB vs ${cot.tokenCompactKiB.toFixed(0)} KiB</span></div>
+        <div class="trace-cell"><span class="trace-k">省下量级</span><span class="trace-v">${Math.round(cot.kvToTokenRatio).toLocaleString()}×</span></div>
+        <div class="trace-cell"><span class="trace-k">剩余预算 max_tokens</span><span class="trace-v ${state.bad ? "rust" : ""}">${state.bad ? `${cot.leakedBudget} (示意P_len=8192)` : cot.rem}</span></div>
+      </div>
+    `;
+
+    const sn = SNIPPETS.timeline_code;
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>64K 中断策略模拟器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>中断位置 k <span>${cot.k / 1024}K tokens</span></label>
+            <div class="btn-row">${[8192, 16384, 32768, 49152].map((v) => `<button class="mini-btn slate ${state.interruptK === v ? "active" : ""}" data-k="${v}">${v / 1024}K</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>处理策略 <span>${stratLabel}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.strategy === "A" ? "rust active" : ""}" data-strat="A">A: 等完成</button>
+              <button class="mini-btn ${state.strategy === "B" ? "rust active" : ""}" data-strat="B">B: 丢弃重来</button>
+              <button class="mini-btn terra ${state.strategy === "C" ? "active" : ""}" data-strat="C">C/D: 续传</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>NCCL 双缓冲参数</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>update_weights_bucket_mb <span>${state.bucketMB} MB</span></label>
+            <div class="btn-row">${[512, 1024, 2048, 4096].map((v) => `<button class="mini-btn terra ${state.bucketMB === v ? "active" : ""}" data-bk="${v}">${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>发送者数 num_senders <span>${state.numSenders === 1 ? "1 (流水线)" : ">1 (顺序等待)"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.numSenders === 1 ? "active" : ""}" data-snd="1">num_senders = 1</button>
+              <button class="mini-btn rust ${state.numSenders === 2 ? "active" : ""}" data-snd="2">num_senders &gt; 1</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <div class="rc-header sage"><span>双缓冲与预算骨架</span></div>
+        <div class="rc-body">
+          <div class="code-win">
+            ${renderCodeHead(sn)}
+            ${sn.lines.map((item, i) => `<div class="code-line ${[2, 5, 8].includes(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => { state.interruptK = Number(b.getAttribute("data-k")); render(); }));
+    document.querySelectorAll("[data-strat]").forEach((b) => b.addEventListener("click", () => { state.strategy = b.getAttribute("data-strat"); render(); }));
+    document.querySelectorAll("[data-bk]").forEach((b) => b.addEventListener("click", () => { state.bucketMB = Number(b.getAttribute("data-bk")); render(); }));
+    document.querySelectorAll("[data-snd]").forEach((b) => b.addEventListener("click", () => { state.numSenders = Number(b.getAttribute("data-snd")); render(); }));
+  }
+
+  function renderLedgerView() {
+    const adm = computeAdmissionMetrics(state.currentStep, state.promptStep, state.minStep, state.maxStep, state.threshold, state.admitStrat);
+    const trace = computeIsTrace(state.isMode, state.isThresh);
+
+    const verdictMap = {
+      ADMIT: { text: "准入训练", cls: "sage", fill: "#778F7A" },
+      EVICT: { text: "DROP 驱逐", cls: "rust", fill: "#91381E" },
+      WAIT:  { text: "WAIT 刹车", cls: "terra", fill: "#B5765C" },
+    }[adm.verdict];
+
+    const modeName = {
+      decoupled_none: "Decoupled + 无 IS (默认)",
+      decoupled_token: "Decoupled + Token IS",
+      decoupled_seq: "Decoupled + Sequence IS",
+      bypass: "Bypass (old = rollout)",
+    }[state.isMode];
+
+    document.getElementById("canvas-l0").textContent = "KV 已统一新权重，rollout_log_probs 仍分段；三本账分家";
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${verdictMap.cls}">${verdictMap.text} (span=${adm.admitSpan})</span>`,
+      `<span class="badge slate">traj_span=${adm.trajectorySpans}</span>`,
+      `<span class="badge">stale=${adm.trajectoryStaleness} / worst=${adm.trajectoryStalenessWorst}</span>`,
+      `<span class="badge terra">${modeName}</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：s=${adm.currentStep}, p=${adm.promptStep} 时准入 span=${adm.admitSpan} (${adm.strategy === "drop" ? ">" : ">="}${adm.threshold} 触发)；drop 与 wait 存在 > 与 >= 的语义错位。`;
+
+    const svg = `
+      <svg viewBox="0 0 880 436" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-l" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          <marker id="arr-lt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+        </defs>
+
+        <!-- Top Physical Spliced Trajectory Grid -->
+        <rect x="10" y="8" width="860" height="202" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="22" y="28" font-size="11.2" font-weight="700" fill="#172B1C">拼接轨迹物理张量布局（总长 65K = Prompt 1K + Response [1, 65536] · 断点 k 未落盘）</text>
+        <text x="208" y="45" text-anchor="middle" font-size="9.2" font-weight="700" fill="#4D6552">Prompt 1K</text>
+        <text x="404" y="45" text-anchor="middle" font-size="9.2" font-weight="700" fill="#4D6552">前缀 1..32K (采样自 θ_12, v=12)</text>
+        <text x="694" y="45" text-anchor="middle" font-size="9.2" font-weight="700" fill="#4D6552">后缀 32K..64K (采样自 θ_13, v+1)</text>
+
+        <!-- Splice point vertical dashed guide (behind unified bars so text stays 100% unobstructed) -->
+        <line x1="554" y1="48" x2="554" y2="194" stroke="#91381E" stroke-width="2" stroke-dasharray="4 3"/>
+
+        <!-- Row 1: token_ids -->
+        <g class="fx-node fx-active" data-node-id="lg-tok" data-tip="${regTip("lt_tok", "token_ids", [["dtype / shape", "int64 总长 65K (1K+64K)"], ["来源", "prompt + 前缀 + 后缀拼接"]])}">
+          <text x="22" y="72" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">token_ids</text>
+          <rect x="164" y="54" width="88" height="28" rx="4" fill="#E4E8DE" stroke="#829C84"/>
+          <text x="208" y="72" text-anchor="middle" font-size="9.2" fill="#172B1C">prompt_ids</text>
+          <rect x="256" y="54" width="294" height="28" rx="4" fill="#768C98"/>
+          <text x="403" y="72" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">prefix token_ids (θ_12)</text>
+          <rect x="558" y="54" width="294" height="28" rx="4" fill="#778F7A"/>
+          <text x="705" y="72" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">suffix token_ids (θ_13)</text>
+        </g>
+
+        <!-- Row 2: KV Cache -->
+        <g class="fx-node fx-active" data-node-id="lg-kv" data-tip="${regTip("lt_kv", "KV Cache (推理侧)", [["dtype / 体积", "bf16 · 20.0 GiB @64K resp"], ["版本", "re-prefill 后全段统一 θ_13"]])}">
+          <text x="22" y="109" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">KV cache</text>
+          <rect x="164" y="91" width="688" height="28" rx="4" fill="#778F7A" stroke="#617764"/>
+          <text x="508" y="109" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">全段统一由最新权重 θ_13 重算（旧 θ_12 KV 已随 pause 清空）</text>
+        </g>
+
+        <!-- Row 3: rollout_log_probs -->
+        <g class="fx-node fx-active" data-node-id="lg-rlp" data-tip="${regTip("lt_rlp", "rollout_log_probs", [["dtype / shape", "fp32 response [1, 65536]"], ["关键事实", "前缀保留 θ_12，不因 re-prefill 覆写"]])}">
+          <text x="22" y="146" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#91381E">rollout_logp</text>
+          <rect x="164" y="128" width="88" height="28" rx="4" fill="#EBECE4" stroke="#D9DFD2"/>
+          <text x="208" y="146" text-anchor="middle" font-size="9" fill="#4D6552">N/A</text>
+          <rect x="256" y="128" width="294" height="28" rx="4" fill="#B5765C"/>
+          <text x="403" y="146" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">旧版本 logp(θ_12) · 未覆写</text>
+          <rect x="558" y="128" width="294" height="28" rx="4" fill="#778F7A"/>
+          <text x="705" y="146" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">新版本 logp(θ_13) · 追加</text>
+        </g>
+
+        <!-- Row 4: old_log_probs -->
+        <g class="fx-node fx-active" data-node-id="lg-olp" data-tip="${regTip("lt_olp", "old_log_probs", [["当前模式", modeName], ["separate_async", "local_trigger_step=0 时 CPU 锚定"]])}">
+          <text x="22" y="183" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">old_logp</text>
+          <rect x="164" y="165" width="88" height="28" rx="4" fill="#EBECE4" stroke="#D9DFD2"/>
+          <text x="208" y="183" text-anchor="middle" font-size="9" fill="#4D6552">N/A</text>
+          ${state.isMode === "bypass" ? `
+            <rect x="256" y="165" width="294" height="28" rx="4" fill="#91381E"/>
+            <text x="403" y="183" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">Bypass 直接别名 = θ_12 (混版!)</text>
+            <rect x="558" y="165" width="294" height="28" rx="4" fill="#91381E"/>
+            <text x="705" y="183" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">Bypass 直接别名 = θ_13</text>
+          ` : `
+            <rect x="256" y="165" width="596" height="28" rx="4" fill="#768C98"/>
+            <text x="554" y="183" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">训练侧单套锚定权重重算整条序列（separate_async 周期内 CPU 锚定）</text>
+          `}
+        </g>
+
+        <!-- Splice point pill -->
+        <rect x="500" y="196" width="108" height="16" rx="4" fill="#91381E"/>
+        <text x="554" y="207" text-anchor="middle" font-size="8.8" font-weight="700" fill="#FFFFFF">断点 k 未存字段</text>
+
+        <!-- Bottom Three-Ledger Routing -->
+        <rect x="10" y="224" width="860" height="204" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="22" y="244" font-size="11.2" font-weight="700" fill="#0C1E11">三本账分流：准入看 prompt_step · 监控看 min/max · IS 只吃 logp</text>
+
+        <!-- Lane 1: Sample Admission -->
+        <g class="fx-node fx-active" data-node-id="lg-admit" data-tip="${regTip("lt_ad", "样本级准入", [["公式", "span = s - p + 1"], ["drop 阈值", `span > ${adm.threshold}`], ["wait 阈值", `span >= ${adm.threshold}`]])}">
+          <rect x="24" y="258" width="194" height="44" rx="7" fill="#E7EAE1" stroke="#829C84" stroke-width="1.5"/>
+          <text x="121" y="277" text-anchor="middle" font-size="10.6" font-weight="700" fill="#172B1C">账本3 · prompt_global_steps</text>
+          <text x="121" y="293" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">p=${adm.promptStep}, s=${adm.currentStep}</text>
+          <path d="M 218 280 L 256 280" stroke="#849D87" stroke-width="2.2" marker-end="url(#arr-l)"/>
+          <rect x="258" y="258" width="332" height="44" rx="7" fill="#EBECE4" stroke="#748B76" stroke-width="1.5"/>
+          <text x="424" y="277" text-anchor="middle" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">span = ${adm.currentStep} - ${adm.promptStep} + 1 = ${adm.admitSpan}  (T=${adm.threshold})</text>
+          <text x="424" y="293" text-anchor="middle" font-size="9.3" fill="#4D6552">drop: ${adm.admitSpan}&gt;${adm.threshold} (${adm.dropEvicted ? "驱逐" : "放行"}) · wait: ${adm.admitSpan}&gt;=${adm.threshold} (${adm.waitStalled ? "刹车" : "放行"})</text>
+          <path d="M 590 280 L 628 280" stroke="#B5765C" stroke-width="2.2" marker-end="url(#arr-lt)"/>
+          <rect x="630" y="258" width="224" height="44" rx="7" fill="${verdictMap.fill}"/>
+          <text x="742" y="277" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">${verdictMap.text}</text>
+          <text x="742" y="293" text-anchor="middle" font-size="9.2" fill="#F8ECE6">策略=${adm.strategy} · 优先训最老组</text>
+        </g>
+
+        <!-- Lane 2: Trajectory Monitoring -->
+        <g class="fx-node fx-active" data-node-id="lg-span" data-tip="${regTip("lt_sp", "轨迹级监控指标", [["trajectory_spans", `${adm.trajectorySpans}`], ["staleness", `(s-1)-max = ${adm.trajectoryStaleness}`], ["staleness_worst", `(s-1)-min = ${adm.trajectoryStalenessWorst}`]])}">
+          <rect x="24" y="314" width="194" height="44" rx="7" fill="#E7EAE1" stroke="#829C84" stroke-width="1.5"/>
+          <text x="121" y="333" text-anchor="middle" font-size="10.6" font-weight="700" fill="#172B1C">账本2 · min/max_global_steps</text>
+          <text x="121" y="349" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">min=${adm.minStep}, max=${adm.maxStep}</text>
+          <path d="M 218 336 L 256 336" stroke="#849D87" stroke-width="2.2" marker-end="url(#arr-l)"/>
+          <rect x="258" y="314" width="332" height="44" rx="7" fill="#EBECE4" stroke="#768C98" stroke-width="1.5"/>
+          <text x="424" y="333" text-anchor="middle" font-size="10.2" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">spans=${adm.trajectorySpans} · stale=${adm.trajectoryStaleness} · worst=${adm.trajectoryStalenessWorst}</text>
+          <text x="424" y="349" text-anchor="middle" font-size="9.3" fill="#4D6552">最新可用权重 = s - 1 = ${adm.currentStep - 1}（不参与准入淘汰）</text>
+          <path d="M 590 336 L 628 336" stroke="#849D87" stroke-width="2.2" marker-end="url(#arr-l)"/>
+          <rect x="630" y="314" width="224" height="44" rx="7" fill="#768C98"/>
+          <text x="742" y="333" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">仅写入监控指标</text>
+          <text x="742" y="349" text-anchor="middle" font-size="9.2" fill="#EAF0F2">trainer_base.py#L1902-L1929</text>
+        </g>
+
+        <!-- Lane 3: Token IS/RS -->
+        <g class="fx-node fx-active" data-node-id="lg-is" data-tip="${regTip("lt_is", "Token 级 IS / RS", [["seq 原始乘积", trace.seqRawIs.toFixed(2)], ["seq TIS 截断", trace.seqClippedIs.toFixed(2)], ["默认配置", "rollout_is=null, rollout_rs=null"]])}">
+          <rect x="24" y="370" width="194" height="44" rx="7" fill="#E7EAE1" stroke="#B5765C" stroke-width="1.5"/>
+          <text x="121" y="389" text-anchor="middle" font-size="10.6" font-weight="700" fill="#172B1C">账本1 · rollout_log_probs</text>
+          <text x="121" y="405" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#91381E">无 per-token 版本</text>
+          <path d="M 218 392 L 256 392" stroke="#B5765C" stroke-width="2.2" marker-end="url(#arr-lt)"/>
+          <rect x="258" y="370" width="332" height="44" rx="7" fill="${state.bad || state.isMode === "decoupled_seq" || state.isMode === "bypass" ? "#F1E5DF" : "#EBECE4"}" stroke="${state.bad || state.isMode === "decoupled_seq" || state.isMode === "bypass" ? "#91381E" : "#B5765C"}" stroke-width="1.5"/>
+          <text x="424" y="389" text-anchor="middle" font-size="10.2" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">${state.isMode === "decoupled_seq" ? `seq exp(ΣΔ=${trace.sumLogRatio.toFixed(2)})=${trace.seqRawIs.toFixed(2)} -> ${trace.seqClippedIs.toFixed(2)}` : (state.isMode === "bypass" ? "ratio = π_θ / π_mix (跳过 IS 校正)" : `token TIS <= ${state.isThresh.toFixed(1)} · detach()`)}</text>
+          <text x="424" y="405" text-anchor="middle" font-size="9.2" fill="${state.bad ? "#91381E" : "#4D6552"}">${state.bad ? "不可修：状态分布偏移 / GRPO基线 / bypass KL" : "先 KL → 再 IS/RS → 最后 Advantage"}</text>
+          <path d="M 590 392 L 628 392" stroke="#B5765C" stroke-width="2.2" marker-end="url(#arr-lt)"/>
+          <rect x="630" y="370" width="224" height="44" rx="7" fill="${state.isMode === "decoupled_seq" || state.isMode === "bypass" ? "#91381E" : "#B5765C"}"/>
+          <text x="742" y="389" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">pg_losses * is_w</text>
+          <text x="742" y="405" text-anchor="middle" font-size="9.2" fill="#F8ECE6">RS 置 0 response_mask</text>
+        </g>
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    // Concrete numerical trace table (示意数据, all logp <= 0)
+    document.getElementById("canvas-extra").innerHTML = `
+      <table class="data-table" aria-label="4-token 拼接轨迹数值追踪（示意数据）">
+        <thead>
+          <tr>
+            <th>Token 位置 (示意数据)</th>
+            <th>来源段</th>
+            <th>rollout_logp</th>
+            <th>old_logp</th>
+            <th>log_ratio</th>
+            <th>Token TIS</th>
+            <th>RS k2≤0.5 (示意)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${trace.rows.map((r) => `
+            <tr class="${!r.rsKeep && state.bad ? "hl-rust" : ""}">
+              <td>${esc(r.pos)}</td>
+              <td>${esc(r.seg)}</td>
+              <td>${r.rolloutLogp.toFixed(2)}</td>
+              <td>${r.oldLogp.toFixed(2)}</td>
+              <td>${r.logRatio >= 0 ? "+" : ""}${r.logRatio.toFixed(2)}</td>
+              <td>${state.isMode === "decoupled_seq" ? `${trace.seqClippedIs.toFixed(2)} (seq)` : r.tokenIs.toFixed(2)}</td>
+              <td>${r.k2.toFixed(3)} / ${r.rsKeep ? "1" : "0 (剔除)"}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    `;
+
+    const sn = SNIPPETS.ledger_code;
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>版本准入与步差调节</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>当前训练步 global_steps (s) <span>${state.currentStep}</span></label>
+            <input type="range" id="sl-s" min="13" max="22" step="1" value="${state.currentStep}">
+          </div>
+          <div class="slider-row">
+            <label>派发步 prompt_global_steps (p) <span>${state.promptStep}</span></label>
+            <input type="range" id="sl-p" min="8" max="12" step="1" value="${state.promptStep}">
+          </div>
+          <div class="slider-row">
+            <label>准入阈值 max_off_policy_threshold <span>${state.threshold}</span></label>
+            <div class="btn-row">${[4, 8, 12].map((v) => `<button class="mini-btn slate ${state.threshold === v ? "active" : ""}" data-th="${v}">T=${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>准入策略 max_off_policy_strategy <span>${state.admitStrat}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn terra ${state.admitStrat === "drop" ? "active" : ""}" data-as="drop">drop (span &gt; T)</button>
+              <button class="mini-btn terra ${state.admitStrat === "wait" ? "active" : ""}" data-as="wait">wait (span &gt;= T)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>IS / Bypass 口径切换</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn ${state.isMode === "decoupled_none" ? "active" : ""}" data-im="decoupled_none">无IS(默认)</button>
+            <button class="mini-btn slate ${state.isMode === "decoupled_token" ? "active" : ""}" data-im="decoupled_token">Token IS</button>
+            <button class="mini-btn rust ${state.isMode === "decoupled_seq" ? "active" : ""}" data-im="decoupled_seq">Seq IS</button>
+            <button class="mini-btn rust ${state.isMode === "bypass" ? "active" : ""}" data-im="bypass">Bypass</button>
+          </div>
+          <div class="code-win">
+            ${renderCodeHead(sn)}
+            ${sn.lines.map((item, i) => `<div class="code-line ${[2, 6, 8].includes(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("sl-s").addEventListener("input", (e) => { state.currentStep = Number(e.target.value); render(); });
+    document.getElementById("sl-p").addEventListener("input", (e) => { state.promptStep = Number(e.target.value); render(); });
+    document.querySelectorAll("[data-th]").forEach((b) => b.addEventListener("click", () => { state.threshold = Number(b.getAttribute("data-th")); render(); }));
+    document.querySelectorAll("[data-as]").forEach((b) => b.addEventListener("click", () => { state.admitStrat = b.getAttribute("data-as"); render(); }));
+    document.querySelectorAll("[data-im]").forEach((b) => b.addEventListener("click", () => { state.isMode = b.getAttribute("data-im"); render(); }));
+  }
+
+  function renderPitfallView() {
+    const f = FAULTS[state.faultIdx];
+    const catName = { hard_error: "硬错误/死锁", silent_shift: "静默漂移", status_gap: "边界/未实现" };
+    const catCls = { hard_error: "rust", silent_shift: "terra", status_gap: "lav" };
+
+    document.getElementById("canvas-l0").textContent = `故障注入：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${catCls[f.cat]}">${catName[f.cat]}</span>`,
+      `<span class="badge slate">${esc(f.status)}</span>`,
+      `<span class="badge">命中: ${f.target.join(", ")}</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：${f.combo} — ${f.fix}`;
+
+    const hitEdges = [];
+    if (f.target.includes("gate") && f.target.includes("vllm")) hitEdges.push("e-gate-vllm");
+    if (f.target.includes("ckpt") && f.target.includes("nccl")) hitEdges.push("e-ckpt-nccl");
+    if (f.target.includes("client") && f.target.includes("vllm")) hitEdges.push("e-client-gate", "e-gate-vllm");
+    if (f.target.includes("kv") && f.target.includes("vllm")) hitEdges.push("e-vllm-kv");
+    if (f.target.includes("corr") && f.target.includes("loss")) hitEdges.push("e-corr-loss");
+    if (f.target.includes("client") && f.target.includes("tq")) hitEdges.push("e-client-tq");
+
+    document.getElementById("canvas-stage").innerHTML = renderTopologySvg(f.target, [], hitEdges, f.cat);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:8px;background:#EBECE4;border:1.5px solid ${f.cat === "hard_error" ? "#91381E" : (f.cat === "silent_shift" ? "#B5765C" : "#9489A6")};font-size:11.6px;color:#172B1C">
+        <span class="mute-hide" style="min-width:0"><b style="color:${f.cat === "hard_error" ? "#91381E" : "#172B1C"}">机制：</b>${esc(f.reason)}</span>
+        <span style="font-family:var(--font-mono);font-size:10.2px;color:#4D6552;font-weight:700;white-space:nowrap;flex-shrink:0">${esc(f.status)} · ${esc(f.target.join("+"))}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.file)} ↗</a>
+      </div>
+    `;
+
+    const groups = ["hard_error", "silent_shift", "status_gap"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>点击注入源码故障（${FAULTS.length} 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : ""}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${esc(it.status)}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>实现状态边界总览</span></div>
+        <div class="rc-body">
+          <div class="status-grid">
+            <div class="status-box"><b>V1 异步续传与准入</b><code>当前实现 (默认)</code></div>
+            <div class="status-box"><b>IS / RS 校正</b><code>已实现 (默认 null)</code></div>
+            <div class="status-box unimpl"><b>per-token 版本 / 断点 k</b><code>未实现字段</code></div>
+            <div class="status-box unimpl"><b>前缀 logp 覆写 / CheckpointEngineWithCache</b><code>未在默认路径启用</code></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({ title: sel.combo, kv: [["分类", catName[sel.cat]], ["实现状态", sel.status], ["命中节点", sel.target.join(", ")]], text: sel.reason, fix: sel.fix, url: sel.url, file: sel.file });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const n = ARCH_NODES.find((x) => x.id === id);
+        if (!n) return;
+        openDrawer({ title: n.label, kv: [["平面", n.plane.toUpperCase()], ["实现状态", n.status], ["接口", n.micro], ["定位", n.file]], text: n.detail, url: n.url, file: n.file, drillView: n.drillView, drillLabel: n.drillLabel });
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "theater") renderTheaterView();
+    else if (state.view === "timeline") renderTimelineView();
+    else if (state.view === "ledger") renderLedgerView();
+    else renderPitfallView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "theater" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "theater" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "theater" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
