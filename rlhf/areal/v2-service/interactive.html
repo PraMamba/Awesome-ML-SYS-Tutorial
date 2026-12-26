@@ -1,0 +1,2181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AReaL V2 微服务化与权重更新 · 莫兰迪交互式源码图解</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.48;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 10px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover { border-color: var(--sage-entry); color: var(--ink); background: var(--plate); }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    padding: 5px 12px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .switch-btn {
+    padding: 4px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 2.38fr) minmax(300px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 13px 18px 9px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 64px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 11.5px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 4px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 11.8px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.48;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 3px;
+    white-space: pre;
+    overflow-x: hidden;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 5px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .role-matrix {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5px;
+    background: var(--node-light);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .role-matrix th, .role-matrix td {
+    padding: 4px 5px;
+    text-align: center;
+    border-bottom: 1px solid var(--divider);
+  }
+  .role-matrix th {
+    background: var(--plate);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .role-matrix td:first-child {
+    text-align: left;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .rm-yes { color: var(--sage-solid); font-weight: 700; }
+  .rm-no { color: var(--rust); font-weight: 700; }
+
+  .fault-group-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 2px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_shift { border-left-color: var(--terra); }
+  .fault-item.arch_boundary { border-left-color: var(--lavender); }
+  .fault-item.active {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_shift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.arch_boundary.active {
+    background: #EAE7EF;
+    border-color: var(--lavender);
+    color: #3E364D;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_shift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.arch_boundary { background: var(--lavender); color: #FFFFFF; }
+
+  .kv-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .kv-box {
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    padding: 6px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .kv-box .k { font-size: 10.5px; color: var(--ink-sub); font-weight: 700; }
+  .kv-box .v { font-family: var(--font-mono); font-size: 12px; color: var(--ink-deep); font-weight: 700; }
+  .kv-box.rust { border-color: var(--rust); background: #F4EAE6; }
+  .kv-box.rust .v { color: var(--rust); }
+  .kv-box.sage { border-color: var(--sage-entry); background: #E9EFEA; }
+
+  .trace-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    font-size: 11px;
+  }
+  .trace-tag {
+    font-weight: 700;
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .trace-chip {
+    font-family: var(--font-mono);
+    font-size: 10.2px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--plate);
+    color: var(--ink-deep);
+    border: 1px solid var(--divider);
+  }
+  .trace-chip.terra { background: #F1E5DF; color: #7D4B37; border-color: #C68E74; }
+  .trace-chip.sage { background: #E4ECE5; color: #172B1C; border-color: #829C84; }
+  .trace-chip.rust { background: #F4EAE6; color: #91381E; border-color: #91381E; }
+  .trace-arr { color: var(--sage); font-weight: 700; }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 18px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 16px;
+    text-align: center;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3.2px !important;
+  }
+  .kv-box.code-linked {
+    border-color: var(--rust) !important;
+    background: #F4EAE6 !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.4; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 400px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 12px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+  .drawer-body {
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1100px) {
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../../index.html">← 总览</a>
+    <span class="tb-pill">AReaL V2 · f289b989</span>
+    <h1>微服务化与权重更新图解</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="service">微服务折叠剧场</button>
+    <button class="tab-btn" data-view="dispatch">5D 分发与启动时序</button>
+    <button class="tab-btn" data-view="weight">权重更新对照</button>
+    <button class="tab-btn" data-view="boundary">共存边界沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="在同画布暴露真实源码痛点、死锁与错配">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验看图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">V2 把引擎对象边界拆成跨进程服务边界</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>路由/推理计算</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>Guard/Worker/存储</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>核心控制/焦点流</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>死锁/错配/瓶颈</span>
+      <span class="lg"><i class="sw dash"></i>空信封/等待气泡</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="右侧控制轨"></aside>
+</main>
+
+<div class="summary-wrap">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：V2 改变的是引擎对象所有权边界：rank 归 guard/worker，路由归 router/gateway，分发归 data_proxy，权重更新拆成控制面与 awex 数据面。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="源码详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const URLS = {
+    engineApiTrain: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/api/engine_api.py#L32",
+    engineApiInf: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/api/engine_api.py#L551",
+    trainCtrlV1: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/infra/controller/train_controller.py#L197",
+    rolloutCtrlV1: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/infra/controller/rollout_controller.py#L77",
+    guardReuse: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/guard/__main__.py#L7",
+    cliSglang: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/api/cli_args.py#L2319",
+    cliAgentGuard: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/api/cli_args.py#L2414",
+    pyprojectCli: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/pyproject.toml#L191-L192",
+    guardApp: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/infra/rpc/guard/app.py#L270",
+    trainGw: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/gateway/app.py#L29-L62",
+    trainStartup: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/controller/controller.py#L173-L411",
+    infStartup: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/inference_service/controller/controller.py#L332-L520",
+    agentStartup: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/agent_service/controller/controller.py#L120-L194",
+    wuStartup: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/controller/controller.py#L41-L75",
+    trainWorkerThread: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/worker/app.py#L32-L80",
+    trainCtrlFacade: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/controller/controller.py#L676-L717",
+    trainRouter: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/router/state.py#L22",
+    emptyPayload: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/data_proxy/dispatcher.py#L370-L378",
+    fsdpParallel: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/engine/fsdp_utils/parallel.py#L130-L131",
+    fsdpDpHead: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/engine/fsdp_engine.py#L366",
+    infGw: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/inference_service/gateway/app.py#L121-L176",
+    infRouter: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/inference_service/router/app.py#L304",
+    infProxy: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/inference_service/data_proxy/app.py#L618",
+    pauseState: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/inference_service/data_proxy/pause.py#L29-L42",
+    agentPair: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/agent_service/controller/controller.py#L54-L63",
+    agentScale: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/agent_service/controller/controller.py#L231-L307",
+    agentHealth: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/agent_service/controller/controller.py#L540",
+    agentProto: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/agent_service/protocol.py#L26",
+    v1Star: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/engine/fsdp_engine.py#L1466-L1526",
+    v1Chunk: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/api/io_struct.py#L192",
+    wuConnect: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/gateway/app.py#L195-L394",
+    wuDispatch: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/gateway/app.py#L704-L758",
+    wuKv: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/gateway/app.py#L778-L810",
+    wuRankLayout: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/gateway/app.py#L347-L369",
+    wuMasterInf0: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/controller/controller.py#L1108-L1127",
+    wuAwexSend: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/awex/fsdp_adapter.py#L130-L181",
+    wuAwexRecv: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/awex/sglang_adapter.py#L440-L469",
+    wuSglangRank: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/awex/sglang_adapter.py#L391-L392",
+    wuLora400: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/gateway/app.py#L246-L260",
+    wuLoraWindow: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/trainer/rl_trainer.py#L439-L444",
+    dteChecks: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/utils/dte.py#L42-L71",
+    dtePow2: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/awex/delta_config.py#L45",
+    dteFallback: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/weight_update/awex/sglang_adapter.py#L471-L505",
+    verCfgTrain: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/api/cli_args.py#L1450-L1456",
+    verPublish: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/trainer/rl_trainer.py#L596-L607",
+    asController: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/engine/fsdp_engine.py#L2333-L2479",
+    trainerImport: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/trainer/ppo/actor.py#L55",
+    colocateLimit: "https://github.com/inclusionAI/AReaL/blob/f289b989bc5d1930d5c6d592d335e2ffaf8c2f01/areal/v2/training_service/controller/controller.py#L1087-L1091",
+  };
+
+  const SERVICE_NODES = [
+    { id: "driver", plane: "cpu", x: 24, y: 42, w: 146, h: 56, kind: "entry", label: "Controller 门面", micro: "duck-type · _version", url: URLS.asController, file: "fsdp_engine.py#L2333-L2479", detail: "进程内编排者（无 __main__.py）。GatewayTrainController 与 RolloutControllerV2 平行实现 V1 控制器接口，经 as_controller 按 config._version=='v2' 分派。" },
+    { id: "guard", plane: "cpu", x: 198, y: 42, w: 144, h: 56, kind: "sage", label: "Guard 进程管理", micro: "/alloc_ports /fork", url: URLS.guardApp, file: "rpc/guard/app.py#L270", detail: "直接复用 V1 的 areal.infra.rpc.guard。每 rank/节点一个 guard，通过 /set_env 写 NCCL 变量，/fork 出的子进程继承 GPU 与环境变量。", drillView: "dispatch", drillLabel: "查看四服务启动时序" },
+    { id: "gateway", plane: "cpu", x: 370, y: 42, w: 146, h: 56, kind: "terra", label: "Gateway 公开入口", micro: "api_key · SSE · WS", url: URLS.trainGw, file: "gateway/app.py#L29-L62", detail: "接收外部 HTTP/WS 请求，提取 Bearer api_key，向 router 查目标地址并转发到 data_proxy；自身不缓存 worker 拓扑。" },
+    { id: "router", plane: "cpu", x: 544, y: 42, w: 142, h: 56, kind: "slate", label: "Router 注册表", micro: "只查地址不转发流量", url: URLS.trainRouter, file: "router/state.py#L22", detail: "维护 api_key/模型/会话到 data_proxy 地址的映射并探活。训练按 api_key、推理按 6 条分支、Agent 按会话亲和。" },
+    { id: "wu_gw", plane: "cpu", x: 714, y: 42, w: 142, h: 56, kind: "terra", label: "WU Gateway", micro: "/connect /update", url: URLS.wuConnect, file: "weight_update/gateway/app.py#L195-L394", detail: "权重更新唯一独立进程（无 router/data_proxy/worker）。负责收集双方并行元数据、分配反转 Rank 布局并触发更新，张量绝不经手。", drillView: "weight", drillLabel: "打开权重更新对照" },
+
+    { id: "proxy", plane: "cpu", x: 198, y: 132, w: 222, h: 56, kind: "terra", label: "DataProxy 状态与分发", micro: "5D拓扑 / PauseState / 历史", url: URLS.emptyPayload, file: "data_proxy/dispatcher.py#L370-L378", detail: "三服务差异最大的一层：训练按 5D 拓扑切分并合并结果；推理持 PauseState/tokenizer/轨迹；Agent 持每会话历史并与 Worker 1:1 配对。", drillView: "dispatch", drillLabel: "打开 5D 分发网格" },
+    { id: "ver_bus", plane: "cpu", x: 452, y: 132, w: 192, h: 56, kind: "lavender", label: "set_version 广播", micro: "int 权重版 ≠ _version", url: URLS.verPublish, file: "rl_trainer.py#L596-L607", detail: "按 actor→critic→rollout→eval 顺序发布整数权重版本号 global_step+1，同步到各 data_proxy 与 InfBridge，驱动 staleness 预算。", drillView: "boundary", drillLabel: "打开共存边界沙盒" },
+    { id: "wu_kv", plane: "cpu", x: 676, y: 132, w: 180, h: 56, kind: "lavender", label: "KV 元数据交换", micro: "0 Byte 张量过 HTTP", url: URLS.wuKv, file: "weight_update/gateway/app.py#L778-L810", detail: "/weight_meta/{pair}/{key} 在内存中转双方参数名/形状元数据及 colocate CUDA IPC hex 句柄；不含权重张量。", drillView: "weight", drillLabel: "查看握手时序" },
+
+    { id: "t_worker", plane: "gpu", x: 24, y: 282, w: 188, h: 68, kind: "sage", label: "训练 Worker (每 rank)", micro: "Flask多线程→单Engine线程", url: URLS.trainWorkerThread, file: "training_service/worker/app.py#L32-L80", detail: "每 rank 一个独立 HTTP 进程持有 TrainEngine。Flask 并发接请求，但所有引擎方法经 _submit_to_engine_thread 串行入队，保 NCCL 安全。" },
+    { id: "t_nccl", plane: "gpu", x: 240, y: 282, w: 184, h: 68, kind: "terra", label: "组内 NCCL 广播", micro: "DP head→TP/PP/CP", url: URLS.fsdpDpHead, file: "fsdp_engine.py#L366", detail: "HTTP 扇出与 NCCL 集合的拼接点：DP head 收轨迹分片，非 DP head 收空信封进入端点，随后通过 context_and_model_parallel_group 组内广播。", drillView: "dispatch", drillLabel: "演练 8 卡 DP×TP 分发" },
+    { id: "inf_srv", plane: "gpu", x: 452, y: 282, w: 190, h: 68, kind: "slate", label: "SGLang / vLLM Server", micro: "无独立worker · 1:1 Proxy", url: URLS.infStartup, file: "inference_service/controller/controller.py#L332-L520", detail: "inference_service/ 下无 worker/ 目录，外部推理引擎 server 直接顶替 worker，每台 server co-locate 一个 data_proxy。" },
+    { id: "agent_pair", plane: "gpu", x: 670, y: 282, w: 186, h: 68, kind: "slate", label: "Agent _WorkerPair", micro: "成对伸缩 · passthrough", url: URLS.agentPair, file: "agent_service/controller/controller.py#L54-L63", detail: "同一 guard 上先起 Worker 再起 DataProxy 绑定 --worker-addr，成对扩缩容；x-areal-passthrough 区分结构化 turn 与原样透传。" },
+
+    { id: "awex_p2p", plane: "gpu", x: 24, y: 388, w: 400, h: 68, kind: "terra", label: "awex NCCL P2P 数据面直连", micro: "TransferPlanBuilder · R0=infer[0] · 发/收分离", url: URLS.wuAwexSend, file: "awex/fsdp_adapter.py#L130-L181", detail: "worker 从 KV 取回两侧 HF 规范元数据，各自算出本地发送/接收计划并缓存。训练只发、推理只收，经 batch_send_recv + gloo barrier 完成。", drillView: "weight", drillLabel: "模拟 Rank 反转与 4 路径" },
+    { id: "inf_bridge", plane: "gpu", x: 452, y: 388, w: 404, h: 68, kind: "sage", label: "InfBridge 跨版本续生成循环", micro: "abort 保留 token/logprob · 逐 token 记 version", url: URLS.pauseState, file: "data_proxy/pause.py#L29-L42", detail: "权重更新期间 server 中止请求返回 abort；InfBridge 保留已生成 token，待 PauseState 解除后延长 prompt 缩小预算，在新版本上续生成。", drillView: "boundary", drillLabel: "查看断点续生成条带" },
+  ];
+
+  const STEPS = [
+    {
+      id: "s0", title: "_version 经 as_controller 分派", sym: "config._version == 'v2'",
+      active: ["driver", "ver_bus"], context: ["guard", "gateway"], edges: ["e-drv-ver"],
+      snippet: "dispatch", hl: [2, 3, 4], badNote: "混淆 config._version 与权重版本号 int",
+      trace: ["输入: config._version='v2' (默认'v1')", "分派: as_controller()", "输出: PPOActorControllerV2 · self._version=0(int)"],
+      statusTag: "已实现 · 默认仍为 v1",
+      summaryCore: "结论：config._version(str) ≠ 权重版本号(int)",
+      summaryDetail: " — 字符串仅在 as_controller 决定实例化哪代控制器，与 self._version 整数权重号完全无关。",
+    },
+    {
+      id: "s1", title: "训练串行启动：先 guard 后 engine", sym: "scheduling_spec (仅1份)",
+      active: ["driver", "guard", "t_worker"], context: ["proxy"], edges: ["e-drv-guard", "e-guard-tw"],
+      snippet: "startup", hl: [2, 6, 8], badNote: "并行起 data_proxy 会静默降级单卡",
+      trace: ["输入: fsdp:d4t2 (world=8, 1 spec)", "顺序: 8×guard→NCCL env→worker→/initialize", "输出: /topology 返回 (dp=4,tp=2)"],
+      statusTag: "已实现 · 严格串行",
+      summaryCore: "结论：训练拒绝 2-spec · 必须严格串行启动",
+      summaryDetail: " — 先完成全部 rank 的 /initialize 再起 data_proxy，避免 /topology 读未就绪引擎降级单卡。",
+    },
+    {
+      id: "s2", title: "train_batch 经网关查路由入代理", sym: "gateway → router → proxy",
+      active: ["driver", "gateway", "router", "proxy"], context: ["t_worker"], edges: ["e-drv-gw", "e-gw-router", "e-gw-proxy"],
+      snippet: "workerq", hl: [1, 6, 7], badNote: "无单线程队列将引发 CUDA/NCCL 竞争",
+      trace: ["输入: Bearer api_key + 8轨 batch", "路由: ModelRegistry→proxy_addr", "入队: _engine_work_queue.put(Future)"],
+      statusTag: "已实现 · 单线程队列",
+      summaryCore: "结论：网关鉴权 · 路由只回址 · 单引擎线程",
+      summaryDetail: " — gateway 转发、router 不经流量，worker 用单一 EngineWorker 线程串行化 NCCL 调用。",
+    },
+    {
+      id: "s3", title: "HTTP 扇出拼接组内 NCCL 广播", sym: "_scalar_fan_out / empty",
+      active: ["proxy", "t_worker", "t_nccl"], context: ["gateway"], edges: ["e-proxy-tw", "e-tw-nccl"],
+      snippet: "fanout", hl: [4, 5, 7], badNote: "非 DP head 不收空信封会永久卡死",
+      trace: ["输入: 8轨 (示意数据)", "DP head[0,2,4,6]: 2轨/组 · 非head[1,3,5,7]: empty", "输出: 0→1,2→3,4→5,6→7 广播 + _merge_tensors"],
+      statusTag: "已实现 · HTTP+NCCL拼接",
+      summaryCore: "结论：DP Head 收真数据 · 非 Head 收空信封",
+      summaryDetail: " — 全员经 HTTP 扇出进入计算端点，再在组内完成 NCCL 广播并按轨迹下标合并回写。",
+    },
+    {
+      id: "s4", title: "推理折叠：server 顶替 worker", sym: "InfBridge.agenerate",
+      active: ["gateway", "proxy", "inf_srv", "inf_bridge"], context: ["router", "ver_bus"], edges: ["e-gw-proxy", "e-proxy-inf", "e-inf-bridge"],
+      snippet: "infbridge", hl: [2, 6, 9], badNote: "权重更新硬等长尾请求会拖垮吞吐",
+      trace: ["输入: max_new_tokens=96 (示意数据)", "中断: abort@48 tok(v=3) → 剩余48", "输出: tok[0..47]@v3 + tok[48..95]@v4"],
+      statusTag: "已实现 · 仍导入 experimental.openai",
+      summaryCore: "结论：推理无独立 worker · InfBridge 跨版续生成",
+      summaryDetail: " — 每台 SGLang/vLLM 1:1 挂 data_proxy；更新中断后保留已生成前缀在新版本上续跑。",
+    },
+    {
+      id: "s5", title: "Agent 成对伸缩与原样透传", sym: "_WorkerPair + passthrough",
+      active: ["guard", "router", "agent_pair"], context: ["gateway", "proxy"], edges: ["e-guard-agent", "e-router-agent"],
+      snippet: "agent", hl: [2, 6, 8], badNote: "健康监控线程只打 warning 不重启",
+      trace: ["输入: scale_up(1 pair)", "绑定: worker→--worker-addr→proxy", "输出: StreamResponse 标 x-areal-passthrough=1"],
+      statusTag: "已实现 · 监控只告警不重启",
+      summaryCore: "结论：Agent 成对扩缩容 · passthrough 分流",
+      summaryDetail: " — 以 Worker+DataProxy 对为单位扩缩，凭会话亲和与 x-areal-passthrough 分流历史与流式透传。",
+    },
+    {
+      id: "s6", title: "权重更新控制面：KV 与 Rank 反转", sym: "POST /connect (R0=infer[0])",
+      active: ["driver", "wu_gw", "wu_kv"], context: ["inf_srv", "t_worker"], edges: ["e-drv-wugw", "e-wugw-kv"],
+      snippet: "connect", hl: [4, 7, 10], badNote: "LoRA 走 awex 会在入口直接 400 拒绝",
+      trace: ["输入: infer_ws=2 × 2实例, train_ws=4", "计算: total_world_size=8", "输出: infer=R0..3(Master=R0), train=R4..7"],
+      statusTag: "已实现 · awex==0.8.1",
+      summaryCore: "结论：WU Gateway 只握手 · R0 反转至 infer[0]",
+      summaryDetail: " — 仅做并行元数据收集与 KV 中转，Rank 布局与 V1 训练 Rank 0 广播源完全相反。",
+    },
+    {
+      id: "s7", title: "数据面直连：本地计划 + 版本发布", sym: "TransferPlanBuilder + P2P",
+      active: ["wu_kv", "t_worker", "inf_srv", "awex_p2p", "ver_bus"], context: ["wu_gw"], edges: ["e-kv-awex", "e-tw-awex", "e-awex-inf", "e-ver-inf"],
+      snippet: "awex", hl: [2, 5, 8], badNote: "张量若绕道 HTTP 将触发双倍拷贝",
+      trace: ["输入: KV HF 规范 {name:shape,bf16}", "直连: send_ops(R4..7)→recv_ops(R0..3) · HTTP 0B", "输出: set_version(global_step+1)"],
+      statusTag: "已实现 · 静读未实测吞吐",
+      summaryCore: "结论：worker 本地计划 P2P 直连 · HTTP 过 0 B",
+      summaryDetail: " — 两侧各自建本地传输计划直接 NCCL P2P，张量零经手 gateway，完成后顺序广播整数版本号。",
+    },
+  ];
+
+  const SNIPPETS = {
+    dispatch: {
+      label: "areal/engine/fsdp_engine.py",
+      url: URLS.asController,
+      lines: [
+        { code: "@classmethod", nodes: ["driver"] },
+        { code: "def as_controller(cls, config, scheduler):", nodes: ["driver"] },
+        { code: "    if config._version == 'v2':", nodes: ["driver", "ver_bus"] },
+        { code: "        return PPOActorControllerV2(", nodes: ["driver", "guard"] },
+        { code: "            train_engine=cls,", nodes: ["driver"] },
+        { code: "            config=config,", nodes: ["driver", "ver_bus"] },
+        { code: "            scheduler=scheduler)", nodes: ["driver", "guard"] },
+        { code: "    return PPOActorController(", nodes: ["driver"] },
+        { code: "        train_engine=cls, config=config,", nodes: ["driver"] },
+        { code: "        scheduler=scheduler)", nodes: ["driver", "guard"] },
+      ],
+    },
+    startup: {
+      label: "training_service/controller/controller.py",
+      url: URLS.trainStartup,
+      lines: [
+        { code: "if len(cfg.scheduling_spec) != 1:", nodes: ["driver"] },
+        { code: "    raise ValueError('v2 needs 1 spec')", nodes: ["driver"] },
+        { code: "guard_spec.cmd = 'python -m ...guard'", nodes: ["guard"] },
+        { code: "await to_thread(sched.create_workers, job)", nodes: ["guard"] },
+        { code: "# guard0 NCCL port -> /set_env -> /fork", nodes: ["guard", "t_worker"] },
+        { code: "await gather(*[create_engine(a) ...])", nodes: ["t_worker"] },
+        { code: "await gather(*[call(a, '/create_pg')])", nodes: ["t_worker", "t_nccl"] },
+        { code: "await gather(*[call(a, '/initialize')])", nodes: ["t_worker", "proxy"] },
+      ],
+    },
+    workerq: {
+      label: "training_service/worker/app.py",
+      url: URLS.trainWorkerThread,
+      lines: [
+        { code: "def _submit_to_engine_thread(name, fn):", nodes: ["t_worker"] },
+        { code: "    _init_engine_thread()  # 单引擎线程", nodes: ["t_worker"] },
+        { code: "    if _engine_work_queue is None:", nodes: ["t_worker"] },
+        { code: "        raise RuntimeError('no queue')", nodes: ["t_worker"] },
+        { code: "    future = Future()", nodes: ["t_worker"] },
+        { code: "    _engine_work_queue.put((fn, future))", nodes: ["proxy", "t_worker"] },
+        { code: "    return future.result()  # NCCL串行", nodes: ["gateway", "t_worker"] },
+      ],
+    },
+    fanout: {
+      label: "training_service/data_proxy/dispatcher.py",
+      url: URLS.emptyPayload,
+      lines: [
+        { code: "async def _scalar_fan_out(self, body):", nodes: ["proxy"] },
+        { code: "    dp_heads = set(d._topology.dp_heads)", nodes: ["proxy", "t_nccl"] },
+        { code: "    empty = _empty_payload()  # 空信封", nodes: ["proxy"] },
+        { code: "    tasks = [d._do_post(addr, path,", nodes: ["proxy", "t_worker"] },
+        { code: "        body if i in dp_heads else empty)", nodes: ["proxy", "t_worker", "t_nccl"] },
+        { code: "        for i, addr in enumerate(addrs)]", nodes: ["t_worker"] },
+        { code: "    res = await d._gather_validated(tasks)", nodes: ["t_worker", "t_nccl"] },
+        { code: "    return res[dp_heads[0]].content", nodes: ["proxy"] },
+      ],
+    },
+    infbridge: {
+      label: "inf_bridge.py（关联 pause.py）",
+      linkText: "pause.py ↗",
+      url: URLS.pauseState,
+      lines: [
+        { code: "for _ in range(self.max_resubmit_retries):", nodes: ["inf_bridge"] },
+        { code: "    while await self.pause_state.is_paused():", nodes: ["proxy", "inf_bridge"] },
+        { code: "        await asyncio.sleep(self.resubmit_wait)", nodes: ["inf_bridge"] },
+        { code: "    rem = ori_max - len(accum_tokens)", nodes: ["inf_bridge"] },
+        { code: "    self.backend.patch_generation_request(", nodes: ["inf_srv", "inf_bridge"] },
+        { code: "        http_req, req, accum_tokens, rem)", nodes: ["inf_srv", "inf_bridge"] },
+        { code: "    data = await self._send_request(http_req)", nodes: ["inf_srv"] },
+        { code: "    accum_tokens.extend(res.output_tokens)", nodes: ["inf_bridge"] },
+        { code: "    accum_versions.extend([self._version]*n)", nodes: ["ver_bus", "inf_bridge"] },
+      ],
+    },
+    agent: {
+      label: "agent_service/controller/controller.py & worker/app.py",
+      linkText: "protocol.py ↗",
+      url: URLS.agentProto,
+      lines: [
+        { code: "@dataclass", nodes: ["agent_pair"] },
+        { code: "class _WorkerPair:", nodes: ["guard", "agent_pair"] },
+        { code: "    guard_addr; proxy_addr; worker_addr", nodes: ["guard", "agent_pair"] },
+        { code: "# DataProxy 绑 --worker-addr 注册 Router", nodes: ["router", "agent_pair"] },
+        { code: "if isinstance(response, StreamResponse):", nodes: ["agent_pair"] },
+        { code: "    headers[PASSTHROUGH_HEADER] = '1'", nodes: ["agent_pair", "proxy"] },
+        { code: "    return StreamingResponse(body, headers)", nodes: ["gateway", "agent_pair"] },
+        { code: "return {**asdict(resp), 'events': evts}", nodes: ["agent_pair"] },
+      ],
+    },
+    connect: {
+      label: "weight_update/gateway/app.py",
+      url: URLS.wuRankLayout,
+      lines: [
+        { code: "num_engines = len(inference_urls)", nodes: ["wu_gw"] },
+        { code: "total_infer = infer_ws * num_engines", nodes: ["wu_gw", "inf_srv"] },
+        { code: "total_ws = total_infer + train_ws", nodes: ["wu_gw"] },
+        { code: "# 推理占 rank 0..total_infer-1 (R0)", nodes: ["wu_gw", "inf_srv"] },
+        { code: "for i, url in enumerate(inference_urls):", nodes: ["wu_gw", "inf_srv"] },
+        { code: "    post(f'{url}/awex/init_...', rank=i)", nodes: ["wu_gw", "inf_srv"] },
+        { code: "# 训练接在后面 rank total_infer..", nodes: ["wu_gw", "t_worker"] },
+        { code: "for i, url in enumerate(train_urls):", nodes: ["wu_gw", "t_worker"] },
+        { code: "    post(f'{url}/awex/init_...',", nodes: ["wu_gw", "t_worker"] },
+        { code: "         rank=total_infer + i)", nodes: ["wu_kv", "t_worker"] },
+      ],
+    },
+    awex: {
+      label: "weight_update/awex/fsdp_adapter.py",
+      url: URLS.wuAwexSend,
+      lines: [
+        { code: "inf_m, tr_m = fetch_kv_metadata(kv, pair)", nodes: ["wu_kv", "awex_p2p"] },
+        { code: "b = TransferPlanBuilder(inf_w, tr_w, n)", nodes: ["awex_p2p"] },
+        { code: "plan = b.build_local_transfer_plan(", nodes: ["awex_p2p"] },
+        { code: "    inf_m, tr_m, global_transfer_rank=r)", nodes: ["t_worker", "awex_p2p"] },
+        { code: "send_ops, _, _ = nccl_build_send_ops(...)", nodes: ["t_worker", "awex_p2p"] },
+        { code: "batch_send_recv(send_ops, [], blocking=1)", nodes: ["awex_p2p", "inf_srv"] },
+        { code: "dist.barrier(group=self._wu_group_gloo)", nodes: ["awex_p2p"] },
+        { code: "# 完成后顺序 set_version(global_step + 1)", nodes: ["ver_bus"] },
+      ],
+    },
+  };
+
+  const ROLE_MATRIX = [
+    { role: "controller", train: "进程内", inf: "进程内", agent: "进程内", wu: "内嵌类" },
+    { role: "guard", train: "YES", inf: "YES", agent: "YES", wu: "NO" },
+    { role: "router", train: "api_key", inf: "6分支", agent: "会话亲和", wu: "NO" },
+    { role: "gateway", train: "HTTP", inf: "HTTP/SSE", agent: "WS/OAI", wu: "HTTP/KV" },
+    { role: "data_proxy", train: "5D分发", inf: "会话/暂停", agent: "对话历史", wu: "NO" },
+    { role: "worker", train: "每rank", inf: "NO(Server)", agent: "Runnable", wu: "NO" },
+  ];
+
+  const BOUNDARY_FAULTS = [
+    {
+      cat: "hard_error", combo: "V2 训练传入 2-spec 布局",
+      target: ["driver", "guard"], context: ["t_worker"], edges: ["e-drv-guard"],
+      url: URLS.trainStartup,
+      traceLabel: "资源描述校验轨迹：", trace: ["scheduling_spec×2", "len != 1 → ValueError", "合并为单 spec → guard fork"], traceHint: "V1/V2 启动分叉",
+      reason: "GatewayTrainController 明确拒绝 V1 的 2-spec worker/engine 布局，len(cfg.scheduling_spec) != 1 直接抛 ValueError。",
+      fix: "合并为单一 scheduling_spec，由 guard 统一 fork 各角色。",
+    },
+    {
+      cat: "hard_error", combo: "LoRA + mode='awex' 连接",
+      target: ["wu_gw", "awex_p2p"], context: ["wu_kv"], edges: ["e-wugw-kv", "e-kv-awex"],
+      url: URLS.wuLora400,
+      traceLabel: "PEFT 命名错位轨迹：", trace: ["base_model.*.lora_{A,B}", "POST /connect → HTTP 400", "改走 disk + 滑窗(offp+2)"], traceHint: "入口快速失败",
+      reason: "PEFT 暴露 base_model.model.*.{base_layer,lora_A,lora_B}.weight 与推理侧 HF 命名不匹配，gateway 在 /connect 入口直接返回 HTTP 400。",
+      fix: "LoRA 强制走 WeightUpdateMeta.from_disk，并按 max_head_offpolicyness+2 滑窗卸载旧 adapter。",
+    },
+    {
+      cat: "hard_error", combo: "DTE delta 缺 7 项前置条件",
+      target: ["wu_gw", "awex_p2p"], context: ["wu_kv"], edges: ["e-wugw-kv", "e-kv-awex"],
+      url: URLS.dteChecks,
+      traceLabel: "dte.py 前置校验轨迹：", trace: ["enable_delta=True", "缺任一前置 → ValueError", "separation+adamw+megatron+sglang+v2+awex+非LoRA"], traceHint: "默认关闭 opt-in",
+      reason: "dte.py 强制要求 separation + adamw + megatron + sglang + 两侧 v2 + awex + 非 LoRA，缺一即抛 ValueError。",
+      fix: "保持默认关闭，或同时满足全部 7 项前置并设 ppo_n_minibatches=1。",
+    },
+    {
+      cat: "hard_error", combo: "DTE 世界大小非 2 的幂",
+      target: ["awex_p2p"], context: ["t_worker", "inf_srv"], edges: ["e-tw-awex", "e-awex-inf"],
+      url: URLS.dtePow2,
+      traceLabel: "delta_config.py 校验：", trace: ["total_world_size ≠ 2^k", "init_group 抛错", "调整为 2^k · awex==0.8.1"], traceHint: "报错文案滞后写 0.8.0",
+      reason: "delta_config.py 校验世界大小必须为 2^k（且报错文案滞后写 awex==0.8.0，实际 pyproject.toml 锁 0.8.1）。",
+      fix: "调整总 rank 数为 2 的幂，并确认仓外 dte 与 awex==0.8.1 版本。",
+    },
+    {
+      cat: "hard_error", combo: "默认训练控制器传 colocate",
+      target: ["driver", "wu_gw"], context: ["awex_p2p"], edges: ["e-drv-wugw"],
+      url: URLS.colocateLimit,
+      traceLabel: "控制器接线边界：", trace: ["connect_engine(colocate)", "仅接受 awex / disk", "网关已实现 · 默认控制器未接线"], traceHint: "Megatron+SGLang 可用",
+      reason: "虽然 gateway 与 Megatron/SGLang 适配器实现了 colocate CUDA IPC，但 GatewayTrainController.connect_engine 仅接受 awex 或 disk。",
+      fix: "分离部署选 awex，LoRA 选 disk；colocate 需绕过默认 controller 路径。",
+    },
+    {
+      cat: "silent_shift", combo: "data_proxy 与 engine 并行启动",
+      target: ["guard", "proxy", "t_worker"], context: ["driver"], edges: ["e-guard-tw", "e-proxy-tw"],
+      url: URLS.trainStartup,
+      traceLabel: "拓扑发现竞态轨迹：", trace: ["并行 GET /topology", "引擎未 /initialize", "静默降级单卡拓扑"], traceHint: "无异常抛出",
+      reason: "data_proxy 靠调用每个 worker 的 /topology 发现 DP/TP/CP/EP；若引擎未初始化，会静默降级为单卡拓扑。",
+      fix: "保持训练服务严格串行启动顺序，等 /initialize 全返回再起 data_proxy。",
+    },
+    {
+      cat: "silent_shift", combo: "混淆 config._version 与 self._version",
+      target: ["driver", "ver_bus"], context: ["inf_srv", "inf_bridge"], edges: ["e-drv-ver", "e-ver-inf"],
+      url: URLS.verCfgTrain,
+      traceLabel: "InfBridge 跨版本轨迹 (示意)：", trace: ["段1: tok[0..47] @ v=3(int)", "abort / PauseState", "段2: tok[48..95] @ v=4 · _version='v2'(str)"], traceHint: "逐 token 保留 int 版本",
+      reason: "config._version 是 str('v1'/'v2') 选控制器；self._version 是 int 权重版本号，用于 token 戳与 staleness 计算。",
+      fix: "切换微服务改 YAML 的 _version='v2'，追踪数据新鲜度看 set_version(global_step+1)。",
+    },
+    {
+      cat: "silent_shift", combo: "误把 areal train run 当 V2 训练",
+      target: ["driver"], context: ["ver_bus", "guard"], edges: ["e-drv-ver"],
+      url: URLS.pyprojectCli,
+      traceLabel: "CLI 派发轨迹：", trace: ["areal train run (v2.cli)", "importlib 调 driver", "仍按 YAML _version='v1' 运行"], traceHint: "CLI 不经过 controller",
+      reason: "areal CLI 入口虽在 areal.v2.cli，但 areal train run 仅是 importlib 薄派发器，不会改写控制器版本。",
+      fix: "在训练 YAML 显式配置 actor._version='v2' 与 rollout._version='v2'。",
+    },
+    {
+      cat: "silent_shift", combo: "DTE 遇 bf16 动量或首步回退",
+      target: ["t_worker", "awex_p2p"], context: ["inf_srv"], edges: ["e-tw-awex", "e-awex-inf"],
+      url: URLS.dteFallback,
+      traceLabel: "gloo MIN 回退轨迹：", trace: ["AdamW 反演返回 None", "gloo all-reduce(MIN)=0", "整步静默回退稠密 P2P"], traceHint: "自动兜底无报错",
+      reason: "AdamW 反演要求 FP32 解耦优化器状态；任一 rank 返回 None 时经 gloo MIN all-reduce 使整步静默回退稠密传输。",
+      fix: "排查优化器精度与首步锚点间隔 DTE_DELTA_ANCHOR_INTERVAL。",
+    },
+    {
+      cat: "arch_boundary", combo: "Agent 健康监控只告警不重启",
+      target: ["agent_pair", "router"], context: ["guard"], edges: ["e-router-agent"],
+      url: URLS.agentHealth,
+      traceLabel: "监控线程轨迹：", trace: ["后台探活失败", "仅打 logger.warning", "不摘 router · 不重启进程"], traceHint: "只观测不干预",
+      reason: "agent_service/controller/controller.py:540 的后台监控线程发现不健康对时只打 warning，既不重启进程也不从 router 摘除。",
+      fix: "不要把该监控当作自动故障转移，需外部编排或人工 scale_down/scale_up。",
+    },
+    {
+      cat: "arch_boundary", combo: "import areal.trainer 无条件载入 V2",
+      target: ["driver"], context: ["guard", "gateway"], edges: ["e-drv-guard"],
+      url: URLS.trainerImport,
+      traceLabel: "模块导入边界：", trace: ["import areal.trainer", "5算法顶层 import v2", "V1 运行亦载入 training_service"], traceHint: "trainer 层硬依赖",
+      reason: "engine 模块函数内延迟导入 V2，但 trainer 的 5 个算法模块顶层直接 import v2.training_service，哪怕跑 V1 也会加载。",
+      fix: "理解边界：V2 是 trainer 层硬依赖，不是 engine 层硬依赖。",
+    },
+    {
+      cat: "arch_boundary", combo: "三条默认路径与 _version 无关",
+      target: ["inf_srv", "guard"], context: ["driver"], edges: ["e-guard-agent"],
+      url: URLS.cliSglang,
+      traceLabel: "默认即走 V2 三路径：", trace: ["SGLang launch_server", "agent guard 默认命令", "pyproject areal CLI"], traceHint: "两代代码双向咬合",
+      reason: "SGLang launch_server、agent guard 默认命令、areal console script 全仓仅剩 V2 实现，默认即走 V2 代码。",
+      fix: "不能把 V2 视作可删的实验分支，两代代码沿接缝双向咬合。",
+    },
+  ];
+
+  const TRAJ_TOKEN_POOL = [1420, 1180, 960, 840, 760, 680, 620, 540, 490, 440, 390, 340];
+
+  function computeTrainTopology(dp, tp) {
+    const worldSize = dp * tp;
+    const ranks = [];
+    const dpHeads = [];
+    for (let r = 0; r < worldSize; r++) {
+      const dpIdx = Math.floor(r / tp);
+      const tpIdx = r % tp;
+      const isDpHead = tpIdx === 0;
+      if (isDpHead) dpHeads.push(r);
+      const mpGroup = [];
+      for (let t = 0; t < tp; t++) mpGroup.push(dpIdx * tp + t);
+      ranks.push({ rank: r, dpIdx, tpIdx, isDpHead, dpHead: dpIdx * tp, mpGroup });
+    }
+    return { dp, tp, worldSize, dpHeads, nonDpHeads: ranks.filter((x) => !x.isDpHead).map((x) => x.rank), ranks };
+  }
+
+  function partitionTrajectories(dp, numTraj) {
+    const tokens = TRAJ_TOKEN_POOL.slice(0, numTraj);
+    const groups = Array.from({ length: dp }, (_, i) => ({ dpIdx: i, trajs: [], totalTokens: 0 }));
+    tokens.forEach((tok, idx) => {
+      let minG = groups[0];
+      for (let i = 1; i < groups.length; i++) {
+        if (groups[i].totalTokens < minG.totalTokens) minG = groups[i];
+      }
+      minG.trajs.push({ id: idx, tokens: tok });
+      minG.totalTokens += tok;
+    });
+    const maxTok = Math.max(...groups.map((g) => g.totalTokens));
+    const minTok = Math.min(...groups.map((g) => g.totalTokens));
+    const totalTokens = tokens.reduce((a, b) => a + b, 0);
+    return { dp, numTraj, groups, totalTokens, maxTok, minTok, imbalance: minTok > 0 ? maxTok / minTok : 1 };
+  }
+
+  function computeWeightPlan(trainWs, inferWs, numEngines, mode, useLora, maxOffpolicy) {
+    const totalInferRanks = inferWs * numEngines;
+    const totalWorldSize = totalInferRanks + trainWs;
+    const v1NcclGroupSize = totalInferRanks + 1;
+    const loraKeepVersions = maxOffpolicy + 2;
+    const isPowerOf2 = (n) => n > 0 && (n & (n - 1)) === 0;
+
+    const inferRanks = [];
+    for (let e = 0; e < numEngines; e++) {
+      for (let local = 0; local < inferWs; local++) {
+        inferRanks.push({
+          globalRank: e * inferWs + local,
+          engineIdx: e,
+          localRank: local,
+          transferRankParam: e,
+        });
+      }
+    }
+    const trainRanks = [];
+    for (let t = 0; t < trainWs; t++) {
+      trainRanks.push({
+        globalRank: totalInferRanks + t,
+        trainRank: t,
+      });
+    }
+
+    let status = "OK";
+    let errorReason = "";
+    if (useLora && mode === "awex") {
+      status = "HTTP_400";
+      errorReason = "LoRA 禁止走 awex：PEFT 参数名与 HF 错位，gateway 入口直接 400 拒绝";
+    } else if (useLora && mode === "dte_delta") {
+      status = "VALUE_ERROR";
+      errorReason = "DTE delta 要求 use_lora=False，触发 dte.py 硬校验失败";
+    } else if (mode === "dte_delta" && !isPowerOf2(totalWorldSize)) {
+      status = "VALUE_ERROR";
+      errorReason = `DTE 要求总 world_size 为 2 的幂（当前 ${totalWorldSize}）`;
+    }
+
+    const v1R0Fanout = totalInferRanks;
+    const v2PerTrainLinks = Math.max(1, Math.ceil(totalInferRanks / trainWs));
+
+    return {
+      trainWs,
+      inferWs,
+      numEngines,
+      mode,
+      useLora,
+      maxOffpolicy,
+      totalInferRanks,
+      totalWorldSize,
+      v1NcclGroupSize,
+      v1MasterRank: "train[0]",
+      v2MasterRank: "inference[0] (rank 0)",
+      v1R0Fanout,
+      v2PerTrainLinks,
+      gatewayTensorBytes: 0,
+      v1BucketMiB: 1024,
+      loraKeepVersions,
+      isWorldPow2: isPowerOf2(totalWorldSize),
+      status,
+      errorReason,
+      inferRanks,
+      trainRanks,
+    };
+  }
+
+  function computeStartupGantt() {
+    return [
+      {
+        id: "train", name: "训练服务", style: "严格串行", totalUnits: 100, url: URLS.trainStartup,
+        stages: [
+          { label: "guard", s: 0, e: 14, kind: "sage" },
+          { label: "NCCL env", s: 14, e: 24, kind: "entry" },
+          { label: "worker", s: 24, e: 37, kind: "sage" },
+          { label: "engine init", s: 37, e: 55, kind: "terra" },
+          { label: "等/topology就绪", s: 55, e: 70, kind: "bubble" },
+          { label: "router→proxy", s: 70, e: 87, kind: "slate" },
+          { label: "gw+reg", s: 87, e: 100, kind: "entry" },
+        ],
+      },
+      {
+        id: "inf", name: "推理服务", style: "部分并行", totalUnits: 58, url: URLS.infStartup,
+        stages: [
+          { label: "guard", s: 0, e: 16, kind: "sage" },
+          { label: "router ‖ server", s: 16, e: 40, kind: "slate" },
+          { label: "proxy ‖ gateway", s: 40, e: 58, kind: "terra" },
+        ],
+      },
+      {
+        id: "agent", name: "Agent 服务", style: "同步成对", totalUnits: 72, url: URLS.agentStartup,
+        stages: [
+          { label: "guard", s: 0, e: 16, kind: "sage" },
+          { label: "router", s: 16, e: 28, kind: "slate" },
+          { label: "Worker+Proxy 对", s: 28, e: 54, kind: "terra" },
+          { label: "gw+监控", s: 54, e: 72, kind: "lavender" },
+        ],
+      },
+      {
+        id: "wu", name: "权重更新", style: "无 scheduler", totalUnits: 24, url: URLS.wuStartup,
+        stages: [
+          { label: "Popen gw", s: 0, e: 14, kind: "terra" },
+          { label: "/health", s: 14, e: 24, kind: "entry" },
+        ],
+      },
+    ];
+  }
+
+  const ARTICLE_SPEC = {
+    slug: "areal-v2-service",
+    commit: "f289b989bc5d1930d5c6d592d335e2ffaf8c2f01",
+    stats: { pyFiles: 165, loc: 24595, entryMains: 16 },
+    VIEWS: ["service", "dispatch", "weight", "boundary"],
+    SERVICE_NODES,
+    STEPS,
+    SNIPPETS,
+    ROLE_MATRIX,
+    BOUNDARY_FAULTS,
+    URLS,
+  };
+
+  globalThis.__VISUAL_MODEL__ = {
+    ...ARTICLE_SPEC,
+    computeTrainTopology,
+    partitionTrajectories,
+    computeWeightPlan,
+    computeStartupGantt,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "service",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    dp: 4,
+    tp: 2,
+    traj: 8,
+    selRank: 0,
+    tw: 4,
+    iw: 2,
+    ne: 2,
+    wmode: "awex",
+    lora: false,
+    offp: 2,
+    faultIdx: 1,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (ARTICLE_SPEC.VIEWS.includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (q.has("dp") && [2, 4].includes(Number(q.get("dp")))) state.dp = Number(q.get("dp"));
+    if (q.has("tp") && [1, 2, 4].includes(Number(q.get("tp")))) state.tp = Number(q.get("tp"));
+    if (q.has("traj") && [4, 8, 12].includes(Number(q.get("traj")))) state.traj = Number(q.get("traj"));
+    if (q.has("rank")) state.selRank = Math.max(0, Number(q.get("rank")) || 0);
+    if (q.has("tw") && [2, 4, 8].includes(Number(q.get("tw")))) state.tw = Number(q.get("tw"));
+    if (q.has("iw") && [1, 2, 4].includes(Number(q.get("iw")))) state.iw = Number(q.get("iw"));
+    if (q.has("ne") && [1, 2, 4].includes(Number(q.get("ne")))) state.ne = Number(q.get("ne"));
+    if (["awex", "dte_delta", "disk", "colocate"].includes(q.get("wmode"))) state.wmode = q.get("wmode");
+    if (q.get("lora") === "1") state.lora = true;
+    if (q.has("offp") && [0, 2, 4, 8].includes(Number(q.get("offp")))) state.offp = Number(q.get("offp"));
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(BOUNDARY_FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>边界对策：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2300);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function setSummary(core, detail) {
+    document.getElementById("summary-bar").innerHTML = `${esc(core)}<span class="mute-hide">${esc(detail || "")}</span>`;
+  }
+
+  function renderServiceSvg(activeList, contextList, edgeList, faultMode) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edges = [
+      { id: "e-drv-guard", d: "M 170 70 L 198 70" },
+      { id: "e-drv-gw", d: "M 118 98 L 118 114 L 418 114 L 418 98" },
+      { id: "e-drv-ver", d: "M 92 98 L 92 160 L 184 160 L 184 206 L 548 206 L 548 188" },
+      { id: "e-drv-wugw", d: "M 152 98 L 152 108 L 762 108 L 762 98" },
+      { id: "e-gw-router", d: "M 516 70 L 544 70" },
+      { id: "e-gw-proxy", d: "M 443 98 L 443 118 L 309 118 L 309 132" },
+      { id: "e-wugw-kv", d: "M 785 98 L 785 132" },
+      { id: "e-guard-tw", d: "M 224 98 L 224 114 L 58 114 L 58 282" },
+      { id: "e-guard-agent", d: "M 326 98 L 326 114 L 660 114 L 660 264 L 740 264 L 740 282" },
+      { id: "e-router-agent", d: "M 615 98 L 615 114 L 660 114 L 660 264 L 780 264 L 780 282" },
+      { id: "e-proxy-tw", d: "M 244 188 L 244 244 L 118 244 L 118 282" },
+      { id: "e-proxy-inf", d: "M 368 188 L 368 244 L 520 244 L 520 282" },
+      { id: "e-ver-inf", d: "M 548 188 L 548 282" },
+      { id: "e-kv-awex", d: "M 766 188 L 766 244 L 438 244 L 438 416 L 424 416" },
+      { id: "e-tw-nccl", d: "M 212 316 L 240 316" },
+      { id: "e-tw-awex", d: "M 118 350 L 118 388" },
+      { id: "e-awex-inf", d: "M 380 388 L 380 368 L 484 368 L 484 350" },
+      { id: "e-inf-bridge", d: "M 547 350 L 547 388" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? (faultMode ? "#91381E" : "#B5765C") : "#849D87";
+      const markerId = on ? (faultMode ? "arr-fault" : "arr-on") : "arr-dim";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 1.7}" opacity="${on ? 1 : (faultMode ? 0.16 : 0.28)}" class="${on ? "flow-line" : ""}" marker-end="url(#${markerId})"/>`;
+    }).join("");
+
+    const badBugs = (state.bad && !faultMode) ? [
+      { anchors: ["proxy"], x: 198, y: 196, w: 222, txt: "并行起 proxy → /topology 降级单卡" },
+      { anchors: ["wu_gw", "wu_kv", "awex_p2p"], x: 676, y: 196, w: 180, txt: "LoRA 走 awex → 400 拒绝" },
+      { anchors: ["t_worker"], x: 24, y: 357, w: 188, txt: "无单线程队列 → NCCL 竞争" },
+      { anchors: ["t_nccl"], x: 240, y: 357, w: 184, txt: "漏发空信封 → 广播永久死锁" },
+    ].map((b) => {
+      const isAct = b.anchors.some((id) => activeSet.has(id));
+      const isCtx = !isAct && b.anchors.some((id) => contextSet.has(id));
+      const op = isAct ? 1 : (isCtx ? 0.34 : 0.20);
+      return `
+      <g class="${isAct ? "fault-pulse" : ""}" opacity="${op}">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="20" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 13.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `;
+    }).join("") : "";
+
+    const nodesSvg = SERVICE_NODES.map((n) => {
+      const col = (faultMode && activeSet.has(n.id)) ? PAL.rust : PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet) + (faultMode && activeSet.has(n.id) ? " fault-pulse" : "");
+      const tkey = regTip(`n_${n.id}`, n.label, [["平面", n.plane.toUpperCase()], ["机制", n.micro], ["源码", n.file]]);
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 23}" text-anchor="middle" font-size="11.8" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 42}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 476" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-fault" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="218" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="29" font-size="11.5" font-weight="700" fill="#172B1C">CPU 控制与服务面 · 编排 / 路由 / 状态代理 / 权重握手</text>
+
+        <rect x="10" y="248" width="860" height="218" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="268" font-size="11.5" font-weight="700" fill="#0C1E11">GPU 计算与数据面 · Rank 引擎 / 推理 Server / Agent 对 / awex P2P</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBugs}
+      </svg>
+    `;
+  }
+
+  function renderServiceView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.statusTag)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderServiceSvg(st.active, st.context, st.edges, false);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="trace-strip">
+        <span class="trace-tag">数据流轨迹：</span>
+        ${st.trace.map((t, i) => `<span class="trace-chip ${i === 1 ? "terra" : (i === 2 ? "sage" : "")}">${esc(t)}</span>${i < st.trace.length - 1 ? '<span class="trace-arr">→</span>' : ""}`).join("")}
+      </div>
+    `;
+    setSummary(st.summaryCore, st.summaryDetail);
+
+    const sn = SNIPPETS[st.snippet];
+    const hlSet = new Set(st.hl);
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>分步剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span style="font-size:10px;font-weight:400" class="mute-hide">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          <div class="code-win">
+            <div class="code-head">
+              <span>${esc(sn.label)}</span>
+              <a href="${esc(sn.url)}" target="_blank" rel="noopener noreferrer">${esc(sn.linkText || "真源码 ↗")}</a>
+            </div>
+            ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderDispatchView() {
+    const topo = computeTrainTopology(state.dp, state.tp);
+    const part = partitionTrajectories(state.dp, state.traj);
+    const gantt = computeStartupGantt();
+    const selRank = Math.min(state.selRank, topo.worldSize - 1);
+    const selInfo = topo.ranks[selRank];
+    const selGroup = part.groups[selInfo.dpIdx];
+
+    document.getElementById("canvas-l0").textContent = `fsdp:d${state.dp}t${state.tp} HTTP 扇出与四服务启动时序`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">world_size=${topo.worldSize}</span>`,
+      `<span class="badge terra">DP heads=[${topo.dpHeads.join(",")}]</span>`,
+      `<span class="badge ${state.bad ? "rust" : "slate"}">${state.bad ? "漏发空信封→死锁" : `贪心均衡 ${part.imbalance.toFixed(2)}×`}</span>`,
+    ].join("");
+    if (state.bad) {
+      setSummary(
+        `坏状态：漏发空信封 → 组内 NCCL 死锁`,
+        ` — 只 POST 给 DP head [${topo.dpHeads.join(",")}] 时，非 head [${topo.nonDpHeads.join(",") || "无"}] 不进端点；并行起 data_proxy 会使 /topology 降级单卡。`
+      );
+    } else {
+      setSummary(
+        `结论：贪心切分 ${state.traj} 轨 → ${state.dp} DP Head`,
+        ` — 非 head 收空信封参与组内广播；训练因 /topology 依赖必须严格串行启动。`
+      );
+    }
+
+    const cols = Math.min(4, topo.worldSize);
+    const rows = Math.ceil(topo.worldSize / cols);
+    const cw = 132, ch = rows <= 2 ? 52 : 36, gx = 10, gy = 9;
+    const gridSvg = topo.ranks.map((r) => {
+      const colIdx = r.rank % cols;
+      const rowIdx = Math.floor(r.rank / cols);
+      const x = 22 + colIdx * (cw + gx);
+      const y = 38 + rowIdx * (ch + gy);
+      const gLoad = part.groups[r.dpIdx];
+      const isSel = r.rank === selRank;
+      const inSameMp = selInfo.mpGroup.includes(r.rank);
+
+      let fill = "#EBECE4", stroke = "#9489A6", dash = "4 2", tc = "#2A2433", sc = "#5E556B";
+      if (r.isDpHead) {
+        fill = isSel ? "#B5765C" : "#778F7A";
+        stroke = isSel ? "#7A4C3A" : "#617764";
+        dash = "none";
+        tc = "#FFFFFF";
+        sc = "#F1F1EB";
+      } else if (state.bad) {
+        fill = "#F4EAE6";
+        stroke = "#91381E";
+        dash = "4 2";
+        tc = "#91381E";
+        sc = "#91381E";
+      } else if (inSameMp) {
+        fill = "#E8D5CB";
+        stroke = "#B5765C";
+        dash = "4 2";
+        tc = "#172B1C";
+        sc = "#7D4B37";
+      }
+
+      const payloadTag = r.isDpHead
+        ? `${gLoad.trajs.length}轨·${gLoad.totalTokens}tok`
+        : (state.bad ? "未收POST(缺席)" : "empty_payload");
+      const tk = regTip(`dr_${r.rank}`, `Rank ${r.rank} (DP=${r.dpIdx}, TP=${r.tpIdx})`, [
+        ["角色", r.isDpHead ? "DP Head (收真数据)" : "非 Head (收空信封)"],
+        ["mp_group", `[${r.mpGroup.join(",")}]`],
+        ["轨迹负载", `${gLoad.trajs.length} 条 / ${gLoad.totalTokens} tokens`],
+      ]);
+      return `
+        <g class="fx-node fx-active ${state.bad && !r.isDpHead ? "fault-pulse" : ""}" data-drank="${r.rank}" data-node-id="${r.isDpHead ? "v2_dp_head" : "v2_empty_rank"}" data-tip="${tk}">
+          <rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.5 : 1.6}" stroke-dasharray="${dash}"/>
+          <text x="${x + 9}" y="${y + 16}" font-size="11.2" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">R${r.rank} ${r.isDpHead ? "HEAD" : "TP"}</text>
+          <text x="${x + cw - 8}" y="${y + 16}" text-anchor="end" font-size="9.2" font-family="ui-monospace, monospace" fill="${sc}">DP${r.dpIdx}</text>
+          <text x="${x + 9}" y="${y + ch - 7}" font-size="9.4" font-family="ui-monospace, monospace" font-weight="700" fill="${sc}">${payloadTag}</text>
+        </g>
+      `;
+    }).join("");
+
+    const gridBottom = 38 + rows * (ch + gy) + 6;
+    const ganttTop = Math.max(176, gridBottom + 10);
+    const barLeft = 128, barWidth = 690;
+    const trackH = 38;
+    const ganttRows = gantt.map((svc, idx) => {
+      const y = ganttTop + 34 + idx * trackH;
+      const stagesSvg = svc.stages.map((st) => {
+        const x = barLeft + (st.s / 100) * barWidth;
+        const w = Math.max(36, ((st.e - st.s) / 100) * barWidth - 3);
+        if (st.kind === "bubble") {
+          const bStroke = state.bad ? "#91381E" : "#9489A6";
+          const bFill = state.bad ? "#F4EAE6" : "#EBECE4";
+          const bText = state.bad ? "#91381E" : "#5E556B";
+          return `
+            <rect x="${x}" y="${y + 2}" width="${w}" height="24" rx="5" fill="${bFill}" stroke="${bStroke}" stroke-width="1.6" stroke-dasharray="4 3" class="${state.bad ? "fault-pulse" : ""}"/>
+            <text x="${x + w / 2}" y="${y + 17.5}" text-anchor="middle" font-size="9" font-weight="700" fill="${bText}">${esc(state.bad ? "跳过→降级单卡!" : st.label)}</text>
+          `;
+        }
+        const col = PAL[st.kind];
+        return `
+          <rect x="${x}" y="${y + 2}" width="${w}" height="24" rx="5" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.2"/>
+          <text x="${x + w / 2}" y="${y + 17.5}" text-anchor="middle" font-size="9.4" font-weight="700" fill="${col.text}">${esc(st.label)}</text>
+        `;
+      }).join("");
+      return `
+        <text x="22" y="${y + 14}" font-size="11" font-weight="700" fill="#172B1C">${svc.name}</text>
+        <text x="22" y="${y + 26}" font-size="9.2" fill="#4D6552">${svc.style}</text>
+        ${stagesSvg}
+      `;
+    }).join("");
+
+    const trajIdsText = selGroup.trajs.length <= 4
+      ? `[${selGroup.trajs.map((t) => `T${t.id}`).join(",")}]`
+      : `[${selGroup.trajs.slice(0, 3).map((t) => `T${t.id}`).join(",")},+${selGroup.trajs.length - 3}]`;
+
+    const badGanttNote = state.bad
+      ? `<rect x="444" y="${ganttTop + 12}" width="374" height="19" rx="4" fill="#91381E" class="fault-pulse"/>
+         <text x="631" y="${ganttTop + 24.5}" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">坏状态：若提前并行起 data_proxy → /topology 读未就绪引擎降级单卡</text>`
+      : `<text x="818" y="${ganttTop + 22}" text-anchor="end" font-size="9.8" fill="#4D6552">虚线框 = data_proxy 等待 engine init 气泡</text>`;
+
+    const totalH = ganttTop + 34 + gantt.length * trackH + 14;
+
+    const svg = `
+      <svg viewBox="0 0 880 ${totalH}" xmlns="http://www.w3.org/2000/svg">
+        <text x="22" y="24" font-size="11.5" font-weight="700" fill="#172B1C">物理 Rank 网格 · mesh=(dp=${state.dp}, tp=${state.tp}) · 点击任意 Rank 看组内广播</text>
+        ${gridSvg}
+
+        <rect x="602" y="38" width="256" height="${Math.max(114, gridBottom - 44)}" rx="8" fill="#E7EAE1" stroke="${state.bad ? "#91381E" : "#D9DFD2"}" stroke-width="${state.bad ? 1.8 : 1.3}"/>
+        <text x="618" y="59" font-size="12" font-weight="700" fill="#0C1E11">焦点 Rank ${selInfo.rank}（DP 组 ${selInfo.dpIdx}）</text>
+        <text x="618" y="81" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#996048">广播路径: R${selInfo.dpHead} → [${selInfo.mpGroup.join(",")}]</text>
+        <text x="618" y="102" font-size="9.8" font-family="ui-monospace, monospace" fill="#172B1C">轨迹(示意): ${trajIdsText} (${selGroup.totalTokens}tok)</text>
+        <text x="618" y="123" font-size="10.1" font-weight="700" fill="${state.bad ? "#91381E" : "#4D6552"}">${state.bad ? "死锁：非 head 未收到空信封" : `合并回写: _merge_tensors → [T0..T${state.traj - 1}]`}</text>
+
+        <line x1="18" y1="${ganttTop - 4}" x2="862" y2="${ganttTop - 4}" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="22" y="${ganttTop + 22}" font-size="11.5" font-weight="700" fill="#0C1E11">多轨甘特图 · 四个服务的启动依赖对比（相对时序）</text>
+        ${badGanttNote}
+        ${ganttRows}
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="kv-strip">
+        <div class="kv-box sage"><span class="k">DP Head（真数据 POST）</span><span class="v">[${topo.dpHeads.join(", ")}]</span></div>
+        <div class="kv-box ${state.bad ? "rust" : ""}"><span class="k">非 Head（空信封 POST）</span><span class="v">${topo.nonDpHeads.length ? "[" + topo.nonDpHeads.join(", ") + "]" : "无 (TP=1)"}</span></div>
+        <div class="kv-box"><span class="k">Token 贪心负载比</span><span class="v">${part.maxTok} / ${part.minTok} (${part.imbalance.toFixed(2)}×)</span></div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header sage"><span>5D 拓扑与轨迹微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>并行预设 <span>fsdp:d${state.dp}t${state.tp}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.dp === 4 && state.tp === 2 ? "active" : ""}" data-topo="4,2">d4t2 (8卡)</button>
+              <button class="mini-btn slate ${state.dp === 2 && state.tp === 4 ? "active" : ""}" data-topo="2,4">d2t4 (8卡)</button>
+              <button class="mini-btn slate ${state.dp === 4 && state.tp === 1 ? "active" : ""}" data-topo="4,1">d4t1 (4卡)</button>
+              <button class="mini-btn slate ${state.dp === 2 && state.tp === 2 ? "active" : ""}" data-topo="2,2">d2t2 (4卡)</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>train_batch 轨迹条数 <span>${state.traj} 条</span></label>
+            <div class="btn-row">
+              ${[4, 8, 12].map((v) => `<button class="mini-btn terra ${state.traj === v ? "active" : ""}" data-traj="${v}">${v} 条轨迹</button>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>角色 × 服务矩阵（165 文件 / 24,595 行）</span></div>
+        <div class="rc-body">
+          <table class="role-matrix">
+            <thead><tr><th>角色</th><th>训练</th><th>推理</th><th>Agent</th><th>权重</th></tr></thead>
+            <tbody>
+              ${ROLE_MATRIX.map((r) => `
+                <tr>
+                  <td>${r.role}</td>
+                  <td class="${r.train.startsWith("NO") ? "rm-no" : "rm-yes"}">${r.train}</td>
+                  <td class="${r.inf.startsWith("NO") ? "rm-no" : "rm-yes"}">${r.inf}</td>
+                  <td class="${r.agent.startsWith("NO") ? "rm-no" : "rm-yes"}">${r.agent}</td>
+                  <td class="${r.wu.startsWith("NO") ? "rm-no" : "rm-yes"}">${r.wu}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <div class="rc-header"><span>蒸馏源码锚点</span><span style="font-size:10px;font-weight:400" class="mute-hide">悬停联亮 Rank</span></div>
+        <div class="rc-body">
+          <div class="code-win">
+            <div class="code-head"><span>fsdp_utils/parallel.py & dispatcher.py</span><a href="${URLS.fsdpParallel}" target="_blank" rel="noopener noreferrer">parallel.py ↗</a></div>
+            <div class="code-line hl" data-code-nodes="v2_dp_head,v2_empty_rank"><span class="code-ln">1</span><span>mesh_shape = (dp=${state.dp}, sp=1, tp=${state.tp})</span></div>
+            <div class="code-line" data-code-nodes="v2_dp_head"><span class="code-ln">2</span><span>dp_head = mp_group[0]  # [${topo.dpHeads.join(",")}]</span></div>
+            <div class="code-line hl" data-code-nodes="${topo.nonDpHeads.length ? "v2_empty_rank" : "v2_dp_head"}"><span class="code-ln">3</span><span>body if i in dp_head_set else _empty_payload()</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-drank]").forEach((el) => el.addEventListener("click", () => { state.selRank = Number(el.getAttribute("data-drank")); render(); }));
+    document.querySelectorAll("[data-topo]").forEach((b) => b.addEventListener("click", () => {
+      const [d, t] = b.getAttribute("data-topo").split(",").map(Number);
+      state.dp = d; state.tp = t; state.selRank = 0; render();
+    }));
+    document.querySelectorAll("[data-traj]").forEach((b) => b.addEventListener("click", () => { state.traj = Number(b.getAttribute("data-traj")); render(); }));
+  }
+
+  function renderWeightView() {
+    const wp = computeWeightPlan(state.tw, state.iw, state.ne, state.wmode, state.lora, state.offp);
+    const modeTitle = { awex: "awex NCCL P2P", dte_delta: "awex + DTE 稀疏增量", disk: "disk 共享盘 + LoRA 滑窗", colocate: "colocate CUDA IPC" }[state.wmode];
+    const modeImplStatus = {
+      awex: "已实现 · 分离部署默认",
+      dte_delta: "已落地 · 默认关闭 opt-in (未实测 dte)",
+      disk: "已实现 · LoRA 强制路径",
+      colocate: "网关/Megatron+SGLang已实现 · 默认控制器未接线",
+    }[state.wmode];
+
+    document.getElementById("canvas-l0").textContent = wp.status !== "OK"
+      ? `配置阻断：${wp.status}（${modeTitle}）`
+      : `V1 星形广播 vs V2 Rank 反转（总 ${wp.totalWorldSize} ranks）`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">infer=${wp.totalInferRanks} (${state.ne}×${state.iw}) · train=${state.tw}</span>`,
+      `<span class="badge ${wp.status === "OK" ? (state.wmode === "colocate" || state.wmode === "dte_delta" ? "terra" : "sage") : "rust"}">${wp.status === "OK" ? modeImplStatus : wp.status}</span>`,
+    ].join("");
+    if (wp.status !== "OK") {
+      setSummary(`阻断：${wp.status}`, ` — ${wp.errorReason}。`);
+    } else {
+      setSummary(
+        `结论：R0=infer[0] · Gateway 0 B · 滑窗=${wp.loraKeepVersions}${state.lora ? "" : "(若启用LoRA)"}`,
+        ` — infer 0..${wp.totalInferRanks - 1}，train ${wp.totalInferRanks}..${wp.totalWorldSize - 1}，worker 内直连传输。`
+      );
+    }
+
+    // Left Screen: V1 Star Broadcast
+    const leftInfCount = Math.min(wp.totalInferRanks, 8);
+    const leftInfBoxes = Array.from({ length: leftInfCount }).map((_, i) => {
+      const x = 36 + (i % 4) * 94;
+      const y = 178 + Math.floor(i / 4) * 44;
+      return `
+        <path d="M 104 114 L ${x + 40} ${y - 3}" fill="none" stroke="${state.bad ? "#91381E" : "#849D87"}" stroke-width="${state.bad ? 2.2 : 1.5}" class="flow-line" marker-end="url(#${state.bad ? "wu-arr-rust" : "wu-arr-sage"})"/>
+        <rect x="${x}" y="${y}" width="82" height="32" rx="5" fill="#768C98"/>
+        <text x="${x + 41}" y="${y + 20}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">Inf R${i + 1}</text>
+      `;
+    }).join("");
+
+    const leftExtra = wp.totalInferRanks > 8
+      ? `<text x="220" y="276" text-anchor="middle" font-size="9.5" fill="#4D6552">…共 ${wp.totalInferRanks} 个推理 rank，NCCL 组大小 = ${wp.v1NcclGroupSize}</text>`
+      : `<text x="220" y="276" text-anchor="middle" font-size="9.5" fill="#4D6552">NCCL 组大小 = ${wp.v1NcclGroupSize}（1024 MiB 攒桶）</text>`;
+
+    // Right Screen: V2 Reversed Rank Layout + Control/Data Split
+    const showInf = wp.inferRanks.slice(0, 6);
+    const showTr = wp.trainRanks.slice(0, 6);
+    const infW = Math.min(56, 368 / Math.max(1, showInf.length) - 5);
+    const trW = Math.min(56, 368 / Math.max(1, showTr.length) - 5);
+
+    const v2InfSvg = showInf.map((r, i) => {
+      const x = 468 + i * (infW + 5);
+      const isR0 = r.globalRank === 0;
+      const fill = (state.bad && isR0) ? "#91381E" : (isR0 ? "#B5765C" : "#768C98");
+      return `
+        <g class="fx-node fx-active" data-node-id="v3_infer_rank">
+          <rect x="${x}" y="114" width="${infW}" height="38" rx="5" fill="${fill}" stroke="none"/>
+          <text x="${x + infW / 2}" y="131" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">R${r.globalRank}</text>
+          <text x="${x + infW / 2}" y="145" text-anchor="middle" font-size="8.2" fill="#F1F1EB">${isR0 ? "Master" : `E${r.engineIdx}`}</text>
+        </g>
+      `;
+    }).join("");
+
+    const v2TrSvg = showTr.map((r, i) => {
+      const x = 468 + i * (trW + 5);
+      const targetIdx = i % showInf.length;
+      const tx = 468 + targetIdx * (infW + 5) + infW / 2;
+      const lineCol = wp.status !== "OK" ? "#91381E" : "#B5765C";
+      const arrId = wp.status !== "OK" ? "wu-arr-rust" : "wu-arr-terra";
+      return `
+        <path d="M ${x + trW / 2} 208 L ${tx} 156" fill="none" stroke="${lineCol}" stroke-width="2" class="flow-line" marker-end="url(#${arrId})"/>
+        <g class="fx-node fx-active" data-node-id="v3_train_rank">
+          <rect x="${x}" y="208" width="${trW}" height="38" rx="5" fill="#778F7A" stroke="none"/>
+          <text x="${x + trW / 2}" y="225" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">R${r.globalRank}</text>
+          <text x="${x + trW / 2}" y="239" text-anchor="middle" font-size="8.2" fill="#EDF2EE">T${r.trainRank}</text>
+        </g>
+      `;
+    }).join("");
+
+    const v2Alert = (wp.status !== "OK" || state.bad) ? `
+      <rect x="466" y="254" width="376" height="24" rx="5" fill="#91381E" class="fault-pulse"/>
+      <text x="654" y="270" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">${esc(wp.status !== "OK" ? wp.errorReason : "警示：若按 V1 惯性在 Train R0 申请端口，awex 建组必卡死")}</text>
+    ` : `
+      <text x="654" y="272" text-anchor="middle" font-size="10" font-weight="700" fill="#4D6552">infer: [0..${wp.totalInferRanks - 1}] · train: [${wp.totalInferRanks}..${wp.totalWorldSize - 1}] · 零张量过 gateway</text>
+    `;
+
+    // Bottom 5-step handshake sequence strip
+    const hsSteps = [
+      { n: "01", t: "report_parallelism", s: "推导 num_engines", kind: "entry" },
+      { n: "02", t: "report_weight_meta", s: "HF 命名合并入 KV", kind: "slate" },
+      { n: "03", t: "init_update_group", s: "R0=infer[0] + 计划", kind: "terra" },
+      { n: "04", t: "batch_isend_irecv", s: "存活性握手 + 注册", kind: "sage" },
+      { n: "05", t: "update_weights", s: "P2P 直连 + barrier", kind: "lavender" },
+    ];
+    const hsSvg = hsSteps.map((h, i) => {
+      const x = 24 + i * 170;
+      const col = PAL[h.kind];
+      return `
+        <g class="fx-node fx-active" ${i === 4 ? 'data-node-id="v3_lora_box"' : ""}>
+          <rect x="${x}" y="330" width="152" height="54" rx="7" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.5" stroke-dasharray="${h.kind === "lavender" ? "4 2" : "none"}"/>
+          <text x="${x + 76}" y="352" text-anchor="middle" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="${col.text}">${h.n} ${h.t}</text>
+          <text x="${x + 76}" y="372" text-anchor="middle" font-size="9.5" fill="${col.sub}">${h.s}</text>
+        </g>
+        ${i < hsSteps.length - 1 ? `<path d="M ${x + 152} 357 L ${x + 167} 357" fill="none" stroke="#849D87" stroke-width="2.2" class="flow-line" marker-end="url(#wu-arr-sage)"/>` : ""}
+      `;
+    }).join("");
+
+    const svg = `
+      <svg viewBox="0 0 880 402" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="wu-arr-sage" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          <marker id="wu-arr-terra" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="wu-arr-rust" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+        </defs>
+        <rect x="18" y="14" width="408" height="276" rx="9" fill="#E7EAE1" stroke="${state.bad ? "#91381E" : "#D9DFD2"}" stroke-width="${state.bad ? 2 : 1.5}"/>
+        <text x="34" y="37" font-size="12" font-weight="700" fill="${state.bad ? "#91381E" : "#172B1C"}">左屏 · V1 星形广播（fsdp_engine.py）</text>
+        <text x="34" y="55" font-size="9.8" fill="#4D6552">NCCL Master = Train R0 · 其余训练 rank 拼完即丢</text>
+
+        <rect x="36" y="72" width="136" height="42" rx="6" fill="${state.bad ? "#91381E" : "#B5765C"}"/>
+        <text x="104" y="90" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">Train R0 (单源)</text>
+        <text x="104" y="105" text-anchor="middle" font-size="8.8" fill="#F8ECE6">扇出 ${wp.v1R0Fanout}× ${state.bad ? "网卡瓶颈!" : ""}</text>
+
+        <rect x="196" y="72" width="208" height="42" rx="6" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 2"/>
+        <text x="300" y="90" text-anchor="middle" font-size="10" font-weight="700" fill="#5E556B">Train R1..R${state.tw - 1}（不发推理）</text>
+        <text x="300" y="105" text-anchor="middle" font-size="8.8" fill="#5E556B">仅参与 full_tensor 聚合后丢弃</text>
+
+        ${leftInfBoxes}
+        ${leftExtra}
+
+        <rect x="450" y="14" width="412" height="276" rx="9" fill="#E4E8DE" stroke="${wp.status !== "OK" ? "#91381E" : "#778F7A"}" stroke-width="${wp.status !== "OK" ? 2.2 : 1.5}"/>
+        <text x="466" y="37" font-size="12" font-weight="700" fill="#0C1E11">右屏 · V2 控制/数据分离（${modeTitle}）</text>
+        <text x="466" y="55" font-size="9.8" fill="#4D6552">Master = inference[0] · 每个训练 rank 按计划点对点直发</text>
+
+        <rect x="468" y="68" width="374" height="32" rx="6" fill="#E8E6EC" stroke="#9489A6" stroke-dasharray="4 2"/>
+        <text x="655" y="88" text-anchor="middle" font-size="10" font-weight="700" fill="#2A2433">控制面 weight_update gateway + 内存 KV（仅元数据 · 0 B 张量）</text>
+
+        ${v2InfSvg}
+        ${v2TrSvg}
+        ${v2Alert}
+
+        <line x1="18" y1="300" x2="862" y2="300" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="319" font-size="11" font-weight="700" fill="#0C1E11">V2 控制面握手到数据面直连 5 步时序</text>
+        ${hsSvg}
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="kv-strip">
+        <div class="kv-box ${state.bad ? "rust" : ""}"><span class="k">V1 Rank 0 单源扇出</span><span class="v">${wp.v1R0Fanout} 个推理 rank</span></div>
+        <div class="kv-box sage"><span class="k">V2 单训练 rank 均摊</span><span class="v">~${wp.v2PerTrainLinks} 路 P2P 直连</span></div>
+        <div class="kv-box ${wp.status !== "OK" ? "rust" : ""}" data-node-id="v3_lora_box"><span class="k">${state.lora ? "LoRA 保留滑窗 (disk 卸载)" : "LoRA 保留滑窗 (若启用 LoRA)"}</span><span class="v">${wp.loraKeepVersions} 版 (offp+2)</span></div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>并行规模同步微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>train_world_size <span>${state.tw}</span></label>
+            <div class="btn-row">${[2, 4, 8].map((v) => `<button class="mini-btn ${state.tw === v ? "active" : ""}" data-tw="${v}">Train=${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>infer_world_size (单实例 TP×PP) <span>${state.iw}</span></label>
+            <div class="btn-row">${[1, 2, 4].map((v) => `<button class="mini-btn slate ${state.iw === v ? "active" : ""}" data-iw="${v}">TP×PP=${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>num_engines (推理 URL 副本数) <span>${state.ne}</span></label>
+            <div class="btn-row">${[1, 2, 4].map((v) => `<button class="mini-btn slate ${state.ne === v ? "active" : ""}" data-ne="${v}">${v} 实例</button>`).join("")}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>四条数据路径与 LoRA 约束</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn terra ${state.wmode === "awex" ? "active" : ""}" data-wm="awex">awex P2P</button>
+            <button class="mini-btn terra ${state.wmode === "dte_delta" ? "active" : ""}" data-wm="dte_delta">DTE 增量</button>
+            <button class="mini-btn ${state.wmode === "disk" ? "active" : ""}" data-wm="disk">disk 落盘</button>
+            <button class="mini-btn slate ${state.wmode === "colocate" ? "active" : ""}" data-wm="colocate">colocate IPC</button>
+          </div>
+          <div class="slider-row">
+            <label>use_lora &amp; max_head_offpolicyness <span>${state.lora ? "ON" : "OFF"} · ${state.offp}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.lora ? "rust active" : ""}" id="w-lora">LoRA: ${state.lora ? "ON" : "OFF"}</button>
+              ${[0, 2, 4, 8].map((v) => `<button class="mini-btn ${state.offp === v ? "active" : ""}" data-offp="${v}">offp=${v}</button>`).join("")}
+            </div>
+          </div>
+          <div class="code-win">
+            <div class="code-head"><span>sglang_adapter.py & rl_trainer.py</span><a href="${URLS.wuSglangRank}" target="_blank" rel="noopener noreferrer">sglang_adapter.py ↗</a></div>
+            <div class="code-line hl" data-code-nodes="v3_infer_rank"><span class="code-ln">1</span><span>global_rank = i*per_eng + (pp*tp_size + tp)</span></div>
+            <div class="code-line" data-code-nodes="v3_train_rank"><span class="code-ln">2</span><span>train_global_rank = total_infer_ranks + t</span></div>
+            <div class="code-line hl" data-code-nodes="v3_lora_box"><span class="code-ln">3</span><span>lora_keep_versions = max_head_offpolicyness + 2</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-tw]").forEach((b) => b.addEventListener("click", () => { state.tw = Number(b.getAttribute("data-tw")); render(); }));
+    document.querySelectorAll("[data-iw]").forEach((b) => b.addEventListener("click", () => { state.iw = Number(b.getAttribute("data-iw")); render(); }));
+    document.querySelectorAll("[data-ne]").forEach((b) => b.addEventListener("click", () => { state.ne = Number(b.getAttribute("data-ne")); render(); }));
+    document.querySelectorAll("[data-wm]").forEach((b) => b.addEventListener("click", () => { state.wmode = b.getAttribute("data-wm"); render(); }));
+    document.getElementById("w-lora").addEventListener("click", () => { state.lora = !state.lora; render(); });
+    document.querySelectorAll("[data-offp]").forEach((b) => b.addEventListener("click", () => { state.offp = Number(b.getAttribute("data-offp")); render(); }));
+  }
+
+  function renderBoundaryView() {
+    const f = BOUNDARY_FAULTS[state.faultIdx];
+    const catName = { hard_error: "硬报错", silent_shift: "静默偏移", arch_boundary: "共存边界" };
+
+    document.getElementById("canvas-l0").textContent = `${catName[f.cat]}：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${f.cat === "hard_error" ? "rust" : (f.cat === "silent_shift" ? "terra" : "slate")}">${catName[f.cat]}</span>`,
+      `<span class="badge sage">条目 ${state.faultIdx + 1} / ${BOUNDARY_FAULTS.length}</span>`,
+    ].join("");
+    setSummary(`边界诊断：${f.combo}`, ` — ${f.fix}`);
+
+    document.getElementById("canvas-stage").innerHTML = renderServiceSvg(f.target, f.context || [], f.edges || [], true);
+    const chipStyles = ["background:#768C98;color:#FFF", "background:#91381E;color:#FFF", "background:#778F7A;color:#FFF"];
+    document.getElementById("canvas-extra").innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:7px">
+        <div class="mute-hide" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:8px;background:#EBECE4;border:1.5px solid #91381E;font-size:12px;color:#172B1C">
+          <span><b style="color:#91381E">源码根因：</b>${esc(f.reason)}</span>
+          <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">真源码 ↗</a>
+        </div>
+        <div style="padding:7px 11px;border-radius:8px;background:#E7EAE1;border:1.2px solid #829C84;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px">
+          <span><b>${esc(f.traceLabel)}</b></span>
+          <span style="display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:10.5px;flex-wrap:wrap">
+            ${(f.trace || []).map((t, i) => `<span style="padding:2px 7px;border-radius:4px;${chipStyles[i % chipStyles.length]}">${esc(t)}</span>`).join('<span class="trace-arr">→</span>')}
+          </span>
+          <span style="font-family:var(--font-mono);color:#4D6552" class="mute-hide">${esc(f.traceHint || "")}</span>
+        </div>
+      </div>
+    `;
+
+    const groups = ["hard_error", "silent_shift", "arch_boundary"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>点击注入边界与故障（${BOUNDARY_FAULTS.length} 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${BOUNDARY_FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : ""}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = BOUNDARY_FAULTS[state.faultIdx];
+        render();
+        openDrawer({ title: sel.combo, kv: [["分类", catName[sel.cat]], ["命中组件", sel.target.join(", ")]], text: sel.reason, fix: sel.fix, url: sel.url, file: "GitHub 固定 commit 行号" });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const n = SERVICE_NODES.find((x) => x.id === id);
+        if (!n) return;
+        openDrawer({ title: n.label, kv: [["平面", n.plane.toUpperCase()], ["特征", n.micro], ["定位", n.file]], text: n.detail, url: n.url, file: n.file, drillView: n.drillView, drillLabel: n.drillLabel });
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "service") renderServiceView();
+    else if (state.view === "dispatch") renderDispatchView();
+    else if (state.view === "weight") renderWeightView();
+    else renderBoundaryView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "service" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "service" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "service" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
