@@ -1,0 +1,2431 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ForgeTrain 自研 Kernel 接入契约 · 莫兰迪交互式视觉导读</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.48;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover {
+    border-color: var(--sage-entry);
+    color: var(--ink);
+    background: var(--plate);
+  }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    padding: 4px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 13px 16px 10px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 62px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 7px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 13px;
+    font-size: 11.5px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 12px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 4px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding: 5.5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.6px;
+    line-height: 1.5;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 3px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 6px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.6px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .fault-group-title {
+    font-size: 10.8px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 4px 0 2px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.3px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_drift { border-left-color: var(--terra); }
+  .fault-item.doc_drift { border-left-color: var(--lavender); }
+  .fault-item:not(.active) .fault-pill { opacity: 0.48; }
+  .fault-item.active .fault-pill { opacity: 1; }
+  .fault-item.active {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_drift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.doc_drift.active {
+    background: #EAE7F0;
+    border-color: var(--lavender);
+    color: #3D334D;
+  }
+  .fault-pill {
+    font-size: 9.4px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    transition: opacity 0.25s ease;
+  }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_drift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.doc_drift { background: var(--lavender); color: #FFFFFF; }
+
+  .tier-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .tier-card {
+    border: 1.2px solid var(--sage-entry);
+    background: var(--node-light);
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 10.8px;
+  }
+  .tier-card b { display: block; color: var(--ink); }
+  .tier-card code { font-family: var(--font-mono); font-size: 9.8px; color: var(--sage-solid); font-weight: 700; }
+  .tier-card.warn { border-color: var(--terra); }
+  .tier-card.warn code { color: var(--terra); }
+
+  .grid-mem-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 11px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+  }
+  .gbar-row {
+    display: grid;
+    grid-template-columns: 152px minmax(0, 1fr) 92px;
+    gap: 8px;
+    align-items: center;
+    font-size: 11.4px;
+  }
+  .gbar-track {
+    height: 15px;
+    border-radius: 4px;
+    background: var(--plate);
+    overflow: hidden;
+  }
+  .gbar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.25s ease;
+  }
+
+  .extra-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    background: var(--node-light);
+    border: 1.5px solid var(--rust);
+    font-size: 12px;
+    color: var(--ink);
+  }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 9px 16px;
+    text-align: center;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3.2px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.4; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 404px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 12px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+  .drawer-body {
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1100px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">ForgeTrain · 236f4f9d</span>
+    <h1>自研 Kernel 接入契约</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="contract">三层接入剧场</button>
+    <button class="tab-btn" data-view="abi">双引擎 ABI 对照</button>
+    <button class="tab-btn" data-view="pipeline">梯度缓冲与四流甘特</button>
+    <button class="tab-btn" data-view="audit">失效与文档分岔沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="在同画布上暴露真实接入痛点与静默失效">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本与底栏结论，检验纯图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">选择、ABI、生命周期三层决定算子能否进训练</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>计算 / 算子</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>缓冲 / 落点</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>门控 / 通信同步</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>约束 / 故障</span>
+      <span class="lg"><i class="sw dash"></i>气泡 / 文档分岔</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码联亮节点 · 点击节点开源码抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：自研算子数学接口可不变，但配置门控、梯度落点与流事件必须随模型几何与并行拓扑重写。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="源码详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const MIB = 1024 ** 2;
+
+  const URLS = {
+    root_readme: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/README_zh.md#L42-L53",
+    root_mfu: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/README_zh.md#L9-L27",
+    root_pyproject: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/pyproject.toml#L7-L13",
+    main_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/__main__.py#L167-L205",
+    main_8b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/__main__.py#L548-L560",
+    cfg_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/engine_config.py#L132-L278",
+    cfg_8b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/engine_config.py#L107-L170",
+    cfg_8b_attn: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/engine_config.py#L143-L163",
+    disp_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/op_dispatcher.py#L55-L87",
+    disp_8b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/op_dispatcher.py#L49-L94",
+    reg_05b_fc2: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/ops/gemm_fc2/register.toml",
+    reg_8b_fc1: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/ops/gemm_fc1/register.toml",
+    reg_8b_fc2: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/ops/gemm_fc2/register.toml",
+    wrap_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/custom_gemm.py#L91-L105",
+    wrap_8b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/custom_gemm.py#L56-L75",
+    abi_8b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/custom_gemm.py#L27-L37",
+    fwd_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/forward.py#L125-L127",
+    bwd_05b_emit: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/backward.py#L166-L180",
+    bwd_8b_fc2: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/backward.py#L555-L564",
+    bwd_8b_ce: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/backward.py#L312-L323",
+    ce_05b_loop: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/train_loop.py#L671-L679",
+    ce_05b_doc: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/triton_kernels.py#L130-L136",
+    ce_05b_impl: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/triton_kernels.py#L163-L176",
+    rope_8b_fwd: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/forward.py#L182-L186",
+    rope_8b_bwd: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/kernels.py#L1527-L1536",
+    adam_05b_t: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/triton_kernels.py#L488-L521",
+    attn_05b_k: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/ops/attention/kernel.py#L337-L370",
+    attn_05b_gqa: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/ops/attention/kernel.py#L354-L358",
+    attn_05b_ctx: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/ops/attention/kernel.py#L411-L415",
+    attn_8b_dsl: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/kernels.py#L1649-L1673",
+    attn_8b_lse: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/kernels.py#L1572-L1588",
+    attn_8b_host: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/flash_attn_dsl/host.py#L10-L13",
+    attn_8b_readme: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/README.md#L63",
+    nccl_05b_sink: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/nccl.py#L868-L934",
+    step_graph_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/step_graph.py#L24-L31",
+    full_graph_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/step_graph_full.py#L31-L59",
+    nccl_8b_layout: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/nccl.py#L111-L183",
+    entry_8b_rs: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/entry.py#L486-L503",
+    bwd_8b_defer: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/backward.py#L784-L797",
+    entry_8b_ag: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/entry.py#L681-L701",
+    fwd_8b_wait: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/forward.py#L110-L158",
+    precompile_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/scripts/precompile_ops.py#L56-L79",
+    ckpt_8b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/src/training_engine_tensor/__main__.py#L397-L450",
+    opt_05b_shard: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/src/training_engine_tensor/optimizer.py#L633-L748",
+    spec_05b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_0.5B/model_spec.toml#L27-L39",
+    spec_8b: "https://github.com/OpenBMB/ForgeTrain/blob/236f4f9d5651c47598f2a459ac0ddc4aa4a4e594/exports/train_engine_8b/model_spec.toml#L27-L46",
+  };
+
+  const ENGINE_SPECS = {
+    e05b: {
+      name: "MiniCPM4-0.5B",
+      topology: "DP-only",
+      cutlass: "nvidia-cutlass-dsl==4.4.2",
+      hidden: 1024,
+      layers: 24,
+      hq: 16,
+      hkv: 2,
+      headDim: 64,
+      ffn: 4096,
+      mbs: 10,
+      gbs: 160,
+      tp: 1,
+      dp: 8,
+      gemms: [
+        { op: "gemm_qkv_proj", k: 1024, n: 1280, regDefault: "v1", tpRole: "无 TP" },
+        { op: "gemm_attn_out_proj", k: 1024, n: 1024, regDefault: "v1", tpRole: "无 TP" },
+        { op: "gemm_fc1", k: 1024, n: 8192, regDefault: "v1", tpRole: "无 TP" },
+        { op: "gemm_fc2", k: 4096, n: 1024, regDefault: "v12", tpRole: "无 TP" },
+        { op: "gemm_output", k: 1024, n: 73448, regDefault: "v1", tpRole: "无 TP" },
+      ],
+    },
+    e8b: {
+      name: "MiniCPM4-8B",
+      topology: "TP=2 / DP=4 (8×H100)",
+      cutlass: "nvidia-cutlass-dsl==4.5.0",
+      hidden: 4096,
+      layers: 32,
+      hq: 32,
+      hkv: 2,
+      headDim: 128,
+      ffn: 16384,
+      mbs: 2,
+      gas: 8,
+      gbs: 64,
+      tp: 2,
+      dp: 4,
+      gemms: [
+        { op: "gemm_qkv_proj", k: 4096, n: 2304, regDefault: "baseline", tpRole: "列并行(不通信)" },
+        { op: "gemm_attn_out_proj", k: 2048, n: 4096, regDefault: "baseline", tpRole: "行并行+TP AR" },
+        { op: "gemm_fc1", k: 4096, n: 16384, regDefault: "v1", tpRole: "列并行(不通信)" },
+        { op: "gemm_fc2", k: 8192, n: 4096, regDefault: "baseline", tpRole: "行并行+TP AR" },
+        { op: "gemm_output", k: 4096, n: 36724, regDefault: "v1", tpRole: "列并行(本地shard)" },
+      ],
+    },
+  };
+
+  const CONTRACT_NODES = [
+    { id: "cfg", plane: "cpu", x: 24, y: 52, w: 148, h: 52, kind: "entry", label: "EngineConfig 冻结", micro: "import 前 set_global", url: URLS.cfg_8b, file: "8B/engine_config.py#L107-L170", detail: "两套引擎均先 from_env()+CLI override 并冻结 dataclass，再 import 训练模块。8B 融合项默认 True，但 custom_gemm 默认 False 以与 baseline 逐位对齐。" },
+    { id: "reg", plane: "cpu", x: 196, y: 52, w: 152, h: 52, kind: "slate", label: "register.toml", micro: "0.5B:5热 / 8B:2热", url: URLS.disp_05b, file: "0.5B/op_dispatcher.py#L55-L87", detail: "op_dispatcher 冻结各算子版本。0.5B 5 个 GEMM 均可切(fc2=v12)；8B 仅 gemm_fc1 与 gemm_output 默认 v1，其余 3 处固定 baseline-only。" },
+    { id: "wrap", plane: "cpu", x: 372, y: 52, w: 156, h: 52, kind: "terra", label: "Wrapper 门控", micro: "None / fail-fast", url: URLS.wrap_8b, file: "8B/custom_gemm.py#L56-L75", detail: "0.5B 的 _load_op 捕获 import/JIT 异常并缓存 (None,None) 宽容回退；8B 的 _resolve 仅在关开关或 baseline 时返回 None，运行时错误直接抛错防静默掉速。", drillView: "abi", drillLabel: "打开双引擎 ABI 对照" },
+    { id: "pre", plane: "cpu", x: 552, y: 52, w: 146, h: 52, kind: "entry", label: "AOT 预编译缓存", micro: "M=40960 / prewarm", url: URLS.precompile_05b, file: "0.5B/precompile_ops.py#L56-L79", detail: "CuTeDSL AOT 将维度固化为编译期常量：0.5B 按生产 M=40960 预热(作者报告冷启动约40分降到5秒)；8B flash_attn_dsl.prewarm() 按 B=2,Hq=16,Hkv=1,S=4096 预编译。" },
+    { id: "sink", plane: "cpu", x: 720, y: 52, w: 136, h: 52, kind: "lavender", label: "回调与图捕获", micro: "_emit / dev_sink", url: URLS.step_graph_05b, file: "0.5B/step_graph.py#L24-L31", detail: "0.5B step CUDA Graph 无法捕获 host 回调 write_grad，必须关 wgrad_overlap 或改用 make_device_grad_sink()（仅 in-place add，每步前 zero、末尾 flush）。", drillView: "pipeline", drillLabel: "查看图捕获与四流甘特" },
+
+    { id: "gemm", plane: "gpu", x: 24, y: 184, w: 156, h: 66, kind: "slate", label: "CuTeDSL GEMM", micro: "0.5B:5 / 8B:fc1+out", url: URLS.abi_8b, file: "8B/custom_gemm.py#L27-L37", detail: "0.5B 反向一次返回 (d_in, d_w)，te_wgrad 在自研核内为 no-op 兼容签名；8B 拆成 fwd/dgrad/wgrad 三向 ABI，wgrad 累加进 FP32 out_buf，并在行并行后做 TP AR。", drillView: "abi", drillLabel: "对比 0.5B/8B GEMM ABI" },
+    { id: "triton", plane: "gpu", x: 204, y: 184, w: 162, h: 66, kind: "slate", label: "Triton 融合节点", micro: "CE · RoPE · SwiGLU", url: URLS.rope_8b_fwd, file: "8B/forward.py#L182-L186", detail: "按固定节点与 fuse_* 开关替换。8B CE 绑定 2 次 TP all-reduce；fused_rope_from_qkv_bhsd 直出 [B,H,S,D]，省去前向 34 MiB、反向 36 MiB 每层拷贝。", drillView: "abi", drillLabel: "验算 RoPE 拷贝账" },
+    { id: "attn", plane: "gpu", x: 390, y: 184, w: 166, h: 66, kind: "terra", label: "FlashAttn DSL", micro: "aux_ctx / 9-tuple", url: URLS.attn_8b_dsl, file: "8B/kernels.py#L1649-L1673", detail: "同名不同责：0.5B host 用 repeat_interleave 把 K/V 扩 8× 并存 aux_ctx；8B 原生 GQA 只换 forward，拼装 9 字段 saved tuple 交给 cuDNN backward（要求 ln 对数 LSE）。", drillView: "abi", drillLabel: "对比 Attention GQA 契约" },
+    { id: "wbuf", plane: "gpu", x: 580, y: 184, w: 132, h: 66, kind: "sage", label: "wgrad 落点", micro: "dict vs grad_buf", url: URLS.bwd_8b_fc2, file: "8B/backward.py#L555-L564", detail: "0.5B 经 _emit 合并 MTP 共享梯度后交 grad_sink 或 dict；8B 在 wgrad_stream 上调用 record_stream + _wgrad_wait_main，直写 FP32 grad_buffer 切片视图。", drillView: "pipeline", drillLabel: "查看连续 Buffer 网格" },
+    { id: "comm", plane: "gpu", x: 734, y: 184, w: 122, h: 66, kind: "terra", label: "Bucket RS / AR", micro: "rs_stream 异步", url: URLS.entry_8b_rs, file: "8B/entry.py#L486-L503", detail: "8B 按 BufferLayout 切 32 桶(被 dp_size 整除)，每桶结束触发 _on_bucket_ready 在 rs_stream 发 reduce_scatter_tensor，末尾一次 div_() 省去逐桶除法。", drillView: "pipeline", drillLabel: "查看四流重叠甘特" },
+
+    { id: "opt", plane: "gpu", x: 24, y: 296, w: 404, h: 52, kind: "sage", label: "优化器与参数同步 · 0.5B tensor-arg Adam / 8B Adam+AG 流水", micro: "1-elem FP32 buf | ag_events -> next fwd", url: URLS.entry_8b_ag, file: "8B/entry.py#L681-L701", detail: "0.5B 图捕获需 1 元素 FP32 device buffer 传 LR/bias_correction 避免冻结；8B adam_ag_pipeline 逐桶更新并记录 _ag_events_pool 供下一步 forward 等待。", drillView: "pipeline", drillLabel: "查看跨步 AG→Fwd 重叠" },
+    { id: "ckpt", plane: "gpu", x: 452, y: 296, w: 404, h: 52, kind: "lavender", label: "跨步边界 · CUDA Graph 约束 · Checkpoint 参数名与形状一致", micro: "0.5B resume 闭环 | 8B rank_<R>.pt 无等价 resume", url: URLS.ckpt_8b, file: "8B/__main__.py#L397-L450", detail: "0.5B 具备 periodic save/resume；8B 仅保存 rank_<R>.pt 未实现等价 resume 闭环。当前自研 GEMM 未改权重打包布局，参数名与形状直接对齐。", drillView: "audit", drillLabel: "打开失效与分岔沙盒" },
+  ];
+
+  const EXTRA_NODES = {
+    // View 2 (ABI split-screen) nodes
+    "abi-05b-reg": { title: "0.5B 5 处 GEMM 注册表", plane: "0.5B 选择层", micro: "qkv/proj/fc1/fc2(v12)/out", url: URLS.reg_05b_fc2, file: "0.5B/ops/gemm_fc2/register.toml", detail: "0.5B 五处 GEMM 默认均为非 baseline（gemm_fc2 默认 v12，其余 v1）。失败时 _load_op 告警一次并返回 None，退回 linear/linear_backward。" },
+    "abi-8b-reg": { title: "8B 热点精选注册表", plane: "8B 选择层", micro: "fc1=v1, out=v1 | 其余 baseline-only", url: URLS.reg_8b_fc1, file: "8B/ops/gemm_fc1/register.toml", detail: "即使开启 CUSTOM_GEMM=1，qkv_proj、attn_out_proj、fc2 的 register.toml 也固定为 baseline-only；只有 fc1 与 output 真正进入自研 CuTeDSL kernel。" },
+    "abi-05b-gemm": { title: "0.5B GEMM 二元返回 ABI", plane: "0.5B 张量 ABI", micro: "bwd -> (d_in, d_w) -> _emit()", url: URLS.bwd_05b_emit, file: "0.5B/backward.py#L166-L180", detail: "前向返回 Tensor 或 None；反向一次返回 (d_input, d_weight)，te_wgrad=True 在自研 kernel 内作为 no-op 保留，梯度统一经 _emit(name, g) 合并 MTP 后交 grad_sink。" },
+    "abi-8b-gemm": { title: "8B GEMM 三向 + out_buf ABI", plane: "8B 张量 ABI", micro: "fwd / dgrad(out=) / wgrad(out_buf=FP32)", url: URLS.abi_8b, file: "8B/custom_gemm.py#L27-L37", detail: "wgrad 必须直接累加到调用方传入的非空 FP32 [O,I] 缓冲区（grad_buffer 切片视图），回退的 _wgrad_into 亦写同一缓冲；行并行(proj/fc2)前向后与列并行 dgrad 后做 TP all-reduce。" },
+    "abi-05b-attn": { title: "0.5B Attention DSL 布局与 8× KV 展开", plane: "0.5B Attention ABI", micro: "SBHD -> q_bhsd(BSHD) -> repeat_interleave(8)", url: URLS.attn_05b_k, file: "0.5B/ops/attention/kernel.py#L337-L370", detail: "源码变量名 q_bhsd 实际是 BSHD，q_bnhd 才是 BHSD。当前 in-tree forward 不支持 GQA，host 必须 .contiguous() 并 repeat_interleave(g=8, dim=1) 将 K/V 扩 8×，返回 aux_ctx 供 flash_dsl/fa4/manual 反向。" },
+    "abi-8b-attn": { title: "8B Attention DSL 原生 GQA + 9-tuple", plane: "8B Attention ABI", micro: "BHSD 直入 · 仅换 fwd · 反向留 cuDNN", url: URLS.attn_8b_dsl, file: "8B/kernels.py#L1649-L1673", detail: "host.py 声明原生 GQA（Hq=16, Hkv=1 严禁 repeat_interleave）。forward 返回与 causal_attention_fwd_direct 同构的 9 字段 saved tuple（含零值 philox_seed/offset），要求自然对数 lse 与 cuDNN 反向对齐。" },
+    "abi-05b-triton": { title: "0.5B Triton CE / Adam 图捕获 ABI", plane: "0.5B Triton ABI", micro: "per_row_loss + tensor-arg Adam", url: URLS.adam_05b_t, file: "0.5B/triton_kernels.py#L488-L521", detail: "CE 返回 (loss, _, d_logits) 省去 logits 重读，但实际仍分配 per_row_loss 用 tl.store 写回（无原子加）。Adam 在图外可接 float scalar，进 CUDA Graph 必须改 1 元素 FP32 device buffer。" },
+    "abi-8b-triton": { title: "8B TP-aware CE 与 BHSD RoPE", plane: "8B Triton ABI", micro: "2×TP AR CE · 省 34/36 MiB 拷贝", url: URLS.bwd_8b_ce, file: "8B/backward.py#L312-L323", detail: "Vocab-parallel 下先做 MAX all-reduce 再将 sum_exp 与 predicted 打包进 ar_buf[2,T] 做一次 SUM all-reduce。fused_rope_from_qkv_bhsd 直接写出 [B,H,S,D]，TP=2(S=4096) 下每层省 34 MiB 前向与 36 MiB 反向 permute 拷贝。" },
+
+    // View 3 (Pipeline Buffer & Gantt) nodes
+    "pipe-buf": { title: "8B 连续 FP32 grad_buffer 桶切分", plane: "8B 存储网格", micro: "BufferLayout · rs_buckets % dp=0", url: URLS.nccl_8b_layout, file: "8B/nccl.py#L111-L183", detail: "全部参数梯度按反向层顺序排入连续 FP32 buffer，按层边界切分为 rs_buckets 桶（默认 32 桶），每桶元素数必须被 dp_size(=4) 整除，供 reduce_scatter_tensor 直接零打包发送。" },
+    "pipe-main": { title: "main_stream：前向与 dgrad 主干", plane: "CUDA Stream 0", micro: "fwd(wait ag_ev) · dgrad + TP AR", url: URLS.fwd_8b_wait, file: "8B/forward.py#L110-L158", detail: "主计算流执行前向与反向 dgrad。进入每层前等待上一步该桶对应的 _ag_events_pool[_bi]，确保自研 GEMM 读到已更新的 BF16 权重。" },
+    "pipe-wgrad": { title: "wgrad_stream：异步权梯与延后嵌入反传", plane: "CUDA Stream 1", micro: "record_stream · out_buf · defer_emb", url: URLS.bwd_8b_defer, file: "8B/backward.py#L784-L797", detail: "主 stream 对激活调 record_stream(wgrad_stream) 防止 allocator 过早回收，wgrad_stream 等主事件后直写 _layer_wbufs[i]。GAS>1 时可将 embedding wgrad 挪到此流与下一 MB 前向重叠。" },
+    "pipe-rs": { title: "rs_stream：按桶异步 Reduce-Scatter", plane: "CUDA Stream 2", micro: "_on_bucket_ready · 延后统一 div_()", url: URLS.entry_8b_rs, file: "8B/entry.py#L486-L503", detail: "仅在最后一个 micro-batch 的桶边界触发，等待主事件与 wgrad_event 后执行 reduce_scatter_tensor(SUM)。DP 均值除法延后为末尾单次 grad_shard.div_()，按 rs_buckets 桶计省 rs_buckets-1 次逐桶除法（源码注释以 16 桶示例称避免 16 次 FP32 div kernel）。" },
+    "pipe-ag": { title: "ag_stream：Adam/AG 流水跨步重叠", plane: "CUDA Stream 3", micro: "distributed_adam_step_bucket -> AG", url: URLS.entry_8b_ag, file: "8B/entry.py#L681-L701", detail: "adam_ag_pipeline 逐桶把 FP32 master shard 转为 BF16 写入 _ag_shard_views，在 ag_stream 发 all_gather_into_tensor 并记录 _ag_events_pool 供下一步 forward 等待。" },
+    "pipe-05b-red": { title: "0.5B BucketedGradReducer 多 MB 累积", plane: "0.5B 通信缓冲", micro: "MB0 copy_ · MB>0 add_ · 末 MB RS", url: URLS.nccl_05b_sink, file: "0.5B/nccl.py#L868-L934", detail: "Eager 下 write_grad 作为 grad_sink 接收 _emit 梯度；首 MB 用 copy_、后续 MB 用 add_ 累加，末 MB 满桶触发 RS。step CUDA Graph 下须切换 make_device_grad_sink()。" },
+    "pipe-05b-cg": { title: "0.5B CUDA Graph 多粒度捕获边界", plane: "0.5B 图捕获", micro: "step_graph vs step_graph_full", url: URLS.full_graph_05b, file: "0.5B/step_graph_full.py#L31-L59", detail: "step_graph 要求 WGRAD_OVERLAP=0 或 device_grad_sink；step_graph_full 进一步要求 SHARDED_OPTIMIZER=0、num_local_microbatches=1、FUSE_ADAM_SYNC=1、tensor-arg Adam 与 persistent NCCL buffer。" },
+  };
+
+  const STEPS = [
+    {
+      id: "s0", title: "配置先于 import 冻结，防分支漂移", sym: "EngineConfig.from_env()",
+      active: ["cfg", "pre"], context: ["reg"], edges: ["e-cfg-reg", "e-reg-pre"],
+      snippet: "cfg", hl: [2, 3, 6], badNote: "8B 裸配置 custom_gemm=False",
+      summary: "结论：先冻结 EngineConfig 再 import 训练模块；8B 融合默认开，但 custom_gemm 默认关以对齐 baseline。",
+    },
+    {
+      id: "s1", title: "注册表按热点冻结 op 版本", sym: "register.toml + op_dispatcher",
+      active: ["reg", "wrap"], context: ["cfg", "gemm"], edges: ["e-cfg-reg", "e-reg-wrap"],
+      snippet: "reg", hl: [2, 5, 6], badNote: "8B 开 CUSTOM_GEMM 仍有 3 处走 baseline",
+      summary: "结论：CUSTOM_GEMM=1 不等于全量自研——8B 仅 fc1 与 output 为 v1，其余三处固定 baseline-only。",
+    },
+    {
+      id: "s2", title: "Wrapper 的 None 门控：宽容 vs 显式报错", sym: "_make_fwd() vs _resolve()",
+      active: ["wrap", "gemm"], context: ["reg"], edges: ["e-reg-wrap", "e-wrap-gemm"],
+      snippet: "wrap", hl: [3, 4, 8, 9], badNote: "0.5B 静默吞异常会导致 MFU 无故掉速",
+      summary: "结论：同样用 None 表达回退，0.5B 捕获异常做实验自由度，8B 让非 baseline 错误直接传播保可观测性。",
+    },
+    {
+      id: "s3", title: "GEMM ABI：返回元组 vs 直写 FP32 out_buf", sym: "(d_in,d_w) vs wgrad(out_buf=)",
+      active: ["gemm", "wbuf"], context: ["wrap", "comm"], edges: ["e-wrap-gemm", "e-gemm-wbuf"],
+      snippet: "gemm", hl: [3, 6, 7], badNote: "8B 若不写进连续 out_buf 就无法按桶发 RS",
+      summary: "结论：8B 把 wgrad 目标所有权交给调用方（FP32 grad_buffer 视图），省去通信前重新打包 dict。",
+    },
+    {
+      id: "s4", title: "Triton 节点替换与上游零拷贝布局", sym: "fused_ce / fused_rope_from_qkv_bhsd",
+      active: ["triton", "comm"], context: ["gemm", "attn"], edges: ["e-gemm-triton", "e-triton-attn"],
+      snippet: "triton", hl: [2, 4, 7], badNote: "8B 无 TP-aware CE 会被迫 all-gather 完整 logits",
+      summary: "结论：8B CE 与 2 次 TP AR 绑定，RoPE 直出 BHSD 每层省去前向 34 MiB / 反向 36 MiB 重排拷贝。",
+    },
+    {
+      id: "s5", title: "Attention DSL：同名但 GQA 与状态契约相反", sym: "aux_ctx vs 9-tuple saved",
+      active: ["attn", "pre"], context: ["triton", "wbuf"], edges: ["e-triton-attn", "e-attn-wbuf"],
+      snippet: "attn", hl: [3, 4, 7, 8], badNote: "0.5B host repeat_interleave 将 KV 扩 8×",
+      summary: "结论：0.5B host 扩 8× KV 且存 aux_ctx；8B 原生 GQA 仅换前向，靠 9 字段 tuple 与自然对数 LSE 对齐 cuDNN 反向。",
+    },
+    {
+      id: "s6", title: "梯度落点与流事件触发 Bucket RS", sym: "_emit / _on_bucket_ready",
+      active: ["wbuf", "comm", "sink"], context: ["gemm", "opt"], edges: ["e-wbuf-comm", "e-sink-wbuf"],
+      snippet: "comm", hl: [2, 5, 7], badNote: "漏写 record_stream 会导致激活被回收脏写",
+      summary: "结论：kernel 只管写进落点，通信层靠 record_stream 与 wgrad_event 边界异步触发 reduce_scatter。",
+    },
+    {
+      id: "s7", title: "图捕获标量冻结与跨步 Adam/AG 重叠", sym: "tensor-arg Adam / ag_events",
+      active: ["opt", "sink", "ckpt"], context: ["comm"], edges: ["e-comm-opt", "e-opt-ckpt"],
+      snippet: "opt", hl: [2, 3, 6, 7], badNote: "图内传 float LR 会把学习率冻结在捕获步",
+      summary: "结论：图捕获须把 LR 装入 1 元素 FP32 设备缓冲；8B 跨步 AG 事件决定下一步自研 GEMM 权重是否就绪。",
+    },
+  ];
+
+  const SNIPPETS = {
+    cfg: {
+      links: [
+        { label: "0.5B/__main__.py#L167-L205", url: URLS.main_05b },
+        { label: "8B/engine_config.py#L107-L170", url: URLS.cfg_8b },
+      ],
+      lines: [
+        { code: "# [0.5B/__main__.py#L167-L205] import 前冻结", nodes: ["cfg"] },
+        { code: "cfg = EngineConfig.from_env()", nodes: ["cfg"] },
+        { code: "set_global_config(cfg)", nodes: ["cfg"] },
+        { code: "op_dispatcher.init(env=dict(os.environ))", nodes: ["cfg", "reg"] },
+        { code: "# [8B/engine_config.py#L107-L170]", nodes: ["cfg"] },
+        { code: "dsl_attn_fwd: bool = True   # 融合默认开", nodes: ["cfg", "attn"] },
+        { code: "custom_gemm: bool = False   # 对齐 baseline", nodes: ["cfg", "gemm"] },
+      ],
+    },
+    reg: {
+      links: [
+        { label: "0.5B/op_dispatcher.py#L55-L87", url: URLS.disp_05b },
+        { label: "8B/ops/gemm_fc1/register.toml", url: URLS.reg_8b_fc1 },
+        { label: "8B/ops/gemm_fc2/register.toml", url: URLS.reg_8b_fc2 },
+      ],
+      lines: [
+        { code: "# [0.5B/ops/gemm_fc2/register.toml]", nodes: ["reg"] },
+        { code: 'default = "v12"  # 0.5B 五处 GEMM 均可切', nodes: ["reg", "gemm"] },
+        { code: "# [8B/ops/gemm_fc1 & gemm_fc2/register.toml]", nodes: ["reg"] },
+        { code: 'gemm_fc1    = "v1"        # 8B 热点 1', nodes: ["reg", "gemm"] },
+        { code: 'gemm_output = "v1"        # 8B 热点 2', nodes: ["reg", "gemm"] },
+        { code: 'gemm_fc2    = "baseline"  # baseline-only', nodes: ["reg", "wrap"] },
+        { code: "ver = get_op_version(op_name)", nodes: ["reg", "wrap"] },
+      ],
+    },
+    wrap: {
+      links: [
+        { label: "0.5B/custom_gemm.py#L91-L105", url: URLS.wrap_05b },
+        { label: "8B/custom_gemm.py#L56-L75", url: URLS.wrap_8b },
+      ],
+      lines: [
+        { code: "# [0.5B/custom_gemm.py#L91-L105] 宽容回退", nodes: ["wrap"] },
+        { code: "if not cfg.custom_gemm: return None", nodes: ["cfg", "wrap"] },
+        { code: "fwd_fn, _ = _load_op(op_name) # 错则缓None", nodes: ["wrap"] },
+        { code: "if fwd_fn is None: return None", nodes: ["wrap", "gemm"] },
+        { code: "# [8B/custom_gemm.py#L56-L75] 显式 fail-fast", nodes: ["wrap"] },
+        { code: "if not _custom_gemm_enabled(): return None", nodes: ["cfg", "wrap"] },
+        { code: "if get_op_version(op) == 'baseline':", nodes: ["reg", "wrap"] },
+        { code: "    return None  # 无 try/except, 错直接抛", nodes: ["wrap"] },
+        { code: "mod = importlib.import_module(f'...{op}')", nodes: ["wrap", "gemm"] },
+      ],
+    },
+    gemm: {
+      links: [
+        { label: "0.5B/forward.py#L125-L127", url: URLS.fwd_05b },
+        { label: "8B/backward.py#L555-L564", url: URLS.bwd_8b_fc2 },
+      ],
+      lines: [
+        { code: "# [0.5B/forward.py#L125-L127] None 回退", nodes: ["wrap", "gemm"] },
+        { code: "qkv = custom_gemm_qkv_proj_fwd(normed, w)", nodes: ["gemm"] },
+        { code: "if qkv is None: qkv = linear(normed, w)", nodes: ["gemm"] },
+        { code: "# [8B/backward.py#L555-L564] out_buf ABI", nodes: ["gemm", "wbuf"] },
+        { code: "d_hidden_fc2.record_stream(wgrad_stream)", nodes: ["wbuf", "comm"] },
+        { code: "with torch.cuda.stream(wgrad_stream):", nodes: ["wbuf"] },
+        { code: "    ret = custom_gemm_fc2_wgrad(", nodes: ["gemm", "wbuf"] },
+        { code: "        d_hidden_fc2, act, out_buf=wbuf)", nodes: ["wbuf"] },
+      ],
+    },
+    triton: {
+      links: [
+        { label: "8B/backward.py#L312-L323", url: URLS.bwd_8b_ce },
+        { label: "8B/forward.py#L182-L186", url: URLS.rope_8b_fwd },
+      ],
+      lines: [
+        { code: "# [8B/backward.py#L312-L323] TP-aware CE", nodes: ["triton", "comm"] },
+        { code: "dist.all_reduce(local_max, op=MAX, ...)", nodes: ["triton", "comm"] },
+        { code: "ar_buf = fused_ce_correction(", nodes: ["triton"] },
+        { code: "    local_max_saved, local_max, ...)", nodes: ["triton"] },
+        { code: "dist.all_reduce(ar_buf, op=SUM, ...)", nodes: ["comm"] },
+        { code: "# [8B/forward.py#L182-L186] 直出 BHSD", nodes: ["triton", "attn"] },
+        { code: "q_p, k_p, v_p = fused_rope_from_qkv_bhsd()", nodes: ["triton", "attn"] },
+      ],
+    },
+    attn: {
+      links: [
+        { label: "0.5B/attention/kernel.py#L337-L370", url: URLS.attn_05b_k },
+        { label: "8B/kernels.py#L1649-L1673", url: URLS.attn_8b_dsl },
+      ],
+      lines: [
+        { code: "# [0.5B/attention/kernel.py#L354-L358]", nodes: ["attn"] },
+        { code: "if g > 1:  # in-tree 不做 GQA, host 扩 8x", nodes: ["attn"] },
+        { code: "    k_bnhd = k_bnhd.repeat_interleave(g, 1)", nodes: ["attn"] },
+        { code: "    v_bnhd = v_bnhd.repeat_interleave(g, 1)", nodes: ["attn"] },
+        { code: "# [8B/kernels.py#L1649-L1673] 9-tuple", nodes: ["attn", "pre"] },
+        { code: "_dsl_host.run_flash_fwd(q_p, k_p, v_p, ...)", nodes: ["attn", "pre"] },
+        { code: "saved = (q_p, k_p, v_p, out_BHqSD, lse,", nodes: ["attn", "wbuf"] },
+        { code: "    philox_seed, philox_offset, S, S)", nodes: ["attn", "wbuf"] },
+      ],
+    },
+    comm: {
+      links: [
+        { label: "0.5B/backward.py#L166-L180", url: URLS.bwd_05b_emit },
+        { label: "8B/entry.py#L486-L503", url: URLS.entry_8b_rs },
+      ],
+      lines: [
+        { code: "# [8B/entry.py#L486-L503] 桶就绪回调", nodes: ["wbuf", "comm"] },
+        { code: "def _on_bucket_ready(bi, wgrad_event):", nodes: ["comm"] },
+        { code: "    _rs_main_events[bi].record()", nodes: ["comm"] },
+        { code: "    rs_stream.wait_event(_rs_main_events[bi])", nodes: ["comm"] },
+        { code: "    if wgrad_event is not None:", nodes: ["wbuf", "comm"] },
+        { code: "        rs_stream.wait_event(wgrad_event)", nodes: ["wbuf", "comm"] },
+        { code: "    with torch.cuda.stream(rs_stream):", nodes: ["comm"] },
+        { code: "        reduce_scatter_tensor(shard, grad)", nodes: ["comm", "opt"] },
+      ],
+    },
+    opt: {
+      links: [
+        { label: "0.5B/triton_kernels.py#L488-L521", url: URLS.adam_05b_t },
+        { label: "8B/entry.py#L681-L701", url: URLS.entry_8b_ag },
+      ],
+      lines: [
+        { code: "# [0.5B/triton_kernels.py#L488-L521]", nodes: ["sink", "opt"] },
+        { code: "# 图内不能传 float, 改 1-elem FP32 buffer", nodes: ["sink", "opt"] },
+        { code: "fused_adam_sync_tensor(p, g, lr_buf, ...)", nodes: ["opt"] },
+        { code: "# [8B/entry.py#L681-L701] 跨步 AG 重叠", nodes: ["opt", "comm"] },
+        { code: "distributed_adam_step_bucket(bi)", nodes: ["opt"] },
+        { code: "with torch.cuda.stream(ag_stream):", nodes: ["opt", "comm"] },
+        { code: "    all_gather_into_tensor(ag_out, shard)", nodes: ["opt", "ckpt"] },
+        { code: "    _ag_events_pool[bi].record()", nodes: ["opt", "ckpt"] },
+      ],
+    },
+  };
+
+  const FAULTS = [
+    { cat: "hard_error", combo: "8B 非 baseline GEMM 缺包/缺符号", target: ["wrap", "gemm"], url: URLS.wrap_8b, file: "8B/custom_gemm.py#L56-L75", reason: "8B _resolve() 无 try/except，仅关开关或 baseline 返回 None；一旦开启自研却导入失败，异常直接向上传播。", fix: "核对 nvidia-cutlass-dsl==4.5.0 环境与 kernel 导出符号，不掩盖故障。" },
+    { cat: "hard_error", combo: "0.5B step CUDA Graph + WGRAD_OVERLAP=1", target: ["sink", "comm"], url: URLS.step_graph_05b, file: "0.5B/step_graph.py#L24-L31", reason: "BucketedGradReducer.write_grad 是 Python host 回调，无法被 CUDA Graph 捕获，捕获阶段直接报错。", fix: "关闭 WGRAD_OVERLAP 或切换 make_device_grad_sink()（仅 in-place add）。" },
+    { cat: "hard_error", combo: "0.5B step_graph_full + SHARDED_OPT 或 MB>1", target: ["sink", "opt", "ckpt"], url: URLS.full_graph_05b, file: "0.5B/step_graph_full.py#L31-L59", reason: "step_graph_full 要求 SHARDED_OPTIMIZER=0、num_local_microbatches=1、FUSE_ADAM_SYNC=1 与 persistent NCCL buffer。", fix: "不满足组合前置条件时回退到 forward_graph 或 step_graph。" },
+    { cat: "hard_error", combo: "8B rs_buckets 桶大小不能被 dp_size 整除", target: ["wbuf", "comm"], url: URLS.nccl_8b_layout, file: "8B/nccl.py#L111-L183", reason: "BufferLayout 切片需喂给 reduce_scatter_tensor，若某桶元素数不被 dp_size(=4) 整除则通信切分失败。", fix: "按 dp_size 对齐每个 bucket 填充边界。" },
+
+    { cat: "silent_drift", combo: "0.5B scalar-arg Adam 进 CUDA Graph", target: ["sink", "opt"], url: URLS.adam_05b_t, file: "0.5B/triton_kernels.py#L488-L521", reason: "Python float 的 lr、clip_coeff、bias_correction1/2 会固化为图 launch node 常量，replay 时学习率静默冻结。", fix: "改用 fused_adam_sync_tensor，每步 replay 前由 host 刷新 1 元素 FP32 设备缓冲。" },
+    { cat: "silent_drift", combo: "8B 漏调 d_hidden.record_stream(wgrad)", target: ["gemm", "wbuf"], url: URLS.bwd_8b_fc2, file: "8B/backward.py#L555-L564", reason: "主 stream 分配的激活在 wgrad_stream 读完前可能被 PyTorch caching allocator 复用，导致隐蔽权梯脏写。", fix: "所有跨流消费激活在 launch 前调用 record_stream(wgrad_stream) 并等主事件。" },
+    { cat: "silent_drift", combo: "8B Attention DSL LSE 对数底与 cuDNN 错配", target: ["attn", "wbuf"], url: URLS.attn_8b_lse, file: "8B/kernels.py#L1572-L1588", reason: "cuDNN backward 从 (q,k,scale,lse) 重算概率，依赖自然对数 ln 约定；若 DSL 输出 log2 会导致 BF16 梯度静默漂移。", fix: "确保 run_flash_fwd 写出的 lse 与 cuDNN 同为自然对数约定并做梯度对齐测试。" },
+    { cat: "silent_drift", combo: "0.5B _load_op 吞异常静默退回 baseline", target: ["wrap", "gemm"], url: URLS.wrap_05b, file: "0.5B/custom_gemm.py#L91-L105", reason: "0.5B 捕获 import/JIT 异常只告警一次并缓存 (None,None)，实验不中断但训练可能全程静默跑慢路径。", fix: "上线压测前检查启动告警日志或改用 8B 式 fail-fast 门控。" },
+
+    { cat: "doc_drift", combo: "根 pyproject.toml 提及不存在的目录", target: ["cfg", "ckpt"], url: URLS.root_pyproject, file: "pyproject.toml#L7-L13", reason: "文档注释写了 harness/pyproject.toml 与 train_engine/pyproject.toml；实际仓库只有 exports/train_engine_0.5B 与 train_engine_8b。", fix: "按 exports/train_engine_* 独立包安装，留意两引擎锁定不同 CUTLASS DSL 版本。" },
+    { cat: "doc_drift", combo: "8B README 将 OP_ATTENTION=v1 写作开关", target: ["cfg", "reg", "attn"], url: URLS.attn_8b_readme, file: "8B/README.md#L63", reason: "8B 的 ops/ 下无 attention 目录；实际开关是 EngineConfig.dsl_attn_fwd（环境变量 OURS_DSL_ATTN_FWD，默认 True）。", fix: "配置 8B 注意力以 engine_config.py 的 OURS_DSL_ATTN_FWD 为准。" },
+    { cat: "doc_drift", combo: "0.5B attention 注释称原生 GQA 且零拷贝", target: ["attn"], url: URLS.attn_05b_gqa, file: "0.5B/ops/attention/kernel.py#L354-L358", reason: "注释称三 view 共享存储且原生 GQA；实码调用 .contiguous()+repeat_interleave(g=8) 扩 K/V 8×，且 q_bhsd 变量实为 BSHD。", fix: "核对具体 engine 的 host wrapper，切勿按名字假定 0.5B 与 8B GQA 语义一致。" },
+    { cat: "doc_drift", combo: "0.5B CE docstring 称无缓冲原子累加", target: ["triton"], url: URLS.ce_05b_doc, file: "0.5B/triton_kernels.py#L130-L136", reason: "docstring 宣称去掉 per_token_loss 并原子加；实码仍分配 per_row_loss 用 tl.store 写回（无 tl.atomic_add），再在 PyTorch 侧求和。", fix: "核对 kernel 本体与 host 封装，两者仍满足无 .item() host 同步契约。" },
+  ];
+
+  // Pure calculation functions (exported on globalThis.__VISUAL_MODEL__)
+  function computeDispatchDecision(engine, customGemmOn, opName, overrideVer) {
+    const spec = engine === "0.5B" ? ENGINE_SPECS.e05b : ENGINE_SPECS.e8b;
+    const g = spec.gemms.find((x) => x.op === opName) || spec.gemms[0];
+    const resolvedVer = overrideVer || g.regDefault;
+    if (!customGemmOn) {
+      return { engine, op: g.op, resolvedVer, path: "baseline", wrapperReturn: "None (custom_gemm=False)", failPolicy: engine === "8B" ? "fail-fast" : "warn+None" };
+    }
+    if (resolvedVer === "baseline") {
+      return { engine, op: g.op, resolvedVer, path: "baseline", wrapperReturn: "None (register=baseline)", failPolicy: engine === "8B" ? "fail-fast" : "warn+None" };
+    }
+    return { engine, op: g.op, resolvedVer, path: "custom_cutedsl", wrapperReturn: "Tensor / out_buf", failPolicy: engine === "8B" ? "fail-fast" : "warn+None" };
+  }
+
+  function computeGemmGeometry(engine, seqLen) {
+    const spec = engine === "0.5B" ? ENGINE_SPECS.e05b : ENGINE_SPECS.e8b;
+    const m = spec.mbs * seqLen;
+    return {
+      engine,
+      m,
+      mbs: spec.mbs,
+      seqLen,
+      tp: spec.tp,
+      rows: spec.gemms.map((g) => ({
+        op: g.op,
+        m,
+        k: g.k,
+        n: g.n,
+        regDefault: g.regDefault,
+        tpRole: g.tpRole,
+        outMiB: (m * g.n * 2) / MIB,
+        wgradFp32MiB: (g.k * g.n * 4) / MIB,
+      })),
+    };
+  }
+
+  function computeAttentionCopyMetrics(seqLen) {
+    // 0.5B: B=10, Hq=16, Hkv=2, D=64 (derived from QKV N=1280 = (16+2+2)*64), BF16 (2B)
+    const e05 = ENGINE_SPECS.e05b;
+    const g05 = e05.hq / e05.hkv; // 8
+    const rawKv05MiB = (2 * e05.mbs * e05.hkv * seqLen * e05.headDim * 2) / MIB;
+    const expandedKv05MiB = rawKv05MiB * g05;
+    const extraKv05MiB = expandedKv05MiB - rawKv05MiB;
+
+    // 8B TP=2 per-rank: B=2, Hq_local=16, Hkv_local=1, D=128, BF16 (2B)
+    const e8 = ENGINE_SPECS.e8b;
+    const hqLocal8 = e8.hq / e8.tp; // 16
+    const hkvLocal8 = e8.hkv / e8.tp; // 1
+    const q8MiB = (e8.mbs * hqLocal8 * seqLen * e8.headDim * 2) / MIB;
+    const k8MiB = (e8.mbs * hkvLocal8 * seqLen * e8.headDim * 2) / MIB;
+    const v8MiB = k8MiB;
+    const ropeFwdSaved8MiB = q8MiB + k8MiB; // 32 + 2 = 34 MiB at S=4096
+    const ropeBwdSaved8MiB = q8MiB + k8MiB + v8MiB; // 32 + 2 + 2 = 36 MiB at S=4096
+
+    return {
+      seqLen,
+      g05,
+      rawKv05MiB,
+      expandedKv05MiB,
+      extraKv05MiB,
+      q8MiB,
+      k8MiB,
+      v8MiB,
+      ropeFwdSaved8MiB,
+      ropeBwdSaved8MiB,
+      ropeSavedAllLayersFwdGiB: (ropeFwdSaved8MiB * e8.layers) / 1024,
+      ropeSavedAllLayersBwdGiB: (ropeBwdSaved8MiB * e8.layers) / 1024,
+    };
+  }
+
+  function computeBufferSchedule(rsBuckets, gas, deferEmb, agPipe) {
+    const layers = ENGINE_SPECS.e8b.layers; // 32
+    const dpSize = ENGINE_SPECS.e8b.dp; // 4
+    const layersPerBucket = Math.max(1, Math.floor(layers / rsBuckets));
+    const rsCallsLastMb = rsBuckets;
+    const rsCallsEarlierMbs = 0; // only final micro-batch triggers RS
+    // Deferred single grad_shard.div_() replaces per-bucket FP32 div kernels on RS critical path
+    const deferredDivSaved = Math.max(0, rsBuckets - 1);
+    // Synthetic illustrative bubble index (explicitly tagged as 示意时序模型 in UI)
+    const baseBubblePct = 4;
+    const noDeferPenalty = (!deferEmb && gas > 1) ? 11 : 0;
+    const noAgPipePenalty = !agPipe ? 16 : 0;
+    const coarseBucketPenalty = rsBuckets <= 8 ? 9 : (rsBuckets <= 16 ? 4 : 0);
+    const bubblePct = Math.min(48, baseBubblePct + noDeferPenalty + noAgPipePenalty + coarseBucketPenalty);
+    return {
+      layers,
+      dpSize,
+      rsBuckets,
+      layersPerBucket,
+      gas,
+      rsCallsLastMb,
+      rsCallsEarlierMbs,
+      deferredDivSaved,
+      deferEmb: Boolean(deferEmb),
+      agPipe: Boolean(agPipe),
+      bubblePct,
+      overlapPct: 100 - bubblePct,
+    };
+  }
+
+  function computeCudaGraphCompat(cgMode, mbCount, shardedOpt, scalarAdam) {
+    const captureOk = cgMode !== "eager" ? (cgMode !== "host_cb") : true;
+    const lrFrozen = cgMode !== "eager" && Boolean(scalarAdam);
+    const fullGraphOk = (cgMode === "dev_sink" || cgMode === "no_overlap") && mbCount === 1 && !shardedOpt && !scalarAdam;
+    const writeOp = mbCount === 1 ? "copy_ -> RS" : `MB0 copy_ · MB1..${mbCount - 1} add_ -> 末MB RS`;
+    return {
+      cgMode,
+      mbCount,
+      captureOk,
+      lrFrozen,
+      fullGraphOk,
+      writeOp,
+      requiresZeroAndFlush: cgMode === "dev_sink",
+    };
+  }
+
+  const ARTICLE_SPEC = {
+    VIEWS: ["contract", "abi", "pipeline", "audit"],
+    STEPS,
+    SNIPPETS,
+    FAULTS,
+    CONTRACT_NODES,
+    EXTRA_NODES,
+    ENGINE_SPECS,
+    URLS,
+    computeDispatchDecision,
+    computeGemmGeometry,
+    computeAttentionCopyMetrics,
+    computeBufferSchedule,
+    computeCudaGraphCompat,
+  };
+
+  globalThis.__VISUAL_MODEL__ = ARTICLE_SPEC;
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "contract",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    // View 2 (ABI)
+    sub: "gemm",
+    customGemm: true,
+    seqLen: 4096,
+    // View 3 (Pipeline)
+    eng: "8b",
+    rsBuckets: 32,
+    gas: 8,
+    deferEmb: true,
+    agPipe: true,
+    cgMode: "dev_sink",
+    mbCount: 2,
+    // View 4 (Audit)
+    faultIdx: 9,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (ARTICLE_SPEC.VIEWS.includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (["gemm", "attn", "triton"].includes(q.get("sub"))) state.sub = q.get("sub");
+    if (q.has("cg")) state.customGemm = q.get("cg") !== "0";
+    if ([2048, 4096, 8192].includes(Number(q.get("s")))) state.seqLen = Number(q.get("s"));
+    if (["8b", "05b"].includes(q.get("eng"))) state.eng = q.get("eng");
+    if ([8, 16, 32].includes(Number(q.get("buckets")))) state.rsBuckets = Number(q.get("buckets"));
+    if ([1, 4, 8].includes(Number(q.get("gas")))) state.gas = Number(q.get("gas"));
+    if (q.has("defer")) state.deferEmb = q.get("defer") !== "0";
+    if (q.has("agpipe")) state.agPipe = q.get("agpipe") !== "0";
+    if (["eager", "no_overlap", "dev_sink"].includes(q.get("cgmode"))) state.cgMode = q.get("cgmode");
+    if ([1, 2, 4].includes(Number(q.get("mb")))) state.mbCount = Number(q.get("mb"));
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* offline file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function lookupNode(id) {
+    const cn = CONTRACT_NODES.find((x) => x.id === id);
+    if (cn) {
+      return {
+        title: cn.label,
+        kv: [["平面", cn.plane.toUpperCase()], ["符号", cn.micro], ["定位", cn.file]],
+        text: cn.detail,
+        url: cn.url,
+        file: cn.file,
+        drillView: cn.drillView,
+        drillLabel: cn.drillLabel,
+      };
+    }
+    const ex = EXTRA_NODES[id];
+    if (ex) {
+      return {
+        title: ex.title,
+        kv: [["归属", ex.plane], ["契约", ex.micro], ["定位", ex.file]],
+        text: ex.detail,
+        url: ex.url,
+        file: ex.file,
+      };
+    }
+    return null;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视角")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>应对：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2400);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderCodeWindow(sn, hlLines) {
+    const hlSet = new Set(hlLines || []);
+    const linksHtml = (sn.links || []).map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.label)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <div class="code-links">${linksHtml}</div>
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function renderContractSvg(activeList, contextList, edgeList, faultMode) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edges = [
+      { id: "e-cfg-reg", d: "M 172 78 L 194 78" },
+      { id: "e-reg-wrap", d: "M 348 78 L 370 78" },
+      { id: "e-reg-pre", d: "M 272 52 L 272 39 L 625 39 L 625 50" },
+      { id: "e-wrap-gemm", d: "M 450 104 L 450 139 L 102 139 L 102 181" },
+      { id: "e-gemm-triton", d: "M 180 217 L 201 217" },
+      { id: "e-triton-attn", d: "M 366 217 L 387 217" },
+      { id: "e-gemm-wbuf", d: "M 102 250 L 102 276 L 624 276 L 624 252" },
+      { id: "e-attn-wbuf", d: "M 556 217 L 577 217" },
+      { id: "e-sink-wbuf", d: "M 788 104 L 788 139 L 646 139 L 646 181" },
+      { id: "e-wbuf-comm", d: "M 712 217 L 731 217" },
+      { id: "e-comm-opt", d: "M 795 250 L 795 287 L 226 287 L 226 293" },
+      { id: "e-opt-ckpt", d: "M 428 322 L 449 322" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? (faultMode ? "#91381E" : "#B5765C") : "#849D87";
+      const mId = on ? (faultMode ? "arr-rust" : "arr-on") : "arr-dim";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 1.9}" opacity="${on ? 1 : (faultMode ? 0.2 : 0.34)}" class="${on ? "flow-line" : ""}" marker-end="url(#${mId})"/>`;
+    }).join("");
+
+    // Cleanly positioned rust badges strictly inside dedicated open lanes (y=111, y=254..271, y=356), zero overlap with nodes/headers/edges
+    const badBadges = (state.bad && !faultMode) ? [
+      { x: 24, y: 111, w: 148, h: 18, txt: "8B 默认 custom_gemm=0" },
+      { x: 372, y: 111, w: 156, h: 18, txt: "0.5B 吞错静默退化" },
+      { x: 390, y: 254, w: 166, h: 17, txt: "0.5B KV 扩 8× / 8B ln LSE" },
+      { x: 24, y: 356, w: 232, h: 18, txt: "图捕获传 float LR 冻结在捕获步" },
+      { x: 580, y: 356, w: 276, h: 18, txt: "8B 缺 record_stream 致激活回收脏写" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + b.h * 0.69}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = CONTRACT_NODES.map((n) => {
+      const col = (faultMode && activeSet.has(n.id)) ? PAL.rust : PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet) + (faultMode && activeSet.has(n.id) ? " fault-pulse" : "");
+      const tkey = regTip(`cn_${n.id}`, n.label, [["平面", n.plane.toUpperCase()], ["契约", n.micro], ["定位", n.file]]);
+      const cy1 = n.h >= 60 ? n.y + 26 : n.y + 21;
+      const cy2 = n.h >= 60 ? n.y + 46 : n.y + 39;
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${cy1}" text-anchor="middle" font-size="11.6" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${cy2}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 390" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-rust" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="124" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="27" font-size="11.2" font-weight="700" fill="#172B1C">CPU 选择与控制面 · 配置冻结 / op 注册表 / Wrapper 门控 / 图边界</text>
+
+        <rect x="10" y="146" width="860" height="236" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="166" font-size="11.2" font-weight="700" fill="#0C1E11">GPU 执行与张量 ABI 面 · 算子调用 / 梯度落点 / Bucket RS / 跨步同步</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBadges}
+      </svg>
+    `;
+  }
+
+  function renderContractView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderContractSvg(st.active, st.context, st.edges, false);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const sn = SNIPPETS[st.snippet];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>三层契约剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10.2px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(sn, st.hl)}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderAbiView() {
+    const g05 = computeGemmGeometry("0.5B", state.seqLen);
+    const g8 = computeGemmGeometry("8B", state.seqLen);
+    const ac = computeAttentionCopyMetrics(state.seqLen);
+
+    const subTitles = {
+      gemm: "0.5B 5 处宽容回退 vs 8B 2 处热点 + FP32 out_buf",
+      attn: "同名 FlashAttn DSL：0.5B 扩 8× KV vs 8B 原生 GQA",
+      triton: "0.5B 单卡融合与图捕获 vs 8B TP-aware CE 与 BHSD RoPE",
+    };
+    document.getElementById("canvas-l0").textContent = subTitles[state.sub];
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">S=${state.seqLen}</span>`,
+      `<span class="badge ${state.customGemm ? "sage" : "rust"}">CUSTOM_GEMM=${state.customGemm ? "1" : "0"}</span>`,
+      state.sub === "attn"
+        ? `<span class="badge rust">0.5B KV +${ac.extraKv05MiB.toFixed(0)} MiB</span>`
+        : `<span class="badge terra">8B RoPE 省 ${ac.ropeFwdSaved8MiB.toFixed(0)}/${ac.ropeBwdSaved8MiB.toFixed(0)} MiB</span>`,
+    ].join("");
+
+    let splitSvg = "";
+    let extraBars = "";
+    let railSnippet = null;
+
+    if (state.sub === "gemm") {
+      const rows05 = g05.rows.map((r, idx) => {
+        const d = computeDispatchDecision("0.5B", state.customGemm, r.op);
+        const y = 114 + idx * 36;
+        const on = d.path === "custom_cutedsl";
+        const tk = regTip(`g05_${r.op}`, `0.5B ${r.op}`, [["Shape", `M=${r.m}, K=${r.k}, N=${r.n}`], ["register", r.regDefault], ["路径", on ? "CuTeDSL" : "linear 回退"]]);
+        return `
+          <g class="fx-node fx-active" data-node-id="abi-05b-reg" data-tip="${tk}">
+            <rect x="30" y="${y}" width="390" height="29" rx="5" fill="${on ? "#778F7A" : "#EBECE4"}" stroke="${on ? "#617764" : "#9489A6"}"/>
+            <text x="40" y="${y + 18.5}" font-size="10.2" font-family="ui-monospace, monospace" font-weight="700" fill="${on ? "#FFFFFF" : "#172B1C"}">${r.op}</text>
+            <text x="206" y="${y + 18.5}" font-size="9.5" font-family="ui-monospace, monospace" fill="${on ? "#EDF2EE" : "#4D6552"}">${r.k}→${r.n}</text>
+            <text x="410" y="${y + 18.5}" text-anchor="end" font-size="9.5" font-family="ui-monospace, monospace" font-weight="700" fill="${on ? "#FFFFFF" : "#5E556B"}">${on ? r.regDefault : "baseline"}</text>
+          </g>
+        `;
+      }).join("");
+
+      const rows8 = g8.rows.map((r, idx) => {
+        const d = computeDispatchDecision("8B", state.customGemm, r.op);
+        const y = 114 + idx * 36;
+        const on = d.path === "custom_cutedsl";
+        const isBadTrap = state.bad && state.customGemm && !on;
+        const fill = on ? "#B5765C" : (isBadTrap ? "#F2E2DC" : "#EBECE4");
+        const stroke = on ? "#996048" : (isBadTrap ? "#91381E" : "#9489A6");
+        const tk = regTip(`g8_${r.op}`, `8B ${r.op}`, [["形状(TP=2推导)", `M=${r.m}, K=${r.k}, N=${r.n}`], ["并行", r.tpRole], ["路径", on ? "CuTeDSL v1" : "baseline-only"]]);
+        return `
+          <g class="fx-node fx-active" data-node-id="abi-8b-reg" data-tip="${tk}">
+            <rect x="460" y="${y}" width="390" height="29" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${isBadTrap ? 1.8 : 1.2}"/>
+            <text x="470" y="${y + 18.5}" font-size="10.2" font-family="ui-monospace, monospace" font-weight="700" fill="${on ? "#FFFFFF" : (isBadTrap ? "#91381E" : "#172B1C")}">${r.op}</text>
+            <text x="646" y="${y + 18.5}" font-size="9.3" fill="${on ? "#F8ECE6" : "#4D6552"}">${r.tpRole}</text>
+            <text x="840" y="${y + 18.5}" text-anchor="end" font-size="9.5" font-family="ui-monospace, monospace" font-weight="700" fill="${on ? "#FFFFFF" : (isBadTrap ? "#91381E" : "#5E556B")}">${on ? "v1" : "base-only"}</text>
+          </g>
+        `;
+      }).join("");
+
+      splitSvg = `
+        <svg viewBox="0 0 880 392" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="ab-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          </defs>
+          <rect x="16" y="14" width="418" height="364" rx="10" fill="#E7EAE1" stroke="#829C84" stroke-width="1.5"/>
+          <rect x="16" y="14" width="418" height="34" rx="10" fill="#768C98"/>
+          <text x="32" y="36" font-size="12.5" font-weight="700" fill="#FFFFFF">0.5B 引擎 · DP-only · cutlass 4.4.2 · M=${g05.m}</text>
+          <text x="32" y="68" font-size="10.8" font-weight="700" fill="#172B1C">5 处 GEMM 均可切 · 失败告警一次缓存 None</text>
+          <text x="40" y="96" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">callsite</text>
+          <text x="206" y="96" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">K→N</text>
+          <text x="410" y="96" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">register</text>
+          ${rows05}
+          <g class="fx-node fx-active" data-node-id="abi-05b-gemm" data-tip="${regTip("b05", "0.5B 反向 ABI", [["签名", "bwd -> (d_in, d_w)"], ["te_wgrad", "自研核内 no-op"], ["落点", "_emit() -> grad_sink"]])}">
+            <rect x="30" y="302" width="390" height="62" rx="7" fill="#778F7A" stroke="#617764"/>
+            <text x="225" y="324" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">bwd(d_out, x, w) → (d_in, d_w) → _emit()</text>
+            <text x="225" y="346" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EDF2EE">MTP 共享权重合并一次 · kernel 不知 bucket 存在</text>
+          </g>
+
+          <rect x="446" y="14" width="418" height="364" rx="10" fill="#E5E7DE" stroke="#B5765C" stroke-width="1.5"/>
+          <rect x="446" y="14" width="418" height="34" rx="10" fill="#B5765C"/>
+          <text x="462" y="36" font-size="12.5" font-weight="700" fill="#FFFFFF">8B 引擎 · TP=2/DP=4 · cutlass 4.5.0 · M=${g8.m}</text>
+          <text x="462" y="68" font-size="10.8" font-weight="700" fill="${state.bad ? "#91381E" : "#172B1C"}">${state.bad ? "注意：开 CUSTOM_GEMM 仍有 3 处固定 baseline-only" : "仅 fc1 / output 默认 v1 · 非 baseline 错误直接抛错"}</text>
+          <text x="470" y="96" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">callsite</text>
+          <text x="646" y="96" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">TP 角色</text>
+          <text x="840" y="96" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">register</text>
+          ${rows8}
+          <g class="fx-node fx-active" data-node-id="abi-8b-gemm" data-tip="${regTip("b8", "8B 三向 ABI", [["wgrad", "直写 FP32 out_buf [O,I]"], ["回退", "_wgrad_into 写同缓冲"], ["TP", "行并行后 all_reduce"]])}">
+            <rect x="460" y="302" width="390" height="62" rx="7" fill="${state.bad ? "#91381E" : "#B5765C"}" stroke="#7A4C3A"/>
+            <text x="655" y="324" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">fwd / dgrad(out=) / wgrad(out_buf=FP32)</text>
+            <text x="655" y="346" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#F8ECE6">直写连续 grad_buffer 切片 · 零打包发 bucket RS</text>
+          </g>
+        </svg>
+      `;
+
+      const fc1_05 = g05.rows[2].outMiB;
+      const fc1_8 = g8.rows[2].outMiB;
+      const maxM = Math.max(fc1_05, fc1_8, 1);
+      extraBars = `
+        <div class="grid-mem-bars">
+          <div class="gbar-row">
+            <span><b>0.5B fc1 输出(BF16)</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:${(fc1_05 / maxM) * 100}%;background:#768C98"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${fc1_05.toFixed(0)} MiB</span>
+          </div>
+          <div class="gbar-row">
+            <span><b>8B fc1 本地输出(TP=2)</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:${(fc1_8 / maxM) * 100}%;background:#B5765C"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${fc1_8.toFixed(0)} MiB</span>
+          </div>
+        </div>
+      `;
+
+      railSnippet = {
+        links: [
+          { label: "0.5B/custom_gemm.py#L91-L105", url: URLS.wrap_05b },
+          { label: "8B/custom_gemm.py#L27-L37", url: URLS.abi_8b },
+        ],
+        lines: [
+          { code: "# [0.5B] 5 处 callsite, 宽容返回 None", nodes: ["abi-05b-reg", "abi-05b-gemm"] },
+          { code: "d_in, d_w = custom_gemm_fc1_bwd(dy, x, w)", nodes: ["abi-05b-gemm"] },
+          { code: "_emit(name, d_w)  # 合并 MTP 共享梯度", nodes: ["abi-05b-gemm"] },
+          { code: "# [8B] 仅 fc1/output=v1, 三向 out_buf ABI", nodes: ["abi-8b-reg", "abi-8b-gemm"] },
+          { code: "wgrad(dy, x, out_buf=FP32_view) -> None", nodes: ["abi-8b-gemm"] },
+          { code: "# 行并行 proj/fc2 算完即 TP all_reduce", nodes: ["abi-8b-reg", "abi-8b-gemm"] },
+        ],
+      };
+      document.getElementById("summary-bar").textContent = `结论：S=${state.seqLen} 下 0.5B M=${g05.m}、8B M=${g8.m}；8B 把 wgrad 落点写入 FP32 out_buf，直接服务 bucket reduce-scatter。`;
+    } else if (state.sub === "attn") {
+      splitSvg = `
+        <svg viewBox="0 0 880 392" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="at-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          </defs>
+          <rect x="16" y="14" width="418" height="364" rx="10" fill="#E7EAE1" stroke="#829C84" stroke-width="1.5"/>
+          <rect x="16" y="14" width="418" height="34" rx="10" fill="#768C98"/>
+          <text x="32" y="36" font-size="12.5" font-weight="700" fill="#FFFFFF">0.5B · OP_ATTENTION=v1 · 16Q-2KV (D=64)</text>
+
+          <g class="fx-node fx-active" data-node-id="abi-05b-attn" data-tip="${regTip("at05_1", "0.5B 布局转换陷阱", [["输入", "SBHD [S,B,16,64]"], ["q_bhsd", "实为 BSHD (变量名反!)"], ["q_bnhd", "BHSD [B,16,S,64]"]])}">
+            <rect x="34" y="64" width="382" height="58" rx="7" fill="#EBECE4" stroke="${state.bad ? "#91381E" : "#829C84"}" stroke-width="${state.bad ? 2.2 : 1.5}"/>
+            <text x="225" y="86" text-anchor="middle" font-size="11.2" font-weight="700" fill="#172B1C">SBHD → q_bhsd(实为BSHD) → q_bnhd(BHSD)</text>
+            <text x="225" y="106" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="${state.bad ? "#91381E" : "#4D6552"}">${state.bad ? "陷阱：变量名与缩写相反，且非共享存储" : "permute(1,0,2,3) -> transpose(1,2)"}</text>
+          </g>
+          <path d="M 225 122 L 225 144" stroke="#849D87" stroke-width="2.4" marker-end="url(#at-arr)"/>
+
+          <g class="fx-node fx-active" data-node-id="abi-05b-attn" data-tip="${regTip("at05_2", "0.5B host 展开 K/V", [["原始 K+V", `${ac.rawKv05MiB.toFixed(1)} MiB`], ["repeat_interleave(8)", `${ac.expandedKv05MiB.toFixed(1)} MiB`], ["额外显存", `+${ac.extraKv05MiB.toFixed(1)} MiB/层`]])}">
+            <rect x="34" y="148" width="382" height="82" rx="7" fill="${state.bad ? "#91381E" : "#B5765C"}" stroke="#7A4C3A"/>
+            <text x="225" y="172" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">in-tree DSL forward 不做 GQA：host 扩 8×</text>
+            <text x="225" y="194" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#F8ECE6">K/V.contiguous().repeat_interleave(8, dim=1)</text>
+            <text x="225" y="216" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" font-weight="700" fill="#FFFFFF">K+V: ${ac.rawKv05MiB.toFixed(0)} MiB → ${ac.expandedKv05MiB.toFixed(0)} MiB (+${ac.extraKv05MiB.toFixed(0)} MiB/层)</text>
+          </g>
+          <path d="M 225 230 L 225 252" stroke="#849D87" stroke-width="2.4" marker-end="url(#at-arr)"/>
+
+          <g class="fx-node fx-active" data-node-id="abi-05b-attn" data-tip="${regTip("at05_3", "0.5B aux_ctx 契约", [["字段", "(q,k,v,out,lse,scale)"], ["反向后端", "flash_dsl / fa4 / manual"], ["输出", "out_bhsd.contiguous()"]])}">
+            <rect x="34" y="256" width="382" height="106" rx="7" fill="#778F7A" stroke="#617764"/>
+            <text x="225" y="280" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">自描述 aux_ctx → 3 种反向 backend 可切</text>
+            <text x="225" y="304" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EDF2EE">aux_ctx = (q_bhsd, k_bhsd, v_bhsd, out, lse, scale)</text>
+            <text x="225" y="328" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EDF2EE">flash_dsl | fa4 | manual (debug) · 调用方零改动</text>
+            <text x="225" y="348" text-anchor="middle" font-size="9.2" fill="#E4E8DE">注：D=64 由 QKV N=1280=(16Q+2K+2V)×64 推导</text>
+          </g>
+
+          <rect x="446" y="14" width="418" height="364" rx="10" fill="#E5E7DE" stroke="#B5765C" stroke-width="1.5"/>
+          <rect x="446" y="14" width="418" height="34" rx="10" fill="#B5765C"/>
+          <text x="462" y="36" font-size="12.5" font-weight="700" fill="#FFFFFF">8B · dsl_attn_fwd=True · TP=2 本地 16Q-1KV</text>
+
+          <g class="fx-node fx-active" data-node-id="abi-8b-attn" data-tip="${regTip("at8_1", "8B 上游直出 BHSD", [["上游", "fused_rope_from_qkv_bhsd"], ["布局", "[B=2, H, S, D=128]"], ["省拷贝", `${ac.ropeFwdSaved8MiB.toFixed(0)} MiB/层(fwd)`]])}">
+            <rect x="464" y="64" width="382" height="58" rx="7" fill="#EBECE4" stroke="#829C84" stroke-width="1.5"/>
+            <text x="655" y="86" text-anchor="middle" font-size="11.2" font-weight="700" fill="#172B1C">RoPE 直出 BHSD 连续布局 [2, 16/1, ${state.seqLen}, 128]</text>
+            <text x="655" y="106" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">零 permute().contiguous() · 省 ${ac.ropeFwdSaved8MiB.toFixed(0)} MiB/层</text>
+          </g>
+          <path d="M 655 122 L 655 144" stroke="#849D87" stroke-width="2.4" marker-end="url(#at-arr)"/>
+
+          <g class="fx-node fx-active" data-node-id="abi-8b-attn" data-tip="${regTip("at8_2", "8B 原生 GQA DSL", [["host.py", "严禁 repeat_interleave"], ["K+V 扩张", "0 MiB (核内复用)"], ["prewarm", "B=2,Hq=16,Hkv=1,S=4096"]])}">
+            <rect x="464" y="148" width="382" height="82" rx="7" fill="#778F7A" stroke="#617764"/>
+            <text x="655" y="172" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">SM90a DSL 原生 GQA：严禁 host 重复 K/V</text>
+            <text x="655" y="194" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="#EDF2EE">kernel 按 H_q // H_kv = 16 核内索引复用</text>
+            <text x="655" y="216" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" font-weight="700" fill="#FFFFFF">K+V 扩展拷贝 = 0 MiB (Q=${ac.q8MiB.toFixed(0)}, K=${ac.k8MiB.toFixed(0)} MiB)</text>
+          </g>
+          <path d="M 655 230 L 655 252" stroke="#849D87" stroke-width="2.4" marker-end="url(#at-arr)"/>
+
+          <g class="fx-node fx-active" data-node-id="abi-8b-attn" data-tip="${regTip("at8_3", "8B 9-tuple 兼容 cuDNN", [["saved", "9 字段同构 direct_attn"], ["philox", "0 值 int64 Tensor 占位"], ["数值红线", "lse 必须自然对数 ln"]])}">
+            <rect x="464" y="256" width="382" height="106" rx="7" fill="${state.bad ? "#91381E" : "#768C98"}" stroke="#5F7480"/>
+            <text x="655" y="280" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">仅换 forward · 9-tuple 接回 cuDNN backward</text>
+            <text x="655" y="304" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#EAF0F2">(q_p, k_p, v_p, out, lse, philox_s, philox_o, S, S)</text>
+            <text x="655" y="328" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" font-weight="700" fill="#FFFFFF">${state.bad ? "数值红线：若 lse 为 log2 而非 ln 将静默漂移" : "lse 自然对数一致 → 复用 causal_attention_bwd_direct"}</text>
+            <text x="655" y="348" text-anchor="middle" font-size="9.2" fill="#EAF0F2">实控开关 OURS_DSL_ATTN_FWD (非 README 的 OP_ATTENTION)</text>
+          </g>
+        </svg>
+      `;
+
+      const maxA = Math.max(ac.expandedKv05MiB, ac.ropeBwdSaved8MiB, 10);
+      extraBars = `
+        <div class="grid-mem-bars">
+          <div class="gbar-row">
+            <span><b>0.5B K+V 8× 展开</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:${(ac.expandedKv05MiB / maxA) * 100}%;background:#91381E"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;color:#91381E;text-align:right">${ac.expandedKv05MiB.toFixed(0)} MiB/层</span>
+          </div>
+          <div class="gbar-row">
+            <span><b>8B 原生 GQA 扩张</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:2%;background:#778F7A"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;color:#4D6552;text-align:right">0 MiB/层</span>
+          </div>
+          <div class="gbar-row">
+            <span><b>8B RoPE 省拷贝(F/B)</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:${(ac.ropeBwdSaved8MiB / maxA) * 100}%;background:#768C98"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${ac.ropeFwdSaved8MiB.toFixed(0)} / ${ac.ropeBwdSaved8MiB.toFixed(0)} MiB</span>
+          </div>
+        </div>
+      `;
+
+      railSnippet = {
+        links: [
+          { label: "0.5B/attention/kernel.py#L354-L358", url: URLS.attn_05b_gqa },
+          { label: "8B/kernels.py#L1649-L1673", url: URLS.attn_8b_dsl },
+          { label: "8B/flash_attn_dsl/host.py#L10-L13", url: URLS.attn_8b_host },
+        ],
+        lines: [
+          { code: "# [0.5B/attention/kernel.py#L354-L358]", nodes: ["abi-05b-attn"] },
+          { code: "k_bnhd = k_bnhd.repeat_interleave(g, 1)", nodes: ["abi-05b-attn"] },
+          { code: "aux_ctx = (q_bhsd, k_bhsd, v_bhsd, ...)", nodes: ["abi-05b-attn"] },
+          { code: "# [8B/kernels.py#L1649-L1673] 仅换 fwd", nodes: ["abi-8b-attn"] },
+          { code: "philox_seed = torch.zeros((), int64)", nodes: ["abi-8b-attn"] },
+          { code: "saved = (q_p, k_p, v_p, out, lse, ...)", nodes: ["abi-8b-attn"] },
+        ],
+      };
+      document.getElementById("summary-bar").textContent = `结论：S=${state.seqLen} 下 0.5B host repeat_interleave 将 K+V 扩至 ${ac.expandedKv05MiB.toFixed(0)} MiB/层；8B 原生 GQA 零扩张并靠 9-tuple 接回 cuDNN 反向。`;
+    } else {
+      splitSvg = `
+        <svg viewBox="0 0 880 392" xmlns="http://www.w3.org/2000/svg">
+          <rect x="16" y="14" width="418" height="364" rx="10" fill="#E7EAE1" stroke="#829C84" stroke-width="1.5"/>
+          <rect x="16" y="14" width="418" height="34" rx="10" fill="#768C98"/>
+          <text x="32" y="36" font-size="12.5" font-weight="700" fill="#FFFFFF">0.5B Triton 节点 · 单卡融合与图捕获 ABI</text>
+
+          <g class="fx-node fx-active" data-node-id="abi-05b-triton" data-tip="${regTip("tr05_1", "0.5B fused CE", [["返回", "(loss, _, d_logits)"], ["文档分岔", "实码用 tl.store 写 per_row_loss"], ["收益", "无 .item() host 同步"]])}">
+            <rect x="34" y="64" width="382" height="84" rx="7" fill="#EBECE4" stroke="${state.bad ? "#91381E" : "#829C84"}" stroke-width="${state.bad ? 2 : 1.5}"/>
+            <text x="225" y="88" text-anchor="middle" font-size="11.4" font-weight="700" fill="#172B1C">fused_cross_entropy_fwd_bwd → (loss, _, d_logits)</text>
+            <text x="225" y="110" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">省去前后向间整份 logits 重读 · 无 .item() 同步</text>
+            <text x="225" y="132" text-anchor="middle" font-size="9.5" font-weight="700" fill="${state.bad ? "#91381E" : "#5E556B"}">${state.bad ? "文档分岔：实码仍分配 per_row_loss (无 atomic_add)" : "实码：tl.store(per_row_loss) + PyTorch 掩码求和"}</text>
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="abi-05b-triton" data-tip="${regTip("tr05_2", "0.5B fused_adam_sync", [["Eager", "接 float lr / bias_correction"], ["CUDA Graph", "必须改 1-elem FP32 device buf"], ["分片", "接受任意 grad_slice 切片"]])}">
+            <rect x="34" y="164" width="382" height="96" rx="7" fill="${state.bad ? "#91381E" : "#778F7A"}" stroke="#617764"/>
+            <text x="225" y="188" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">fused_adam_sync vs fused_adam_sync_tensor</text>
+            <text x="225" y="212" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EDF2EE">scalar-arg (eager) → 图捕获固化为常量 (LR 冻结!)</text>
+            <text x="225" y="236" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" font-weight="700" fill="#FFFFFF">tensor-arg：4 scalar 装入 1-elem FP32 设备缓冲</text>
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="abi-05b-triton" data-tip="${regTip("tr05_3", "0.5B RoPE / SwiGLU / RMSNorm", [["RoPE", "4 路(含 doc-aware 变体)"], ["Norm", "residual + RMSNorm 前后向融合"]])}">
+            <rect x="34" y="276" width="382" height="86" rx="7" fill="#E8E6EC" stroke="#9489A6"/>
+            <text x="225" y="302" text-anchor="middle" font-size="11.2" font-weight="700" fill="#2A2433">SwiGLU · doc-aware RoPE · Residual+RMSNorm</text>
+            <text x="225" y="326" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#5E556B">约束：输出 shape / dtype / 梯度与 baseline 逐项对齐</text>
+            <text x="225" y="346" text-anchor="middle" font-size="9.4" fill="#5E556B">开关：fuse_swiglu · fuse_rope · use_fused_norm_bwd</text>
+          </g>
+
+          <rect x="446" y="14" width="418" height="364" rx="10" fill="#E5E7DE" stroke="#B5765C" stroke-width="1.5"/>
+          <rect x="446" y="14" width="418" height="34" rx="10" fill="#B5765C"/>
+          <text x="462" y="36" font-size="12.5" font-weight="700" fill="#FFFFFF">8B Triton 节点 · TP 通信绑定与 BHSD 零拷贝</text>
+
+          <g class="fx-node fx-active" data-node-id="abi-8b-triton" data-tip="${regTip("tr8_1", "8B TP-aware CE", [["Step 1", "local_max MAX all_reduce"], ["Step 2", "ar_buf[2,T] 打包 SUM AR"], ["Step 3", "fused_ce_bwd 算 d_logits"]])}">
+            <rect x="464" y="64" width="382" height="100" rx="7" fill="${state.bad ? "#91381E" : "#B5765C"}" stroke="#7A4C3A"/>
+            <text x="655" y="88" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">Vocab-Parallel CE：融合算子绑定 2 次 TP AR</text>
+            <text x="655" y="112" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#F8ECE6">1. MAX AR(local_max) → 2. SUM AR(ar_buf[2,T])</text>
+            <text x="655" y="136" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" font-weight="700" fill="#FFFFFF">${state.bad ? "若不用 TP-aware CE → 须 all-gather 全词表 logits" : "打包 sum_exp + predicted 省一次集体通信"}</text>
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="abi-8b-triton" data-tip="${regTip("tr8_2", "8B BHSD RoPE 拷贝账", [["前向 Q+K", `${ac.q8MiB.toFixed(0)}+${ac.k8MiB.toFixed(0)} = ${ac.ropeFwdSaved8MiB.toFixed(0)} MiB/层`], ["反向 dQ+dK+dV", `${ac.ropeBwdSaved8MiB.toFixed(0)} MiB/层`], ["32层反向/合计", `${ac.ropeSavedAllLayersBwdGiB.toFixed(2)} / ${(ac.ropeSavedAllLayersFwdGiB + ac.ropeSavedAllLayersBwdGiB).toFixed(2)} GiB`]])}">
+            <rect x="464" y="180" width="382" height="96" rx="7" fill="#778F7A" stroke="#617764"/>
+            <text x="655" y="204" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">fused_rope_from_qkv_bhsd · 上游直出目标布局</text>
+            <text x="655" y="228" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EDF2EE">前向省 Q(${ac.q8MiB.toFixed(0)})+K(${ac.k8MiB.toFixed(0)}) = ${ac.ropeFwdSaved8MiB.toFixed(0)} MiB/层</text>
+            <text x="655" y="252" text-anchor="middle" font-size="9.1" font-family="ui-monospace, monospace" font-weight="700" fill="#FFFFFF">反向省 dQ+dK+dV = ${ac.ropeBwdSaved8MiB.toFixed(0)} MiB/层 (32层反向 ${ac.ropeSavedAllLayersBwdGiB.toFixed(2)} GiB / 前反向 ${(ac.ropeSavedAllLayersFwdGiB + ac.ropeSavedAllLayersBwdGiB).toFixed(2)} GiB)</text>
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="abi-8b-triton" data-tip="${regTip("tr8_3", "8B DistributedAdam", [["模式", "distributed_adam_step_bucket"], ["流水", "adam_ag_pipeline 逐桶推进"]])}">
+            <rect x="464" y="292" width="382" height="70" rx="7" fill="#EBECE4" stroke="#829C84"/>
+            <text x="655" y="318" text-anchor="middle" font-size="11.2" font-weight="700" fill="#172B1C">DistributedAdamState + 按桶 Adam/AG 流水</text>
+            <text x="655" y="340" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">FP32 master shard → BF16 _ag_shard_views → ag_stream</text>
+          </g>
+        </svg>
+      `;
+
+      const maxT = Math.max(ac.ropeBwdSaved8MiB, 40);
+      extraBars = `
+        <div class="grid-mem-bars">
+          <div class="gbar-row">
+            <span><b>8B 前向省拷贝 (Q+K)</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:${(ac.ropeFwdSaved8MiB / maxT) * 100}%;background:#768C98"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${ac.ropeFwdSaved8MiB.toFixed(0)} MiB/层</span>
+          </div>
+          <div class="gbar-row">
+            <span><b>8B 反向省拷贝(dQKV)</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:${(ac.ropeBwdSaved8MiB / maxT) * 100}%;background:#778F7A"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${ac.ropeBwdSaved8MiB.toFixed(0)} MiB/层</span>
+          </div>
+        </div>
+      `;
+
+      railSnippet = {
+        links: [
+          { label: "0.5B/triton_kernels.py#L163-L176", url: URLS.ce_05b_impl },
+          { label: "8B/backward.py#L312-L323", url: URLS.bwd_8b_ce },
+        ],
+        lines: [
+          { code: "# [0.5B/triton_kernels.py#L163-L176]", nodes: ["abi-05b-triton"] },
+          { code: "per_row_loss = torch.empty(N, float32)", nodes: ["abi-05b-triton"] },
+          { code: "loss = (per_row_loss * mask).sum() / tok", nodes: ["abi-05b-triton"] },
+          { code: "# [8B/backward.py#L312-L323] TP CE", nodes: ["abi-8b-triton"] },
+          { code: "dist.all_reduce(local_max, op=MAX, ...)", nodes: ["abi-8b-triton"] },
+          { code: "ar_buf = fused_ce_correction(...)", nodes: ["abi-8b-triton"] },
+          { code: "dist.all_reduce(ar_buf, op=SUM, ...)", nodes: ["abi-8b-triton"] },
+        ],
+      };
+      document.getElementById("summary-bar").textContent = `结论：8B RoPE 直出 BHSD 每层省去 ${ac.ropeFwdSaved8MiB.toFixed(0)}/${ac.ropeBwdSaved8MiB.toFixed(0)} MiB 重排拷贝；TP-aware CE 与 2 次 AR 绑定以守住词表并行。`;
+    }
+
+    document.getElementById("canvas-stage").innerHTML = splitSvg;
+    document.getElementById("canvas-extra").innerHTML = extraBars;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>切分子系统对照</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn slate ${state.sub === "gemm" ? "active" : ""}" data-sub="gemm">GEMM ABI</button>
+            <button class="mini-btn terra ${state.sub === "attn" ? "active" : ""}" data-sub="attn">Attention GQA</button>
+            <button class="mini-btn ${state.sub === "triton" ? "active" : ""}" data-sub="triton">Triton 融合</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>张量几何与开关微调</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>序列长度 S <span>${state.seqLen}</span></label>
+            <div class="btn-row">${[2048, 4096, 8192].map((s) => `<button class="mini-btn slate ${state.seqLen === s ? "active" : ""}" data-seq="${s}">${s / 1024}K</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>全局主开关 <span>CUSTOM_GEMM=${state.customGemm ? "1" : "0"}</span></label>
+            <button class="mini-btn ${state.customGemm ? "active" : "rust active"}" id="abi-cg">CUSTOM_GEMM: ${state.customGemm ? "1（开启自研门控）" : "0（全量退回 baseline）"}</button>
+          </div>
+          <div class="mute-hide" style="font-size:11px;color:var(--ink-sub)">
+            核算依据：0.5B B=10,16Q-2KV,D=64；8B TP=2 本地 B=2,16Q-1KV,D=128 (BF16)。
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <div class="rc-header sage"><span>对应契约骨架</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow(railSnippet, [2, 5])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-sub]").forEach((b) => b.addEventListener("click", () => { state.sub = b.getAttribute("data-sub"); render(); }));
+    document.querySelectorAll("[data-seq]").forEach((b) => b.addEventListener("click", () => { state.seqLen = Number(b.getAttribute("data-seq")); render(); }));
+    document.getElementById("abi-cg").addEventListener("click", () => { state.customGemm = !state.customGemm; render(); });
+  }
+
+  function renderPipelineView() {
+    if (state.eng === "8b") {
+      const sch = computeBufferSchedule(state.rsBuckets, state.gas, state.deferEmb, state.agPipe);
+      document.getElementById("canvas-l0").textContent = `8B 连续 FP32 梯度桶 (${sch.rsBuckets} 桶) 与四流跨步重叠`;
+      document.getElementById("canvas-badges").innerHTML = [
+        `<span class="badge sage">${sch.rsBuckets} 桶 · ${sch.layersPerBucket} 层/桶</span>`,
+        `<span class="badge slate">GAS=${sch.gas} · 末MB发RS</span>`,
+        `<span class="badge terra" title="末尾 1 次 grad_shard.div_() 替代逐桶除法，省 rs_buckets-1 次（源码注释以 16 桶示例）">省 ${sch.deferredDivSaved} 次逐桶 div</span>`,
+        `<span class="badge lav">示意时序模型</span>`,
+      ].join("");
+
+      // Draw up to 16 representative visual bucket cells (indicate truncation on last cell when rsBuckets > 16)
+      const visBuckets = Math.min(16, sch.rsBuckets);
+      const truncated = sch.rsBuckets > visBuckets;
+      const bw = (812 - (visBuckets - 1) * 4) / visBuckets;
+      const bucketCells = Array.from({ length: visBuckets }).map((_, i) => {
+        const x = 34 + i * (bw + 4);
+        const isLast = i === visBuckets - 1;
+        const fill = i < visBuckets / 2 ? "#778F7A" : "#768C98";
+        const cellLabel = (isLast && truncated) ? `B${i}…B${sch.rsBuckets - 1}` : `B${i}`;
+        const cellTitle = (isLast && truncated) ? `Bucket ${i}..${sch.rsBuckets - 1} (折叠展示)` : `Bucket ${i}`;
+        const tk = regTip(`bk_${i}`, cellTitle, [["切分", `${sch.layersPerBucket} 层/桶`], ["对齐", "numel % dp_size(4) == 0"], ["触发", `仅 MB ${sch.gas}/${sch.gas} 发 RS`]]);
+        return `
+          <g class="fx-node fx-active" data-node-id="pipe-buf" data-tip="${tk}">
+            <rect x="${x}" y="52" width="${bw}" height="32" rx="4" fill="${isLast ? "#B5765C" : fill}" stroke="#617764" stroke-width="1"/>
+            <text x="${x + bw / 2}" y="71.5" text-anchor="middle" font-size="${(isLast && truncated) ? "8.0" : "9"}" font-family="ui-monospace, monospace" font-weight="700" fill="#FFFFFF">${cellLabel}</text>
+          </g>
+        `;
+      }).join("");
+
+      // Strictly bounded Gantt X coordinates inside x ∈ [132, 850] (panel border x=864, viewBox width=880)
+      const adamX = sch.deferEmb ? 432 : 482;
+      const adamW = 94;
+      const adamEnd = adamX + adamW;
+      const agX = sch.agPipe ? adamX + 36 : adamEnd + 6;
+      const agW = sch.agPipe ? 124 : 114;
+      const agEnd = agX + agW;
+      const fwdX = sch.agPipe ? agX + 76 : agEnd + 6;
+      const fwdW = 136; // worst case (defer=0, agPipe=0): 702 + 136 = 838 <= 850
+      const agArrowPath = sch.agPipe
+        ? `M ${fwdX + 24} 332 L ${fwdX + 24} 185`
+        : `M ${agEnd} 347 L ${fwdX + 24} 347 L ${fwdX + 24} 185`;
+      const badSyncOverlay = state.bad ? `
+        <g class="fault-pulse">
+          <rect x="252" y="191" width="222" height="19" rx="4" fill="#91381E"/>
+          <text x="363" y="204" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">缺 record_stream → 激活回收脏写!</text>
+          <rect x="598" y="370" width="246" height="19" rx="4" fill="#91381E"/>
+          <text x="721" y="383" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">漏等 _ag_events → GEMM 读旧权重!</text>
+        </g>
+      ` : "";
+
+      const ganttSvg = `
+        <svg viewBox="0 0 880 412" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="pg-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          </defs>
+
+          <rect x="16" y="12" width="848" height="90" rx="9" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="34" y="34" font-size="11.4" font-weight="700" fill="#172B1C">BufferLayout 连续 FP32 grad_buffer（反向层序 · 每桶 % dp_size=4 == 0 · ${truncated ? `共 ${sch.rsBuckets} 桶，末格折叠 B${visBuckets - 1}…B${sch.rsBuckets - 1}` : `显示全部 ${sch.rsBuckets} 桶`}）</text>
+          ${bucketCells}
+
+          <rect x="16" y="114" width="848" height="288" rx="9" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="34" y="136" font-size="11.4" font-weight="700" fill="#0C1E11">四条 CUDA Stream 跨步甘特时间线（示意时序模型 · 末 MB=${sch.gas}/${sch.gas}）</text>
+
+          <!-- Track labels -->
+          <text x="30" y="174" font-size="10.5" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">main_stream</text>
+          <text x="30" y="236" font-size="10.5" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">wgrad_stream</text>
+          <text x="30" y="294" font-size="10.5" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">rs_stream</text>
+          <text x="30" y="352" font-size="10.5" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">ag_stream</text>
+
+          <!-- Track lanes -->
+          <line x1="126" y1="170" x2="850" y2="170" stroke="#D9DFD2" stroke-width="1.2"/>
+          <line x1="126" y1="232" x2="850" y2="232" stroke="#D9DFD2" stroke-width="1.2"/>
+          <line x1="126" y1="290" x2="850" y2="290" stroke="#D9DFD2" stroke-width="1.2"/>
+          <line x1="126" y1="348" x2="850" y2="348" stroke="#D9DFD2" stroke-width="1.2"/>
+
+          <!-- Track 1: main_stream -->
+          <g class="fx-node fx-active" data-node-id="pipe-main" data-tip="${regTip("pm1", "main_stream 反向 dgrad", [["操作", "L31..L0 dgrad + TP AR"], ["同步", "record_stream(wgrad)"]])}">
+            <rect x="132" y="152" width="100" height="30" rx="5" fill="#768C98"/>
+            <text x="182" y="171" text-anchor="middle" font-size="9.4" font-weight="700" fill="#FFFFFF">L31..24 dgrad</text>
+            <rect x="238" y="152" width="100" height="30" rx="5" fill="#768C98"/>
+            <text x="288" y="171" text-anchor="middle" font-size="9.4" font-weight="700" fill="#FFFFFF">L23..0 dgrad</text>
+          </g>
+          ${!sch.deferEmb ? `
+            <rect x="344" y="152" width="76" height="30" rx="5" fill="#91381E"/>
+            <text x="382" y="171" text-anchor="middle" font-size="9.0" font-weight="700" fill="#FFFFFF">emb bwd 阻塞</text>
+            <rect x="426" y="152" width="50" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/>
+            <text x="451" y="171" text-anchor="middle" font-size="9" fill="#5E556B">气泡</text>
+          ` : `
+            <rect x="344" y="152" width="82" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/>
+            <text x="385" y="171" text-anchor="middle" font-size="9" fill="#5E556B">等 RS/div_()</text>
+          `}
+          <g class="fx-node fx-active" data-node-id="pipe-main" data-tip="${regTip("pm2", "下一步 Forward", [["等待", "按层等 _ag_events_pool[_bi]"], ["意义", "确保自研 GEMM 权重最新"]])}">
+            <rect x="${adamX}" y="152" width="${adamW}" height="30" rx="5" fill="#778F7A"/>
+            <text x="${adamX + adamW / 2}" y="171" text-anchor="middle" font-size="9.4" font-weight="700" fill="#FFFFFF">Adam 逐桶</text>
+            ${!sch.agPipe ? `
+              <rect x="${agX}" y="152" width="${agW}" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/>
+              <text x="${agX + agW / 2}" y="171" text-anchor="middle" font-size="9" fill="#5E556B">等 AG 完成</text>
+            ` : ""}
+            <rect x="${fwdX}" y="152" width="${fwdW}" height="30" rx="5" fill="#768C98"/>
+            <text x="${fwdX + fwdW / 2}" y="171" text-anchor="middle" font-size="9.4" font-weight="700" fill="#FFFFFF">Step+1 Fwd (等 AG)</text>
+          </g>
+
+          <!-- Track 2: wgrad_stream -->
+          <g class="fx-node fx-active" data-node-id="pipe-wgrad" data-tip="${regTip("pw1", "wgrad_stream", [["ABI", "直写 _layer_wbufs[i]"], ["同步", "等主事件后记录 wgrad_event"]])}">
+            <rect x="156" y="218" width="96" height="30" rx="5" fill="#778F7A"/>
+            <text x="204" y="237" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">B0 wgrad→out</text>
+            <rect x="258" y="218" width="96" height="30" rx="5" fill="#778F7A"/>
+            <text x="306" y="237" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">B1..N wgrad</text>
+            ${sch.deferEmb ? `
+              <rect x="${adamX}" y="218" width="96" height="30" rx="5" fill="#778F7A" stroke="#4D6552" stroke-width="1.4"/>
+              <text x="${adamX + 48}" y="237" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">defer_emb_bwd</text>
+            ` : `
+              <rect x="360" y="218" width="104" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/>
+              <text x="412" y="237" text-anchor="middle" font-size="9" fill="#5E556B">wgrad 流空闲</text>
+            `}
+          </g>
+
+          <!-- Track 3: rs_stream -->
+          <g class="fx-node fx-active" data-node-id="pipe-rs" data-tip="${regTip("prs1", "rs_stream 异步 RS", [["触发", "_on_bucket_ready(bi, ev)"], ["优化", `末尾统一 div_() 省 ${sch.deferredDivSaved} 次 (rs_buckets-1)`], ["源码注", "entry.py 注释以 16 桶示例"]])}">
+            <rect x="232" y="276" width="92" height="30" rx="5" fill="#B5765C"/>
+            <text x="278" y="295" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">RS B0 (SUM)</text>
+            <rect x="330" y="276" width="110" height="30" rx="5" fill="#B5765C"/>
+            <text x="385" y="295" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">RS B1..${sch.rsBuckets - 1}</text>
+            <rect x="446" y="276" width="80" height="30" rx="5" fill="#E8E6EC" stroke="#9489A6"/>
+            <text x="486" y="295" text-anchor="middle" font-size="9.2" font-weight="700" fill="#2A2433">统一 div_()</text>
+          </g>
+
+          <!-- Track 4: ag_stream -->
+          <g class="fx-node fx-active" data-node-id="pipe-ag" data-tip="${regTip("pag1", "ag_stream 跨步 AG", [["流水", sch.agPipe ? "边 Adam 边 AG" : "Adam 全部完后再 AG"], ["同步", "记录 _ag_events_pool"]])}">
+            ${!sch.agPipe ? `
+              <rect x="${adamX}" y="332" width="${adamW}" height="30" rx="5" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="4 3"/>
+              <text x="${adamX + adamW / 2}" y="351" text-anchor="middle" font-size="9" fill="#5E556B">未流水等待</text>
+            ` : ""}
+            <rect x="${agX}" y="332" width="${agW}" height="30" rx="5" fill="#B5765C"/>
+            <text x="${agX + agW / 2}" y="351" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">AG B0..N → ag_ev</text>
+          </g>
+
+          <!-- Event handoff arrows -->
+          <path d="M 182 182 L 182 215" stroke="#B5765C" stroke-width="2" class="flow-line" marker-end="url(#pg-arr)"/>
+          <path d="M 242 248 L 242 273" stroke="#B5765C" stroke-width="2" class="flow-line" marker-end="url(#pg-arr)"/>
+          <path d="${agArrowPath}" fill="none" stroke="#B5765C" stroke-width="2.2" class="flow-line" marker-end="url(#pg-arr)"/>
+
+          ${badSyncOverlay}
+        </svg>
+      `;
+
+      document.getElementById("canvas-stage").innerHTML = ganttSvg;
+      document.getElementById("canvas-extra").innerHTML = `
+        <div class="grid-mem-bars">
+          <div class="gbar-row">
+            <span><b>重叠率 (示意模型)</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:${sch.overlapPct}%;background:#778F7A"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${sch.overlapPct}% 重叠</span>
+          </div>
+          <div class="gbar-row">
+            <span><b>气泡占比 (示意模型)</b></span>
+            <div class="gbar-track"><div class="gbar-fill" style="width:${sch.bubblePct}%;background:${sch.bubblePct > 20 ? "#91381E" : "#9489A6"}"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${sch.bubblePct}% 气泡</span>
+          </div>
+        </div>
+      `;
+      document.getElementById("summary-bar").textContent = `结论：8B 仅在第 ${sch.gas} 个 micro-batch 触发 ${sch.rsBuckets} 次按桶 RS，并通过 wgrad_event 与 _ag_events_pool 串联四流。`;
+
+      const sn8 = {
+        links: [
+          { label: "8B/entry.py#L486-L503", url: URLS.entry_8b_rs },
+          { label: "8B/entry.py#L681-L701", url: URLS.entry_8b_ag },
+          { label: "8B/forward.py#L110-L158", url: URLS.fwd_8b_wait },
+        ],
+        lines: [
+          { code: "# [8B/entry.py#L486-L503] 桶就绪 RS", nodes: ["pipe-buf", "pipe-rs"] },
+          { code: "rs_stream.wait_event(wgrad_event)", nodes: ["pipe-wgrad", "pipe-rs"] },
+          { code: "reduce_scatter_tensor(shard, grad, SUM)", nodes: ["pipe-buf", "pipe-rs"] },
+          { code: "# [8B/entry.py#L681-L701] AG -> 下步 Fwd", nodes: ["pipe-ag", "pipe-main"] },
+          { code: "all_gather_into_tensor(ag_out, shard)", nodes: ["pipe-ag"] },
+          { code: "_ag_events_pool[bi].record() # Fwd 等此", nodes: ["pipe-ag", "pipe-main"] },
+        ],
+      };
+
+      document.getElementById("rail-col").innerHTML = `
+        <div class="rail-card">
+          <div class="rc-header"><span>切换流水线引擎</span></div>
+          <div class="rc-body">
+            <div class="btn-row">
+              <button class="mini-btn terra active" data-eng="8b">8B 四流流水线</button>
+              <button class="mini-btn slate" data-eng="05b">0.5B Bucket + Graph</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="rail-card warm">
+          <div class="rc-header terra"><span>8B 桶与重叠微调器</span></div>
+          <div class="rc-body">
+            <div class="slider-row">
+              <label>rs_buckets <span>${state.rsBuckets} (${sch.layersPerBucket} 层/桶)</span></label>
+              <div class="btn-row">${[8, 16, 32].map((b) => `<button class="mini-btn slate ${state.rsBuckets === b ? "active" : ""}" data-bk="${b}">${b} 桶</button>`).join("")}</div>
+            </div>
+            <div class="slider-row">
+              <label>grad_accum_steps <span>${state.gas}</span></label>
+              <div class="btn-row">${[1, 4, 8].map((g) => `<button class="mini-btn slate ${state.gas === g ? "active" : ""}" data-gas="${g}">GAS=${g}</button>`).join("")}</div>
+            </div>
+            <div class="btn-row">
+              <button class="mini-btn ${state.deferEmb ? "active" : "rust active"}" id="p-defer">defer_emb_bwd: ${state.deferEmb ? "ON" : "OFF"}</button>
+              <button class="mini-btn ${state.agPipe ? "active" : "rust active"}" id="p-agp">adam_ag_pipe: ${state.agPipe ? "ON" : "OFF"}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="rail-card">
+          <div class="rc-header sage"><span>四流同步骨架</span></div>
+          <div class="rc-body">
+            ${renderCodeWindow(sn8, [2, 3, 6])}
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll("[data-eng]").forEach((b) => b.addEventListener("click", () => { state.eng = b.getAttribute("data-eng"); render(); }));
+      document.querySelectorAll("[data-bk]").forEach((b) => b.addEventListener("click", () => { state.rsBuckets = Number(b.getAttribute("data-bk")); render(); }));
+      document.querySelectorAll("[data-gas]").forEach((b) => b.addEventListener("click", () => { state.gas = Number(b.getAttribute("data-gas")); render(); }));
+      document.getElementById("p-defer").addEventListener("click", () => { state.deferEmb = !state.deferEmb; render(); });
+      document.getElementById("p-agp").addEventListener("click", () => { state.agPipe = !state.agPipe; render(); });
+    } else {
+      const cg = computeCudaGraphCompat(state.cgMode, state.mbCount, false, state.bad);
+      document.getElementById("canvas-l0").textContent = "0.5B _emit 梯度落点与三种 CUDA Graph 捕获形态";
+      document.getElementById("canvas-badges").innerHTML = [
+        `<span class="badge slate">模式=${state.cgMode}</span>`,
+        `<span class="badge sage">MB=${state.mbCount}</span>`,
+        `<span class="badge ${cg.fullGraphOk ? "sage" : "terra"}">step_graph_full: ${cg.fullGraphOk ? "兼容" : "受限"}</span>`,
+      ].join("");
+
+      const mbBoxes = Array.from({ length: state.mbCount }).map((_, i) => {
+        const w = (780 - (state.mbCount - 1) * 12) / state.mbCount;
+        const x = 44 + i * (w + 12);
+        const op = i === 0 ? "copy_ (首MB覆盖)" : "add_ (后续MB累加)";
+        const isLast = i === state.mbCount - 1;
+        return `
+          <g class="fx-node fx-active" data-node-id="pipe-05b-red" data-tip="${regTip(`mb_${i}`, `Micro-batch ${i}`, [["写入操作", op], ["RS 触发", isLast ? "末 MB 触发 RS" : "不通信"]])}">
+            <rect x="${x}" y="60" width="${w}" height="52" rx="6" fill="${isLast ? "#B5765C" : "#778F7A"}" stroke="#617764"/>
+            <text x="${x + w / 2}" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">MB ${i + 1}/${state.mbCount} · ${op}</text>
+            <text x="${x + w / 2}" y="100" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#F8ECE6">${isLast ? "满桶即发 reduce-scatter" : "原位累加免 Python FP32 dict"}</text>
+          </g>
+        `;
+      }).join("");
+
+      const modes = [
+        { id: "eager", title: "1. Eager Overlap", sub: "write_grad Python 回调", ok: "支持流重叠 · 不可图捕获", x: 34 },
+        { id: "no_overlap", title: "2. Step Graph (无重叠)", sub: "WGRAD_OVERLAP=0", ok: "可捕获前反向 · 末尾统一通信", x: 314 },
+        { id: "dev_sink", title: "3. Step Graph + device_sink", sub: "narrow(...).add_ 闭包", ok: "步前 zero · 末尾 flush_all_buckets", x: 594 },
+      ];
+      const modeCards = modes.map((m) => {
+        const active = state.cgMode === m.id;
+        const isBadTrap = state.bad && m.id === "eager";
+        const fill = active ? (isBadTrap ? "#91381E" : "#778F7A") : "#EBECE4";
+        const stroke = active ? "#4D6552" : "#9489A6";
+        const tc = active ? "#FFFFFF" : "#172B1C";
+        const sc = active ? "#EDF2EE" : "#4D6552";
+        return `
+          <g class="fx-node ${active ? "fx-active" : "fx-context"}" data-node-id="pipe-05b-cg" data-tip="${regTip(`cgm_${m.id}`, m.title, [["机制", m.sub], ["边界", m.ok]])}">
+            <rect x="${m.x}" y="176" width="252" height="106" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${active ? 2.4 : 1.4}"/>
+            <text x="${m.x + 126}" y="204" text-anchor="middle" font-size="11.5" font-weight="700" fill="${tc}">${m.title}</text>
+            <text x="${m.x + 126}" y="230" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="${sc}">${m.sub}</text>
+            <text x="${m.x + 126}" y="256" text-anchor="middle" font-size="9.6" font-weight="700" fill="${tc}">${m.ok}</text>
+          </g>
+        `;
+      }).join("");
+
+      const bad05 = state.bad ? `
+        <g class="fault-pulse">
+          <rect x="34" y="302" width="396" height="24" rx="5" fill="#91381E"/>
+          <text x="232" y="318" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">陷阱 1：step_graph 开 WGRAD_OVERLAP=1 捕获直接报错</text>
+          <rect x="450" y="302" width="396" height="24" rx="5" fill="#91381E"/>
+          <text x="648" y="318" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">陷阱 2：图内传 float LR → replay 静默冻结在捕获步</text>
+        </g>
+      ` : `
+        <rect x="34" y="302" width="812" height="26" rx="6" fill="#E8E6EC" stroke="#9489A6"/>
+        <text x="440" y="319" text-anchor="middle" font-size="10.2" font-weight="700" fill="#2A2433">step_graph_full 硬前置：SHARDED_OPTIMIZER=0 · num_local_microbatches=1 · FUSE_ADAM_SYNC=1 · tensor-arg Adam</text>
+      `;
+
+      document.getElementById("canvas-stage").innerHTML = `
+        <svg viewBox="0 0 880 350" xmlns="http://www.w3.org/2000/svg">
+          <rect x="16" y="14" width="848" height="114" rx="9" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="34" y="38" font-size="11.4" font-weight="700" fill="#172B1C">0.5B _emit(name, g) → BucketedGradReducer 多微批累积策略</text>
+          ${mbBoxes}
+
+          <rect x="16" y="140" width="848" height="198" rx="9" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="34" y="162" font-size="11.4" font-weight="700" fill="#0C1E11">同一梯度落点 ABI 在三种捕获粒度下的形态演化</text>
+          ${modeCards}
+          ${bad05}
+        </svg>
+      `;
+      document.getElementById("canvas-extra").innerHTML = "";
+      document.getElementById("summary-bar").textContent = `结论：0.5B 用 device_grad_sink 把 host 回调降格为可捕获 in-place add，但仍要求步前 zero、末尾 flush。`;
+
+      const sn05 = {
+        links: [
+          { label: "0.5B/nccl.py#L868-L934", url: URLS.nccl_05b_sink },
+          { label: "0.5B/step_graph.py#L24-L31", url: URLS.step_graph_05b },
+        ],
+        lines: [
+          { code: "# [0.5B/nccl.py#L868-L934] 可捕获闭包", nodes: ["pipe-05b-red", "pipe-05b-cg"] },
+          { code: "reducer.zero_input_bufs()   # 步前清零", nodes: ["pipe-05b-red"] },
+          { code: "sink = reducer.make_device_grad_sink()", nodes: ["pipe-05b-red", "pipe-05b-cg"] },
+          { code: "# 图内仅执行 buf.narrow(...).add_(g)", nodes: ["pipe-05b-cg"] },
+          { code: "reducer.flush_all_buckets() # 图外发 RS", nodes: ["pipe-05b-red", "pipe-05b-cg"] },
+        ],
+      };
+
+      document.getElementById("rail-col").innerHTML = `
+        <div class="rail-card">
+          <div class="rc-header"><span>切换流水线引擎</span></div>
+          <div class="rc-body">
+            <div class="btn-row">
+              <button class="mini-btn terra" data-eng="8b">8B 四流流水线</button>
+              <button class="mini-btn slate active" data-eng="05b">0.5B Bucket + Graph</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="rail-card warm">
+          <div class="rc-header terra"><span>0.5B 捕获粒度与微批微调</span></div>
+          <div class="rc-body">
+            <div class="slider-row">
+              <label>捕获形态 <span>${state.cgMode}</span></label>
+              <div class="btn-row">
+                <button class="mini-btn slate ${state.cgMode === "eager" ? "active" : ""}" data-cgm="eager">Eager</button>
+                <button class="mini-btn slate ${state.cgMode === "no_overlap" ? "active" : ""}" data-cgm="no_overlap">无重叠图</button>
+                <button class="mini-btn ${state.cgMode === "dev_sink" ? "active" : ""}" data-cgm="dev_sink">device_sink</button>
+              </div>
+            </div>
+            <div class="slider-row">
+              <label>num_local_microbatches <span>${state.mbCount}</span></label>
+              <div class="btn-row">${[1, 2, 4].map((m) => `<button class="mini-btn slate ${state.mbCount === m ? "active" : ""}" data-mb="${m}">MB=${m}</button>`).join("")}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rail-card">
+          <div class="rc-header sage"><span>device_grad_sink 骨架</span></div>
+          <div class="rc-body">
+            ${renderCodeWindow(sn05, [2, 3, 5])}
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll("[data-eng]").forEach((b) => b.addEventListener("click", () => { state.eng = b.getAttribute("data-eng"); render(); }));
+      document.querySelectorAll("[data-cgm]").forEach((b) => b.addEventListener("click", () => { state.cgMode = b.getAttribute("data-cgm"); render(); }));
+      document.querySelectorAll("[data-mb]").forEach((b) => b.addEventListener("click", () => { state.mbCount = Number(b.getAttribute("data-mb")); render(); }));
+    }
+  }
+
+  function renderAuditView() {
+    const f = FAULTS[state.faultIdx];
+    const catName = { hard_error: "硬报错", silent_drift: "隐蔽退化", doc_drift: "文档分岔" };
+
+    document.getElementById("canvas-l0").textContent = `注入场景：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${f.cat === "hard_error" ? "rust" : (f.cat === "silent_drift" ? "terra" : "lav")}">${catName[f.cat]}</span>`,
+      `<span class="badge slate">命中：${f.target.join(" + ")}</span>`,
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderContractSvg(f.target, [], [], true);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="extra-banner mute-hide">
+        <span><b style="color:#91381E">${catName[f.cat]}：</b>${esc(f.reason)}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">看源码 ↗</a>
+      </div>
+    `;
+    document.getElementById("summary-bar").textContent = `应对（${f.combo}）：${f.fix}`;
+
+    const groups = ["hard_error", "silent_drift", "doc_drift"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>点击注入故障或分岔（12 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : ""}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>事实证据分级（静态走读边界）</span></div>
+        <div class="rc-body">
+          <div class="tier-grid">
+            <div class="tier-card"><b>源码确认</b><code>门控·ABI·4处分岔</code></div>
+            <div class="tier-card"><b>形状可验算</b><code>34/36 MiB 拷贝账</code></div>
+            <div class="tier-card warn"><b>作者报告 (未实跑)</b><code>MFU 44.13% / 50.9%</code></div>
+            <div class="tier-card warn"><b>作者报告 (未实跑)</b><code>预编译 40分→5秒</code></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({
+          title: sel.combo,
+          kv: [["分类", catName[sel.cat]], ["命中节点", sel.target.join(", ")], ["定位", sel.file]],
+          text: sel.reason,
+          fix: sel.fix,
+          url: sel.url,
+          file: sel.file,
+        });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const item = lookupNode(id);
+        if (!item) return;
+        openDrawer(item);
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+      el.addEventListener("click", () => {
+        const item = lookupNode(ids[0]);
+        if (item) openDrawer(item);
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "contract") renderContractView();
+    else if (state.view === "abi") renderAbiView();
+    else if (state.view === "pipeline") renderPipelineView();
+    else renderAuditView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "contract" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "contract" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "contract" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

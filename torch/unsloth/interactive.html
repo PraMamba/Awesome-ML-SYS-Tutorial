@@ -1,0 +1,2252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unsloth 单卡微调加速账本 · 莫兰迪交互式视觉导读</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.48;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.2px solid var(--sage-entry);
+    background: var(--node-light);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover { background: var(--plate); border-color: var(--sage); }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .tab-btn {
+    padding: 4px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.92fr) minmax(308px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 12px 16px 8px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 58px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #2A2433; background: #E8E6EC; border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 11px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.6px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 6px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .mini-btn {
+    padding: 3px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.48;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .code-head a {
+    color: var(--ink-sub);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+    border-bottom: 1px dotted var(--slate);
+  }
+  .code-head a:hover { color: var(--slate); border-bottom-style: solid; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 3px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 5px;
+    user-select: none;
+  }
+
+  .ctrl-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ctrl-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.4px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .ctrl-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .fault-group-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 1px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3.5px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4.5px 7px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_shift { border-left-color: var(--terra); }
+  .fault-item.unwired_ext { border-left-color: var(--lavender); }
+  .fault-item:not(.active) { opacity: 0.72; }
+  .fault-item:not(.active) .fault-pill { opacity: 0.45; }
+  .fault-item:hover { opacity: 1; border-color: var(--sage-entry); }
+  .fault-item.active {
+    opacity: 1;
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_shift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.unwired_ext.active {
+    background: #EAE8EE;
+    border-color: var(--lavender);
+    color: #2A2433;
+  }
+  .fault-pill {
+    font-size: 9px;
+    font-family: var(--font-mono);
+    padding: 1px 5px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    transition: var(--ease);
+  }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_shift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.unwired_ext { background: var(--lavender); color: #FFFFFF; }
+
+  .extra-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    font-size: 11.5px;
+    color: var(--ink);
+  }
+  .extra-strip.warn { border-color: var(--rust); }
+  .extra-strip .drawer-link { white-space: nowrap; flex-shrink: 0; }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 14px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--terra) !important;
+    stroke-width: 3px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.4; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 404px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 11px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+  .drawer-body {
+    padding: 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1120px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">Unsloth · e1ae4756</span>
+    <h1>单卡微调加速账本</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="step">架构与步进剧场</button>
+    <button class="tab-btn" data-view="ledger">单卡字节与带宽账</button>
+    <button class="tab-btn" data-view="kernel">训推不对称与FP8</button>
+    <button class="tab-btn" data-view="boundary">边界与证据沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="暴露真实源码陷阱、带宽代价与边界">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验看图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">单卡上显存账与 kernel 账是同一笔字节账</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>算子/门控</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>显存/缓冲</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>核心补丁/焦点</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>瓶颈/警告</span>
+      <span class="lg"><i class="sw dash"></i>外部依赖/未接线</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码行联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：Unsloth 是做细单卡内存层次与 provider 选择的补丁层，跨卡分片与训练循环委托上游。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const GB = 1_000_000_000;
+  const MB = 1_000_000;
+  const ASSUMPTIONS = {
+    params: 6.74e9,
+    hidden: 4096,
+    intermediate: 11008,
+    layers: 32,
+    loraRank: 16,
+    loraTargetsPerLayer: 7,
+    loraDtypeBytes: 2,
+    optimizerBytesPerParam: 8,
+    dtypeBytes: 2,
+    nf4Bits: 4,
+    nf4Blocksize: 64,
+    dqAbsmaxBits: 8,
+    dqLevel2Blocksize: 256,
+    dqLevel2Bits: 32,
+    hbmTbps: 3.35,
+    bf16Tflops: 989.0,
+    ewFlopsPerElem: 5.0,
+    ewBytesFused: 6.0,
+    ewBytesUnfused: 12.0,
+  };
+
+  const C = "https://github.com/unslothai/unsloth/blob/e1ae4756d9afe7fc5ba34e939fe5ba75dfb6e94e/";
+  const URLS = {
+    gpuInitOrder: C + "unsloth/_gpu_init.py#L22-L24",
+    gpuInitWarn:  C + "unsloth/_gpu_init.py#L90-L100",
+    gpuInitMulti: C + "unsloth/_gpu_init.py#L110",
+    llamaPatch:   C + "unsloth/models/llama.py#L2796-L2802",
+    llamaQlora:   C + "unsloth/models/llama.py#L2477-L2488",
+    llama8bitDdp: C + "unsloth/models/llama.py#L2804-L2815",
+    llamaBanner:  C + "unsloth/models/llama.py#L2714-L2719",
+    llamaFusedCe: C + "unsloth/models/llama.py#L1452-L1487",
+    llamaOffload: C + "unsloth/models/llama.py#L3246-L3258",
+    llamaTodoCpu: C + "unsloth/models/llama.py#L175-L181",
+    llamaDecFork: C + "unsloth/models/llama.py#L788-L831",
+    llamaRmsInf:  C + "unsloth/models/llama.py#L601-L624",
+    llamaSwiInf:  C + "unsloth/models/llama.py#L564-L594",
+    llamaAttnInf: C + "unsloth/models/llama.py#L401-L422",
+    llamaRopeInf: C + "unsloth/models/llama.py#L467-L483",
+    rmsFwd:       C + "unsloth/kernels/rms_layernorm.py#L48-L59",
+    rmsBwd:       C + "unsloth/kernels/rms_layernorm.py#L208-L240",
+    ropeBwd:      C + "unsloth/kernels/rope_embedding.py#L354-L399",
+    ropeSin:      C + "unsloth/kernels/rope_embedding.py#L70-L71",
+    swigluBwd:    C + "unsloth/kernels/swiglu.py#L90-L109",
+    loraMlp:      C + "unsloth/kernels/fast_lora.py#L191-L204",
+    loraInplace:  C + "unsloth/kernels/fast_lora.py#L89",
+    loraQkvBwd:   C + "unsloth/kernels/fast_lora.py#L497-L515",
+    ceChunk:      C + "unsloth/kernels/cross_entropy_loss.py#L288-L373",
+    ceBwd:        C + "unsloth/kernels/cross_entropy_loss.py#L259-L276",
+    ceRet:        C + "unsloth/kernels/cross_entropy_loss.py#L416-L421",
+    dequantBuf:   C + "unsloth/kernels/utils.py#L509-L580",
+    matmulLora:   C + "unsloth/kernels/utils.py#L1068-L1109",
+    fastLinear:   C + "unsloth/kernels/utils.py#L1022-L1065",
+    fastGemv:     C + "unsloth/kernels/utils.py#L814-L1017",
+    cudaStreams:  C + "unsloth/kernels/utils.py#L214-L228",
+    gcGate:       C + "unsloth/models/_utils.py#L197-L218",
+    gradAccPatch: C + "unsloth/models/_utils.py#L2332-L2345",
+    diskMmap:     C + "unsloth/models/_utils.py#L1989-L2010",
+    compileOpt:   C + "unsloth/models/_utils.py#L1599-L1605",
+    saveTier:     C + "unsloth/save.py#L880-L918",
+    fp8Select:    C + "unsloth/kernels/fp8.py#L576-L597",
+    fp8Probe:     C + "unsloth/kernels/fp8.py#L532-L573",
+    fp8Warn:      C + "unsloth/kernels/fp8.py#L495-L501",
+    fp8Bwd:       C + "unsloth/kernels/fp8.py#L362-L381",
+    fp8Fallback:  C + "unsloth/kernels/fp8.py#L322-L327",
+    fp8Dispatch:  C + "unsloth/kernels/fp8.py#L600-L613",
+    loaderFbgemm: C + "unsloth/models/loader_utils.py#L118-L135",
+    loaderRanks:  C + "unsloth/models/loader_utils.py#L69-L101",
+    visionDdp:    C + "unsloth/models/vision.py#L1602-L1617",
+    rlZero3:      C + "unsloth/models/rl.py#L163-L183",
+    rlLog:        C + "unsloth/models/rl.py#L1281-L1315",
+    moeAssert:    C + "unsloth/kernels/moe/grouped_gemm/interface.py#L725-L735",
+    moeCache:     C + "unsloth/kernels/moe/autotune_cache.py#L59-L63",
+    kernelsInit:  C + "unsloth/kernels/__init__.py#L66-L70",
+    packingMask:  C + "unsloth/utils/packing.py#L345-L365",
+    attnDispatch: C + "unsloth/utils/attention_dispatch.py#L162-L230",
+  };
+
+  // Pure domain models (ported verbatim from codes/qlora_ledger.py + readme.md)
+  function computeMemoryLedger(opts) {
+    const prec = opts.prec || "nf4";
+    const seq = Number(opts.seq) || 2048;
+    const vocab = Number(opts.vocab) || 32000;
+    const gcMode = opts.gc || "unsloth";
+    const ceMode = opts.ce || "chunked";
+    const vramCapGB = Number(opts.vram) || 16;
+
+    const a = ASSUMPTIONS;
+    const embParams = 2 * vocab * a.hidden;
+    const quantizedParams = Math.max(0, a.params - embParams);
+    const loraParams = a.layers * a.loraTargetsPerLayer * a.hidden * a.loraRank * 2;
+    const fullBf16GB = (a.params * a.dtypeBytes) / GB;
+
+    let weightsB = 0;
+    let dqOverheadB = 0;
+    let embB = 0;
+    let loraB = 0;
+    let gradsB = 0;
+    let optimB = 0;
+    let dequantBufB = 0;
+
+    if (prec === "bf16_full") {
+      weightsB = a.params * a.dtypeBytes;
+      gradsB = a.params * a.dtypeBytes;
+      optimB = a.params * a.optimizerBytesPerParam;
+    } else if (prec === "fp8") {
+      weightsB = quantizedParams * 1.0;
+      dqOverheadB = (quantizedParams / (128 * 128)) * 4.0;
+      embB = embParams * a.dtypeBytes;
+      loraB = loraParams * a.loraDtypeBytes;
+      gradsB = loraB;
+      optimB = loraParams * a.optimizerBytesPerParam;
+      dequantBufB = a.hidden * a.intermediate * a.dtypeBytes;
+    } else {
+      weightsB = quantizedParams * (a.nf4Bits / 8);
+      const nAbsmax = quantizedParams / a.nf4Blocksize;
+      const absmax = nAbsmax * (a.dqAbsmaxBits / 8);
+      const level2 = (nAbsmax / a.dqLevel2Blocksize) * (a.dqLevel2Bits / 8);
+      dqOverheadB = absmax + level2;
+      embB = embParams * a.dtypeBytes;
+      loraB = loraParams * a.loraDtypeBytes;
+      gradsB = loraB;
+      optimB = loraParams * a.optimizerBytesPerParam;
+      dequantBufB = a.hidden * a.intermediate * a.dtypeBytes;
+    }
+
+    const h = a.hidden, m = a.intermediate, db = a.dtypeBytes;
+    const perLayerAct = {
+      residual: seq * h * db,
+      qkv: seq * 3 * h * db,
+      mlpGateUp: seq * 2 * m * db,
+      swiglu: seq * m * db,
+      attnOut: seq * h * db,
+      norms: 2 * seq * h * db,
+    };
+    const oneLayerActB = Object.values(perLayerAct).reduce((acc, v) => acc + v, 0);
+    const allLayerActB = a.layers * oneLayerActB;
+
+    const gcFallback = gcMode === "unsloth" && seq < 512;
+    const effectiveGc = gcFallback ? "std" : gcMode;
+    const actB = effectiveGc === "off" ? allLayerActB : oneLayerActB;
+
+    const rawLogitsB = seq * vocab * db;
+    let logitsB = rawLogitsB;
+    if (ceMode === "fused") {
+      logitsB = Math.min(seq, 256) * vocab * db;
+    } else if (ceMode === "eager") {
+      logitsB = rawLogitsB * 3;
+    }
+
+    const fixedB = weightsB + dqOverheadB + embB + loraB + gradsB + optimB + dequantBufB;
+    const totalB = fixedB + actB + logitsB;
+
+    return {
+      prec, seq, vocab, gcMode, effectiveGc, gcFallback, ceMode, vramCapGB,
+      chunkedCeTriggered: vocab > 65536,
+      weightsGB: weightsB / GB,
+      dqOverheadGB: dqOverheadB / GB,
+      baseTotalGB: (weightsB + dqOverheadB) / GB,
+      embGB: embB / GB,
+      loraParamsM: loraParams / 1e6,
+      loraGB: loraB / GB,
+      gradsGB: gradsB / GB,
+      optimGB: optimB / GB,
+      loraPackGB: (loraB + gradsB + optimB) / GB,
+      dequantBufGB: dequantBufB / GB,
+      oneLayerActMB: oneLayerActB / MB,
+      allLayerActGB: allLayerActB / GB,
+      actGB: actB / GB,
+      rawLogitsGB: rawLogitsB / GB,
+      logitsGB: logitsB / GB,
+      fixedGB: fixedB / GB,
+      totalGB: totalB / GB,
+      totalNoGcGB: (fixedB + allLayerActB + rawLogitsB) / GB,
+      totalGcGB: (fixedB + oneLayerActB + rawLogitsB) / GB,
+      fullBf16GB,
+      oom: totalB / GB > vramCapGB,
+    };
+  }
+
+  function computeBandwidthLedger(seq) {
+    const T = Number(seq) || 2048;
+    const a = ASSUMPTIONS;
+    const bw = a.hbmTbps * 1e12;
+    const ridge = (a.bf16Tflops * 1e12) / bw;
+    const nElems = T * a.intermediate;
+    const flops = nElems * a.ewFlopsPerElem;
+    const fusedBytes = nElems * a.ewBytesFused;
+    const unfusedBytes = nElems * a.ewBytesUnfused;
+    const swigluAi = flops / fusedBytes;
+    const wElems = a.hidden * a.intermediate;
+    const gemmFlops = 2 * T * wElems;
+    const gemmUsAtPeak = (gemmFlops / (a.bf16Tflops * 1e12)) * 1e6;
+    const bf16WeightUs = ((wElems * 2) / bw) * 1e6;
+    const nf4DequantUs = ((wElems * 4.5) / bw) * 1e6;
+    const dequantExtraUs = nf4DequantUs - bf16WeightUs;
+    return {
+      seq: T,
+      ridge,
+      swigluAi,
+      swigluFusedMB: fusedBytes / MB,
+      swigluUnfusedMB: unfusedBytes / MB,
+      swigluFusedUs: (fusedBytes / bw) * 1e6,
+      swigluUnfusedUs: (unfusedBytes / bw) * 1e6,
+      gemmUsAtPeak,
+      bf16WeightUs,
+      nf4DequantUs,
+      dequantExtraUs,
+      dequantRatioPct: (dequantExtraUs / gemmUsAtPeak) * 100,
+    };
+  }
+
+  function resolveFp8Provider(opts) {
+    const hasFbgemm14 = Boolean(opts.hasFbgemm14);
+    const probePass = Boolean(opts.probePass);
+    const hasTorchao = Boolean(opts.hasTorchao);
+    const scaleShape = opts.scaleShape || "block";
+
+    const useFbgemm = hasFbgemm14 && probePass;
+    const envFlag = useFbgemm ? "1" : "0";
+    const blockProvider = useFbgemm
+      ? "fbgemm_gpu"
+      : (hasTorchao ? "torchao" : "triton_fallback");
+    const activeKernel = scaleShape === "row"
+      ? "fbgemm_fp8_linear"
+      : (blockProvider === "fbgemm_gpu"
+        ? "fp8_fbgemm_block_linear"
+        : (blockProvider === "torchao"
+          ? "fp8_torch_block_quant_forward"
+          : "_w8a8_block_fp8_matmul"));
+    const ckptPref = envFlag === "1" ? "行量化优先" : "块量化回退";
+    return {
+      hasFbgemm14, probePass, hasTorchao, scaleShape,
+      useFbgemm, envFlag, blockProvider, activeKernel, ckptPref,
+      backwardPath: "weight_dequant -> bf16 matmul",
+      highXCommentConflict: useFbgemm && scaleShape === "block",
+    };
+  }
+
+  const STEP_NODES = [
+    { id: "imp", plane: "cpu", x: 24, y: 44, w: 150, h: 52, kind: "entry", label: "导入期状态", micro: "_gpu_init / order", badTag: "晚导入 patch 失效", url: URLS.gpuInitOrder, file: "_gpu_init.py#L22-L24", status: "源码坐实", detail: "导入时检查 trl/transformers/peft 是否已加载，并完成 FP8 provider 探测与环境变量锁定。" },
+    { id: "patch", plane: "cpu", x: 194, y: 44, w: 150, h: 52, kind: "terra", label: "模块补丁层", micro: "FastLanguageModel", badTag: "无全局跨层调度", url: URLS.llamaPatch, file: "models/llama.py#L2796-L2802", status: "源码坐实", detail: "按单模块前向替换 Attention/MLP/RMSNorm，不重写训练循环，优化单位锁定在模块与单卡显存。" },
+    { id: "fp8_gate", plane: "cpu", x: 364, y: 44, w: 150, h: 52, kind: "slate", label: "FP8 探针链", micro: "fbgemm>=1.4 / ao", badTag: "全1探针不验精度", url: URLS.fp8Select, file: "kernels/fp8.py#L576-L597", status: "源码坐实 + 注释冲突", detail: "import 期探测 fbgemm_gpu>=1.4.0，结果写入 UNSLOTH_HAS_FBGEMM，并影响 loader 选择行/块量化变体。", drillView: "kernel", drillLabel: "打开 FP8 探针链" },
+    { id: "gc_gate", plane: "cpu", x: 534, y: 44, w: 150, h: 52, kind: "slate", label: "GC 长度门控", micro: "seq>=512 -> zoo", badTag: "512 为经验阈值", url: URLS.gcGate, file: "models/_utils.py#L197-L218", status: "源码坐实 (阈值属注释)", detail: "max_seq_length < 512 时将 'unsloth' 退回标准重算 True；真正 CPU 卸载实现在外部 unsloth_zoo。", drillView: "ledger", drillLabel: "打开显存账本验证" },
+    { id: "trainer", plane: "cpu", x: 704, y: 44, w: 152, h: 52, kind: "lavender", label: "Trainer 补丁", micro: "exec(getsource)", badTag: "上游改签名即抛错", url: URLS.gradAccPatch, file: "models/_utils.py#L2332-L2345", status: "源码坐实", detail: "patch_gradient_accumulation_fix 读取 Trainer 源码并以 exec 替换 compute_loss/training_step。" },
+
+    { id: "bnb", plane: "cpu", x: 24, y: 146, w: 150, h: 52, kind: "entry", label: "bitsandbytes", micro: "NF4反量化 / GEMV", badTag: "不融入 GEMM 核", url: URLS.matmulLora, file: "kernels/utils.py#L1068-L1109", status: "外部依赖", detail: "通过 ctypes 调用 C/CUDA 块反量化与 4-bit GEMV；NF4 反量化多读写出 4.5 B/param。" },
+    { id: "attn_disp", plane: "cpu", x: 194, y: 146, w: 150, h: 52, kind: "entry", label: "Attention 分发", micro: "FA2 / xFormers", badTag: "packing 强依赖后端", url: URLS.attnDispatch, file: "attention_dispatch.py#L162-L230", status: "外部依赖", detail: "按后端与 packed_seq_lengths 分派 FlashAttn varlen 或块对角 mask，配合 packing label=-100。" },
+    { id: "lora_cfg", plane: "cpu", x: 364, y: 146, w: 150, h: 52, kind: "terra", label: "LoRA 融合节点", micro: "13 autograd.Func", badTag: "执行序焊死防乱序", url: URLS.loraInplace, file: "kernels/fast_lora.py#L89", status: "源码坐实", detail: "全仓 22+1 个 @triton.jit、13 个自定义 autograd.Function、0 个 .cu 文件。" },
+    { id: "zoo", plane: "cpu", x: 534, y: 146, w: 150, h: 52, kind: "lavender", label: "unsloth_zoo", micro: "GC卸载 / fused CE", badTag: "外部仓库实现", url: URLS.llamaFusedCe, file: "models/llama.py#L1452-L1487", status: "外部依赖", detail: "承担 smart GC 卸载、unsloth_fused_ce_loss、SKIP_QUANTIZATION_MODULES 与 tiled MLP。" },
+    { id: "ddp_del", plane: "cpu", x: 704, y: 146, w: 152, h: 52, kind: "lavender", label: "DDP / ZeRO-3", micro: "is_loaded_in_8bit", badTag: "无 FSDP / TP / EP", url: URLS.llama8bitDdp, file: "models/llama.py#L2804-L2815", status: "上游委托", detail: "设 is_loaded_in_8bit=True 绕开原生 DDP 包装；ZeRO-3 仅在 RL 生成前用 GatheredParameters。", drillView: "boundary", drillLabel: "查看并行边界矩阵" },
+
+    { id: "deq_buf", plane: "gpu", x: 24, y: 302, w: 150, h: 68, kind: "sage", label: "共享反量化缓冲", micro: "单例 <= 90MB", badTag: "双流并发会覆写", url: URLS.dequantBuf, file: "kernels/utils.py#L509-L580", status: "源码坐实", detail: "每设备单例 WEIGHT_BUFFERS 按需 resize_，训推共用；单层最大 4096×11008 bf16 约 90MB。" },
+    { id: "rms_rope", plane: "gpu", x: 194, y: 302, w: 150, h: 68, kind: "slate", label: "RMSNorm+RoPE", micro: "存r(8KB) · 原地", badTag: "反向 dW 返回 None", url: URLS.rmsFwd, file: "kernels/rms_layernorm.py#L48-L59", status: "源码坐实", detail: "RMSNorm 每行只存 4B fp32 r（2048行约8KB），反向重算；RoPE 反向将 sin 取负原地旋转 dQ/dK。" },
+    { id: "lora_mlp", plane: "gpu", x: 364, y: 302, w: 150, h: 68, kind: "terra", label: "LoRA_MLP+SwiGLU", micro: "6×addmm_ · dX->X", badTag: "禁跨流交错反传", url: URLS.loraMlp, file: "kernels/fast_lora.py#L191-L204", status: "源码坐实", detail: "单 autograd 节点完成 gate/up/SwiGLU/down 与三组 LoRA 反传，dX 默认原地写进 X。", drillView: "kernel", drillLabel: "查看训推代码分屏" },
+    { id: "ce_loss", plane: "gpu", x: 534, y: 302, w: 150, h: 68, kind: "terra", label: "Chunked/Fused CE", micro: "V>65536 · 存lse", badTag: "1024 门控冗余", url: URLS.ceChunk, file: "cross_entropy_loss.py#L288-L373", status: "源码坐实", detail: "仓内 V>65536 走 chunked，反向将梯度原地写回 logits；连 logits 不物化则走 zoo fused CE。" },
+    { id: "save_tier", plane: "gpu", x: 704, y: 302, w: 152, h: 68, kind: "slate", label: "保存显存分档", micro: "GPU -> disk mmap", badTag: "CPU RAM 档已禁用", url: URLS.saveTier, file: "unsloth/save.py#L880-L918", status: "源码坐实", detail: "逐层合并 LoRA 后按 memory_allocated()+W.nbytes < max_vram 决定留 GPU 或落盘 mmap。" },
+
+    { id: "bwd_ip", plane: "gpu", x: 24, y: 424, w: 832, h: 60, kind: "sage", label: "反向原地覆写与重算：RMSNorm(dX→dY) · SwiGLU(h/df/de→3缓冲) · LoRA_MLP(dX→X) · CE(grad→logits)", micro: "冻结 6.48B 基座无梯度 · 仅更新 29.4M LoRA (59MB grad + 235MB fp32 AdamW)", badTag: "反向 upW/gateW 走独立张量 del", url: URLS.swigluBwd, file: "kernels/swiglu.py#L90-L109", status: "源码坐实", detail: "激活反向把三个输出直接覆写进三个输入缓冲；dX 复用输入 X 缓冲，大幅压低峰值与分配次数。" },
+  ];
+
+  const STEPS = [
+    {
+      id: "s0", title: "导入期探针锁定全局路径", sym: "_gpu_init / fp8.py",
+      active: ["imp", "fp8_gate"], context: ["patch", "bnb"], edges: ["e-imp-patch", "e-patch-fp8"],
+      snippet: "imp", hl: [2, 3, 7], badNote: "导入晚于 transformers/peft 将遗漏补丁",
+      summary: "结论：Unsloth 很多行为是导入期状态，import 顺序与已装 provider 决定后续全部代码路径。",
+    },
+    {
+      id: "s1", title: "逐层反量化进单例共享缓冲", sym: "fast_dequantize(use_global_buffer)",
+      active: ["patch", "bnb", "deq_buf"], context: ["imp", "rms_rope"], edges: ["e-imp-bnb", "e-bnb-deq", "e-deq-rms"],
+      snippet: "deq", hl: [3, 4, 6], badNote: "NF4 反量化搬 4.5 B/p，高于 bf16 2 B/p",
+      summary: "结论：每设备单例缓冲把 13.48 GB 权重峰值压到 <=90 MB，但代价是反量化额外带宽与不可并发。",
+    },
+    {
+      id: "s2", title: "RMSNorm 轻存 r，RoPE 原地旋转", sym: "_rms_layernorm / _rope_embedding",
+      active: ["attn_disp", "rms_rope"], context: ["patch", "lora_mlp", "bwd_ip"], edges: ["e-patch-attn", "e-attn-rms", "e-rms-mlp"],
+      snippet: "rms", hl: [2, 5, 7], badNote: "RMSNorm/LN 反向只算 dX，dW 返回 None",
+      summary: "结论：归一化前向每行仅存 4B r（2048 行 8KB），反向重算并原地写回 dY；RoPE 反向取负 sin 原地转。",
+    },
+    {
+      id: "s3", title: "LoRA_MLP 单节点融合与原地 dX", sym: "LoRA_MLP.backward()",
+      active: ["lora_cfg", "lora_mlp", "bwd_ip"], context: ["fp8_gate", "deq_buf", "rms_rope"], edges: ["e-fp8-lora", "e-lora-mlp", "e-mlp-bwd"],
+      snippet: "lora", hl: [2, 3, 5], badNote: "dX 原地覆盖 X，缓冲生命周期被焊死",
+      summary: "结论：LoRA_MLP 在单 autograd 节点内算完三组 adapter 梯度，并将 dX 直接写回前向输入 X。",
+    },
+    {
+      id: "s4", title: "GC 512 门控与 unsloth_zoo 边界", sym: "apply_unsloth_gradient_checkpointing",
+      active: ["gc_gate", "zoo"], context: ["fp8_gate", "ce_loss", "bwd_ip"], edges: ["e-fp8-gc", "e-gc-zoo"],
+      snippet: "gc", hl: [3, 4, 7], badNote: "512 为注释经验值，CPU 卸载实现在外部 zoo",
+      summary: "结论：本仓库只保留 seq<512 退回标准重算的门控，真正 CPU 激活卸载位于外部依赖 unsloth_zoo。",
+    },
+    {
+      id: "s5", title: "Chunked/Fused CE 压平词表峰值", sym: "_cross_entropy_backward / fused_ce",
+      active: ["zoo", "ce_loss", "bwd_ip"], context: ["lora_mlp"], edges: ["e-zoo-ce", "e-mlp-ce", "e-ce-bwd"],
+      snippet: "ce", hl: [2, 4, 7], badNote: "llama.py 中 <=1024 分支实际冗余",
+      summary: "结论：仓内 CE 反向原地覆写 logits 省掉一份 [T,V] 梯度，连 logits 不物化则委托 unsloth_zoo。",
+    },
+    {
+      id: "s6", title: "Trainer Patch、DDP 委托与保存分档", sym: "is_loaded_in_8bit / save.py",
+      active: ["trainer", "ddp_del", "save_tier"], context: ["gc_gate", "ce_loss"], edges: ["e-gc-trainer", "e-trainer-ddp", "e-ddp-save"],
+      snippet: "ddp", hl: [3, 4, 8], badNote: "无 FSDP/TP/EP；保存时 CPU RAM 档已注释禁用",
+      summary: "结论：多卡仅委托 HF/Accelerate DDP（不降单卡显存），合并保存采用 GPU 到磁盘 mmap 两级分档。",
+    },
+  ];
+
+  const SNIPPETS = {
+    imp: {
+      label: "_gpu_init.py & fp8.py",
+      links: [
+        { label: "_gpu_init#L22-24", url: URLS.gpuInitOrder },
+        { label: "fp8#L576-597", url: URLS.fp8Select },
+      ],
+      lines: [
+        { code: "# [_gpu_init.py#L22-24] import order check", nodes: ["imp"] },
+        { code: "if 'transformers' in sys.modules:", nodes: ["imp", "patch"] },
+        { code: "    warn('Unsloth should be imported before')", nodes: ["imp"] },
+        { code: "# [fp8.py#L576-597] import-time provider", nodes: ["fp8_gate"] },
+        { code: "fp8_block_quant_linear = fp8_torch_block_fwd", nodes: ["fp8_gate"] },
+        { code: "if Version(fbgemm_ver) >= Version('1.4.0'):", nodes: ["fp8_gate"] },
+        { code: "    if test_has_fbgemm():", nodes: ["fp8_gate", "imp"] },
+        { code: "        os.environ['UNSLOTH_HAS_FBGEMM'] = '1'", nodes: ["fp8_gate"] },
+      ],
+    },
+    deq: {
+      label: "kernels/utils.py",
+      links: [
+        { label: "utils#L509-580", url: URLS.dequantBuf },
+        { label: "utils#L1068-1109", url: URLS.matmulLora },
+      ],
+      lines: [
+        { code: "# [utils.py#L509-580] per-device singleton", nodes: ["deq_buf"] },
+        { code: "@torch.inference_mode", nodes: ["deq_buf"] },
+        { code: "def fast_dequantize(W, quant_state, use_buf):", nodes: ["bnb", "deq_buf"] },
+        { code: "    out = WEIGHT_BUFFERS[dev].resize_(shape)", nodes: ["deq_buf"] },
+        { code: "    cdequantize_blockwise_nf4(W, out, stream)", nodes: ["bnb", "deq_buf"] },
+        { code: "W = fast_dequantize(W, qs, use_global_buffer=True)", nodes: ["patch", "deq_buf"] },
+        { code: "out = torch.matmul(X, W.t())  # + LoRA", nodes: ["deq_buf", "rms_rope"] },
+      ],
+    },
+    rms: {
+      label: "rms_layernorm.py & rope_embedding.py",
+      links: [
+        { label: "rms#L48-59", url: URLS.rmsFwd },
+        { label: "rms#L208-240", url: URLS.rmsBwd },
+        { label: "rope#L70-71", url: URLS.ropeSin },
+      ],
+      lines: [
+        { code: "# [rms_layernorm.py#L48-59] save 4B r/row", nodes: ["rms_rope"] },
+        { code: "r = tl.math.rsqrt(row_var + eps)", nodes: ["rms_rope"] },
+        { code: "tl.store(r_ptr + row_idx, r)", nodes: ["rms_rope"] },
+        { code: "# [rms_layernorm.py#L208-240] dX -> dY", nodes: ["rms_rope", "bwd_ip"] },
+        { code: "dX = dY  # inplace overwrite; dW = None", nodes: ["rms_rope", "bwd_ip"] },
+        { code: "# [rope_embedding.py#L70-71] reuse kernel", nodes: ["rms_rope", "attn_disp"] },
+        { code: "if BACKWARD_PASS: sin1 = -sin1", nodes: ["rms_rope", "bwd_ip"] },
+      ],
+    },
+    lora: {
+      label: "fast_lora.py & swiglu.py",
+      links: [
+        { label: "fast_lora#L191-204", url: URLS.loraMlp },
+        { label: "swiglu#L90-109", url: URLS.swigluBwd },
+      ],
+      lines: [
+        { code: "# [swiglu.py#L90-109] h/df/de -> 3 bufs", nodes: ["lora_mlp", "bwd_ip"] },
+        { code: "h, df, de = swiglu_DWf_DW_dfg_kernel(DW, e, g)", nodes: ["lora_mlp", "bwd_ip"] },
+        { code: "upW = fast_dequantize(upW.t(), upW_quant)", nodes: ["lora_cfg", "lora_mlp"] },
+        { code: "out_buf = X if ctx.inplace else None", nodes: ["lora_mlp", "bwd_ip"] },
+        { code: "dX = torch.matmul(df, upW.t(), out=out_buf)", nodes: ["lora_mlp", "bwd_ip"] },
+        { code: "del upW", nodes: ["lora_mlp"] },
+        { code: "dX.addmm_(df @ upB.t(), upA.t(), alpha=upS)", nodes: ["lora_cfg", "lora_mlp"] },
+      ],
+    },
+    gc: {
+      label: "models/_utils.py",
+      links: [{ label: "_utils#L197-218", url: URLS.gcGate }],
+      lines: [
+        { code: "def apply_unsloth_gradient_checkpointing(", nodes: ["gc_gate"] },
+        { code: "    use_gc, max_seq_length, dtype):", nodes: ["gc_gate"] },
+        { code: "    if use_gc == 'unsloth':", nodes: ["gc_gate", "zoo"] },
+        { code: "        if max_seq_length < 512:", nodes: ["gc_gate"] },
+        { code: "            unpatch_unsloth_smart_gc()", nodes: ["gc_gate"] },
+        { code: "            return True  # fallback std GC", nodes: ["gc_gate"] },
+        { code: "        patch_unsloth_smart_gc(dtype=dtype)", nodes: ["gc_gate", "zoo"] },
+        { code: "        return 'unsloth'", nodes: ["zoo"] },
+      ],
+    },
+    ce: {
+      label: "cross_entropy_loss.py & llama.py",
+      links: [
+        { label: "ce#L259-276", url: URLS.ceBwd },
+        { label: "llama#L1452-1487", url: URLS.llamaFusedCe },
+      ],
+      lines: [
+        { code: "# [cross_entropy_loss.py#L259-276]", nodes: ["ce_loss"] },
+        { code: "lse = tl.load(logsumexp_ptr + row_idx)", nodes: ["ce_loss"] },
+        { code: "y = tl.exp(x - lse)", nodes: ["ce_loss"] },
+        { code: "y = tl.where(col == label_idx, y - 1.0, y)", nodes: ["ce_loss"] },
+        { code: "tl.store(logits_ptr + col, dloss * y, mask)", nodes: ["ce_loss", "bwd_ip"] },
+        { code: "# [llama.py#L1452-1487] external zoo path", nodes: ["zoo", "ce_loss"] },
+        { code: "loss = unsloth_fused_ce_loss(hidden, lm_head)", nodes: ["zoo", "ce_loss"] },
+      ],
+    },
+    ddp: {
+      label: "models/llama.py & save.py",
+      links: [
+        { label: "llama#L2804-2815", url: URLS.llama8bitDdp },
+        { label: "save#L880-918", url: URLS.saveTier },
+      ],
+      lines: [
+        { code: "# [llama.py#L2804-2815] bypass native DDP", nodes: ["trainer", "ddp_del"] },
+        { code: "while hasattr(internal_model, 'model'):", nodes: ["ddp_del"] },
+        { code: "    internal_model.is_loaded_in_8bit = True", nodes: ["ddp_del"] },
+        { code: "    internal_model = internal_model.model", nodes: ["ddp_del"] },
+        { code: "# [save.py#L880-918] GPU -> disk mmap tier", nodes: ["save_tier"] },
+        { code: "if memory_allocated() + W.nbytes < max_vram:", nodes: ["save_tier"] },
+        { code: "    tensors[name] = W  # keep on GPU", nodes: ["save_tier"] },
+        { code: "else: save_and_mmap(W, temp_dir)", nodes: ["save_tier"] },
+      ],
+    },
+    ledger: {
+      label: "qlora_ledger.py & _utils.py",
+      links: [
+        { label: "_utils#L197-218", url: URLS.gcGate },
+        { label: "utils#L509-580", url: URLS.dequantBuf },
+        { label: "ce#L288-373", url: URLS.ceChunk },
+      ],
+      lines: [
+        { code: "# 6.74B = 6.478B NF4 + 0.262B bf16 emb/head", nodes: ["ld_base", "ld_emb"] },
+        { code: "dequant_buf = 4096 * 11008 * 2  # 90.2 MB", nodes: ["ld_buf", "ld_gemm_nf4"] },
+        { code: "act = one_layer if gc else 32 * one_layer", nodes: ["ld_act"] },
+        { code: "if seq_len < 512 and gc == 'unsloth':", nodes: ["ld_act"] },
+        { code: "    gc = True  # fallback standard GC", nodes: ["ld_act"] },
+        { code: "chunked = vocab_size > 65536  # MAX_FUSED", nodes: ["ld_logits"] },
+        { code: "swiglu_bytes = 6 * T * 11008  # vs 12*T*m", nodes: ["ld_swi_fused"] },
+        { code: "nf4_bytes = 4.5 * 4096 * 11008  # vs 2.0", nodes: ["ld_gemm_nf4"] },
+      ],
+    },
+    kernel: {
+      label: "llama.py & fp8.py",
+      links: [
+        { label: "llama#L788-831", url: URLS.llamaDecFork },
+        { label: "fp8#L600-613", url: URLS.fp8Dispatch },
+        { label: "fp8#L362-381", url: URLS.fp8Bwd },
+      ],
+      lines: [
+        { code: "# [llama.py#L788-831] train vs decode fork", nodes: ["k_tr_rms", "k_in_rms"] },
+        { code: "if use_cache and _flag_for_generation:", nodes: ["k_in_rms", "k_in_mlp"] },
+        { code: "    x = fast_rms_layernorm_inference(norm, x)", nodes: ["k_in_rms"] },
+        { code: "    y = fast_swiglu_inference(mlp, x)", nodes: ["k_in_mlp"] },
+        { code: "else:  # training uses Triton autograd", nodes: ["k_tr_rms", "k_tr_mlp"] },
+        { code: "    x = fast_rms_layernorm(norm, x)", nodes: ["k_tr_rms"] },
+        { code: "# [fp8.py#L600-613] row(n,1) -> fbgemm_fp8_linear", nodes: ["k_fp8_row", "k_fp8_probe"] },
+        { code: "if scale.shape == (n, 1): fbgemm_fp8_linear()", nodes: ["k_fp8_row"] },
+        { code: "# [fp8.py#L362-381] FP8 backward dequant", nodes: ["k_fp8_bwd", "k_fp8_probe"] },
+        { code: "W_bf16 = weight_dequant(W_fp8, W_scale)", nodes: ["k_fp8_bwd"] },
+        { code: "dX = torch.matmul(dY, W_bf16)", nodes: ["k_fp8_bwd", "k_fp8_fbgemm"] },
+      ],
+    },
+    boundary: {
+      label: "interface.py, vision.py & autotune_cache.py",
+      links: [
+        { label: "moe#L725-735", url: URLS.moeAssert },
+        { label: "vision#L1602-1617", url: URLS.visionDdp },
+        { label: "cache#L59-63", url: URLS.moeCache },
+      ],
+      lines: [
+        { code: "# [interface.py#L725-735] MoE bwd guard", nodes: ["b_moe"] },
+        { code: "assert not fuse_mul_post  # infer only", nodes: ["b_moe"] },
+        { code: "# [vision.py#L1602-1617] DDP disables GC", nodes: ["b_ddp"] },
+        { code: "if is_distributed():", nodes: ["b_ddp"] },
+        { code: "    unpatch_unsloth_smart_gc()", nodes: ["b_ddp", "b_ce"] },
+        { code: "    use_reentrant = False  # avoid DDP crash", nodes: ["b_ddp"] },
+        { code: "# [fp8.py#L495-501] high-X divergence note", nodes: ["b_fp8", "b_imp"] },
+        { code: "# [autotune_cache.py#L59-63] 0 callers", nodes: ["b_obs"] },
+      ],
+    },
+  };
+
+  const FAULTS = [
+    { cat: "hard_error", combo: "MoE 训练开 FUSE_MUL_POST", target: ["b_moe"], url: URLS.moeAssert, file: "grouped_gemm/interface.py#L725-L735", reason: "GroupedGemm.backward 直接 assert not fuse_mul_post；生产 GLM4 MoE 只能把 topk_weights 放到 GEMM 外乘加。", fix: "训练路径保持 fuse_mul_post=False。" },
+    { cat: "hard_error", combo: "VLM DDP + re-entrant GC", target: ["b_ddp"], url: URLS.visionDdp, file: "models/vision.py#L1602-L1617", reason: "分布式 DDP 下 re-entrant checkpointing 触发 marked ready twice；vision.py 被迫 unpatch 并强制 use_reentrant=False。", fix: "多卡训练需接受放弃该单卡卸载补丁。" },
+    { cat: "hard_error", combo: "HF Trainer 版本签名漂移", target: ["b_ddp", "b_imp"], url: URLS.gradAccPatch, file: "models/_utils.py#L2332-L2345", reason: "patch_gradient_accumulation_fix 用 inspect.getsource + exec 改写 Trainer，结尾签名不符直接 raise NotImplementedError。", fix: "锁定与当前 Unsloth 兼容的 transformers/trl 版本。" },
+    { cat: "hard_error", combo: "指望多卡 DDP 分摊单卡显存", target: ["b_ddp", "b_deq"], url: URLS.loaderRanks, file: "models/loader_utils.py#L69-L101", reason: "仓库无 FSDP/TP/EP 实现；DDP 每卡存完整副本，7B 全参 bf16 静态 80.88 GB 在多卡 DDP 下同样 OOM。", fix: "单卡用 QLoRA+GC；跨卡切分请改用 FSDP2/Megatron 框架。" },
+
+    { cat: "silent_shift", combo: "导入顺序晚于 transformers", target: ["b_imp"], url: URLS.gpuInitOrder, file: "unsloth/_gpu_init.py#L22-L24", reason: "核心 patch 与 FP8 provider 探测均在 import 期生效，后导入会导致部分替换遗漏。", fix: "脚本第一行先执行 import unsloth。" },
+    { cat: "silent_shift", combo: "单例反量化缓冲跨流复用", target: ["b_deq"], url: URLS.dequantBuf, file: "kernels/utils.py#L509-L580", reason: "WEIGHT_BUFFERS 每卡单例、训推共用；CUDA_STREAMS 仅缓存当前流，跨流并发持有视图会被下层覆写。", fix: "不跨层缓存反量化 view，保持单流顺序执行。" },
+    { cat: "silent_shift", combo: "FP8 全1探针 vs 高X发散", target: ["b_fp8", "b_imp"], url: URLS.fp8Warn, file: "kernels/fp8.py#L495-L501", reason: "test_has_fbgemm 仅测全1张量不报错，与同 commit 中 'Do not use until resolved' 注释并存，且同进程难切换对比。", fix: "用独立子进程在真实分布上对照 fbgemm/torchao 数值。" },
+    { cat: "silent_shift", combo: "RMSNorm/LN 反向 dW=None", target: ["b_norm"], url: URLS.rmsBwd, file: "kernels/rms_layernorm.py#L208-L240", reason: "仓内 RMSNorm 与 LayerNorm 的 autograd 反向只算 dX，dW 与 db 均返回 None。", fix: "仅适配冻结 norm 的 LoRA；若训练 norm 需核查 unsloth_zoo 路径。" },
+
+    { cat: "unwired_ext", combo: "unsloth_zoo 外部黑盒 + 冗余门控", target: ["b_ce"], url: URLS.llamaFusedCe, file: "models/llama.py#L1452-L1487", reason: "GC 卸载与 fused linear CE 源码位于外部 unsloth_zoo；llama.py 内 <=1024 条件分支因默认 False 实际冗余。", fix: "排查显存与 CE 行为时需同时审计已安装版本的 unsloth_zoo。" },
+    { cat: "unwired_ext", combo: "MoE autotune_cache 未接线", target: ["b_obs", "b_moe"], url: URLS.moeCache, file: "kernels/moe/autotune_cache.py#L59-L63", reason: "虽定义 ~/.cache/unsloth/moe_autotune/ 磁盘缓存，但全仓 0 导入、0 调用方，实际仍走进程内 triton.autotune。", fix: "勿将其计入现成持久化调优能力。" },
+    { cat: "unwired_ext", combo: "零核级 Profiler 与 2x 文案", target: ["b_obs"], url: URLS.rlLog, file: "models/rl.py#L1281-L1315", reason: "全仓无 NVTX/torch.profiler/nsys 集成；RL 默认关闭 tokens/s；5文件18处 '2x faster' 均无仓库内基准产出。", fix: "外挂 nsys/ncu 或 triton.testing.do_bench 在目标卡实测。" },
+    { cat: "unwired_ext", combo: "磁盘 offload 仅覆盖 emb/head", target: ["b_deq", "b_ce"], url: URLS.llamaTodoCpu, file: "models/llama.py#L175-L181", reason: "仅 gc='unsloth' 且训练 emb/lm_head 时走 disk mmap；其余 modules_to_save 原模块只搬 CPU（留 TODO）。", fix: "大词表全微调/多模块保存时预留足够主机 RAM。" },
+  ];
+
+  const EXTRA_DRAWERS = {
+    ld_base: { title: "基座权重 + 量化元数据", kv: [["NF4 公式", "6.478B×0.5B + double quant"], ["FP8 示意数据", "1B/p + 128×128 fp32 scale (假设值)"], ["证据层级", "NF4=纸面复算 · FP8元数据=示意数据"]], text: "6.74B 总参数扣除 0.262B bf16 embedding/lm_head 后按 NF4 估算 (3.342 GB)；FP8 选项按 1 B/p 加 128×128 fp32 scale 元数据估算，该 128×128 scale 开销为示意数据/假设值，实际占用随行/块量化变体变化。", url: URLS.llamaQlora, file: "models/llama.py#L2477-L2488" },
+    ld_emb: { title: "Embedding + lm_head", kv: [["公式", "2 × V × 4096 × 2 B"], ["32K / 256K", "0.524 GB / 4.194 GB"], ["证据", "外部依赖 SKIP_QUANTIZATION"]], text: "按 bf16 不量化估算；仅当 gc='unsloth' 且显式训练 emb/lm_head 时才会落盘 mmap。", url: URLS.llamaOffload, file: "models/llama.py#L3246-L3258" },
+    ld_lora: { title: "LoRA 参数 + 梯度 + AdamW", kv: [["参数量", "29.36M (32层×7×4096×16×2)"], ["显存", "0.059 + 0.059 + 0.235 = 0.353 GB"], ["证据", "纸面复算"]], text: "冻结基座无梯度与优化器状态，三项合计仅 0.35 GB；全参 bf16 对照组仅静态三项就达 80.88 GB。", url: URLS.loraMlp, file: "kernels/fast_lora.py#L191-L204" },
+    ld_buf: { title: "单层反量化共享缓冲", kv: [["最大层", "4096 × 11008 bf16"], ["占用", "0.090 GB (90.2 MB)"], ["证据", "源码坐实"]], text: "每设备单例 WEIGHT_BUFFERS 按需 resize_，训推共用，避免物化 13.48 GB 全量 bf16 权重。", url: URLS.dequantBuf, file: "kernels/utils.py#L509-L580" },
+    ld_act: { title: "Decoder 逐层激活", kv: [["单层合计", "252.7 MB (T=2048)"], ["32层全留", "8.087 GB (无 GC 爆 16GB 关键)"], ["门控", "seq < 512 退回标准 GC"]], text: "含残差流(16.8)、QKV(50.3)、gate/up(90.2)、SwiGLU(45.1)、attn(16.8)、2×norm(33.6 MB)，不含 T×T 注意力矩阵。", url: URLS.gcGate, file: "models/_utils.py#L197-L218" },
+    ld_logits: { title: "Logits 与 CE 缓冲", kv: [["基线公式", "T × V × 2 B (bf16)"], ["Chunked 阈值", "MAX_FUSED_SIZE = 65536 (源码)"], ["示意数据/假设值", "Fused min(T,256) 与 Eager 3×"]], text: "仓内 CE 反向原地写回 logits 省掉一份 [T,V] 梯度，仅 V > 65536 触发 chunked；Fused(zoo) 按 min(seq, 256) 分块与 Eager 按 3× 峰值倍率均为示意数据/假设值（unsloth_zoo 内部实现不在本仓库）。", url: URLS.ceChunk, file: "cross_entropy_loss.py#L288-L373" },
+    ld_swi_fused: { title: "SwiGLU 融合 vs 非融合带宽", kv: [["算术强度", "0.83 FLOP/B << 295.2 脊点"], ["访存 (T=2048)", "135.3 MB (40.4µs) vs 270.5 MB (80.8µs)"], ["核心价值", "省中间张量 + 反向原地写回"]], text: "内存受限算子耗时几乎纯由字节数决定；比省下 40µs 更关键的是不物化 f=silu(e) 及反向 3 缓冲复用。", url: URLS.swigluBwd, file: "kernels/swiglu.py#L90-L109" },
+    ld_gemm_nf4: { title: "4-bit 反量化带宽税", kv: [["访存系数", "0.5 读 + 2.0 写 + 2.0 读 = 4.5 B/p"], ["vs bf16", "60.6 µs vs 26.9 µs (+33.7 µs)"], ["取舍", "未融进 GEMM 主循环"]], text: "短序列/小 batch 下 GEMM 算力时间缩短，固定的 60.6 µs 反量化开销占比急剧拉高。", url: URLS.matmulLora, file: "kernels/utils.py#L1068-L1109" },
+
+    k_tr_rms: { title: "训练：Triton RMSNorm", kv: [["前向保存", "每行 4B fp32 r"], ["反向覆写", "dX 覆盖 dY"], ["边界", "dW 返回 None"]], text: "仅服务训练路径；反向不保留 normed 张量，以 X*r 重算后原地写回 dY。", url: URLS.rmsBwd, file: "kernels/rms_layernorm.py#L208-L240" },
+    k_tr_rope: { title: "训练：Triton RoPE 复用", kv: [["开关", "BACKWARD_PASS=True"], ["动作", "sin1 = -sin1 原地旋转"], ["优势", "零额外 cos/sin 表"]], text: "同一 _rope_embedding_QK kernel 通过编译常量切换前反向。", url: URLS.ropeBwd, file: "kernels/rope_embedding.py#L354-L399" },
+    k_tr_mlp: { title: "训练：LoRA_MLP + SwiGLU", kv: [["结构", "单 torch.autograd.Function"], ["写回", "h/df/de -> 3缓冲; dX -> X"], ["注意", "MoE 禁 FUSE_MUL_POST"]], text: "把 gate/up/SwiGLU/down 与三组 adapter 反传焊在同一节点中，用 6 次 addmm_ 省临时张量。", url: URLS.loraMlp, file: "kernels/fast_lora.py#L191-L204" },
+    k_tr_lin: { title: "训练：matmul_lora", kv: [["缓冲", "前向 use_global_buffer=True"], ["反向", "upW/gateW 独立张量即 del"], ["后端", "bnb反量化 + torch.matmul"]], text: "前向与推理共用每设备单例缓冲，反向为避免互相覆写改为独立分配并立即释放。", url: URLS.matmulLora, file: "kernels/utils.py#L1068-L1109" },
+    k_tr_ce: { title: "训练：Triton CE 反向", kv: [["前向保存", "每行 4B logsumexp"], ["反向覆写", "dloss * y 原地写 logits"], ["大词表", "V > 65536 自动 chunked"]], text: "避免分配第二份 [T,V] 梯度张量；256K 词表下可省 1.05 GB (bf16)。", url: URLS.ceBwd, file: "cross_entropy_loss.py#L259-L276" },
+
+    k_in_rms: { title: "推理：纯 PyTorch RMSNorm", kv: [["入口", "fast_rms_layernorm_inference"], ["实现", "纯 PyTorch in-place"], ["缓冲", "可选复用 XX/XX2/variance"]], text: "解码路径避开 autograd 与 Triton 启动开销，反而切回预分配缓冲 + PyTorch 原地运算。", url: URLS.llamaRmsInf, file: "models/llama.py#L601-L624" },
+    k_in_rope: { title: "推理：纯 PyTorch RoPE", kv: [["实现", "RH_Q 旋转 + addcmul_"], ["位置", "LlamaAttention_fast_forward_inference"], ["差异", "不走 Triton RoPE"]], text: "推理注意力里直接在预分配 scratch 上完成旋转位置编码。", url: URLS.llamaRopeInf, file: "models/llama.py#L467-L483" },
+    k_in_mlp: { title: "推理：纯 PyTorch SwiGLU", kv: [["入口", "fast_swiglu_inference"], ["实现", "纯 PyTorch in-place"], ["启示", "推理 A/B 不可外推训练"]], text: "训练与推理共享数学公式，但并不共享同一份算子代码路径。", url: URLS.llamaSwiInf, file: "models/llama.py#L564-L594" },
+    k_in_lin: { title: "推理：bnb fast_gemv", kv: [["条件", "q_len == 1 解码阶段"], ["动作", "直调 bnb 4-bit GEMV C 接口"], ["收益", "免整层反量化成 bf16"]], text: "q_len != 1 时仍退回 matmul_lora；单 token 解码用 _fast_lora 缓存配 bnb GEMV。", url: URLS.fastGemv, file: "kernels/utils.py#L814-L1017" },
+    k_in_attn: { title: "推理：Paged KV + Scratch", kv: [["预分配", "temp_QA / temp_KV / temp_O"], ["后端", "SDPA"], ["触发", "use_cache & _flag_for_generation"]], text: "prefill 时一次性分配 paged KV 与 scratch buffer，减少解码期动态显存分配。", url: URLS.llamaAttnInf, file: "models/llama.py#L401-L422" },
+
+    k_fp8_imp: { title: "FP8 导入期锁定", kv: [["环境变量", "UNSLOTH_HAS_FBGEMM"], ["副作用", "改变 loader 选择的变体"], ["限制", "同进程难对比双路径"]], text: "fbgemm_gpu_genai < 1.4.0 时 import_fixes 提前置 0；导入期即完成绑定，非运行时动态 fallback。", url: URLS.loaderFbgemm, file: "models/loader_utils.py#L118-L135" },
+    k_fp8_probe: { title: "test_has_fbgemm() 探针", kv: [["输入", "全 1 小张量"], ["静默", "suppress_cuda_printf (SM100)"], ["盲区", "只测不崩溃，不测精度"]], text: "捕获 CUTLASS/CUDA 错误后回退，但无法发现高 X 激活下的数值发散。", url: URLS.fp8Probe, file: "kernels/fp8.py#L532-L573" },
+    k_fp8_row: { title: "row (n, 1) 行量化直派", kv: [["条件", "weight_scale.shape == (n, 1)"], ["入口", "fbgemm_fp8_linear"], ["行为", "绕过 3 条块量化 provider"]], text: "运行时 fp8_linear 按 scale 形状分派：行级 (n, 1) scale 直接进入 fbgemm_fp8_linear，仅标量或块状 scale 才进入 fbgemm/torchao/Triton 块路径。", url: URLS.fp8Dispatch, file: "kernels/fp8.py#L600-L613" },
+    k_fp8_fbgemm: { title: "fbgemm_gpu 快路", kv: [["版本", ">= 1.4.0"], ["注释报告", "比 torchao 快 15%-30%"], ["注释警告", "Do not use until resolved"]], text: "同 commit 中自动启用逻辑与高 X 发散警告注释并存，必须上机实测验证。", url: URLS.fp8Warn, file: "kernels/fp8.py#L495-L501" },
+    k_fp8_ao: { title: "torchao 默认块路径", kv: [["入口", "fp8_torch_block_quant_forward"], ["注释报告", "比自研 Triton 快约 3×"], ["实测", "仓库无内置 benchmark"]], text: "默认块量化 FP8 路径，探针未通过时承接 block/scalar scale 的前向矩阵乘。", url: URLS.fp8Fallback, file: "kernels/fp8.py#L322-L327" },
+    k_fp8_triton: { title: "自研 Triton 回退", kv: [["入口", "_w8a8_block_fp8_matmul"], ["触发", "fbgemm 与 torchao 均不可用"], ["位置", "fp8.py import 期绑定"]], text: "兜底实现，保证无 fbgemm/torchao 环境下仍可运行块量化 FP8 前向。", url: URLS.fp8Fallback, file: "kernels/fp8.py#L322-L327" },
+    k_fp8_bwd: { title: "FP8 反向仍走 bf16", kv: [["格式", "仅 E4M3，无 E5M2 / MXFP8"], ["反向", "weight_dequant -> bf16 matmul"], ["结论", "非全 FP8 训练"]], text: "FP8 只覆盖冻结权重的前向部分 GEMM，反向与 LoRA adapter 均保持 bf16/fp16。", url: URLS.fp8Bwd, file: "kernels/fp8.py#L362-L381" },
+
+    b_imp: { title: "导入期状态与版本耦合", kv: [["代表文件", "_gpu_init.py / _utils.py"], ["风险", "导入顺序与 exec patch 脆弱"]], text: "既要求先于 transformers/peft/trl 导入，又依赖 inspect.getsource 校验 Trainer 源码。", url: URLS.gpuInitWarn, file: "unsloth/_gpu_init.py#L90-L100" },
+    b_deq: { title: "单卡缓冲与卸载边界", kv: [["单例缓冲", "WEIGHT_BUFFERS / CUDA_STREAMS"], ["磁盘 offload", "仅覆盖 emb/lm_head"]], text: "单卡显存极致复用以牺牲多流并发为前提；其余冻结模块仍停留在 CPU RAM。", url: URLS.cudaStreams, file: "kernels/utils.py#L214-L228" },
+    b_norm: { title: "Norm 反向边界", kv: [["实现", "RMSNorm / LayerNorm 反向"], ["返回值", "dX 覆写 dY；dW/db = None"]], text: "专为冻结 norm 的 LoRA/QLoRA 设计，不直接计算 norm 参数梯度。", url: URLS.rmsBwd, file: "kernels/rms_layernorm.py#L208-L240" },
+    b_ce: { title: "unsloth_zoo 外部边界", kv: [["外部能力", "GC卸载 / fused CE / tiled MLP"], ["仓内代码", "仅开关、阈值与冗余 1024 分支"]], text: "关键显存技巧源码位于独立仓库 unsloth_zoo，单读本仓库无法审计其内部细节。", url: URLS.llamaFusedCe, file: "models/llama.py#L1452-L1487" },
+    b_fp8: { title: "FP8 Provider 实测边界", kv: [["探针", "全1小张量"], ["注释冲突", "自动启用 vs 高X发散警告"]], text: "仓库缺乏 fbgemm/torchao/Triton 三路逐项数值对照单测。", url: URLS.fp8Warn, file: "kernels/fp8.py#L495-L501" },
+    b_moe: { title: "MoE 单卡与反向边界", kv: [["反向限制", "assert not fuse_mul_post"], ["并发", "仅 reference 层有 shared stream"]], text: "MoE grouped GEMM 为单设备实现，无 EP/all-to-all；生产 GLM4 未开双流重叠。", url: URLS.moeAssert, file: "grouped_gemm/interface.py#L725-L735" },
+    b_ddp: { title: "并行边界：止步于 DDP", kv: [["已委托", "DDP / RL ZeRO-3 聚合"], ["未实现", "FSDP / TP / EP / CP / 1F1B"]], text: "用 is_loaded_in_8bit=True 绕开原生 DDP；多卡下 VLM 甚至要关掉单卡卸载 GC。", url: URLS.rlZero3, file: "models/rl.py#L163-L183" },
+    b_obs: { title: "可观测性与未接线缓存", kv: [["Profiler", "0 NVTX / 0 torch.profiler"], ["死代码", "autotune_cache.py (0 callers)"]], text: "18处 '2x faster' 为产品文案；triton.cudagraphs=False；验证加速必须外挂 nsys/ncu。", url: URLS.kernelsInit, file: "kernels/__init__.py#L66-L70" },
+  };
+
+  const ARTICLE_SPEC = {
+    VIEWS: ["step", "ledger", "kernel", "boundary"],
+    ASSUMPTIONS,
+    URLS,
+    STEP_NODES,
+    STEPS,
+    SNIPPETS,
+    FAULTS,
+    EXTRA_DRAWERS,
+    computeMemoryLedger,
+    computeBandwidthLedger,
+    resolveFp8Provider,
+  };
+  globalThis.__VISUAL_MODEL__ = ARTICLE_SPEC;
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "step",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    prec: "nf4",
+    seq: 2048,
+    vocab: 32000,
+    gc: "unsloth",
+    ce: "chunked",
+    vram: 16,
+    hasFbgemm14: true,
+    probePass: true,
+    hasTorchao: true,
+    scaleShape: "block",
+    faultIdx: 0,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (ARTICLE_SPEC.VIEWS.includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (["nf4", "fp8", "bf16_full"].includes(q.get("prec"))) state.prec = q.get("prec");
+    if ([256, 512, 2048, 4096].includes(Number(q.get("seq")))) state.seq = Number(q.get("seq"));
+    if ([32000, 128000, 256000].includes(Number(q.get("vocab")))) state.vocab = Number(q.get("vocab"));
+    if (["unsloth", "std", "off"].includes(q.get("gc"))) state.gc = q.get("gc");
+    if (["fused", "chunked", "eager"].includes(q.get("ce"))) state.ce = q.get("ce");
+    if ([16, 24, 80].includes(Number(q.get("vram")))) state.vram = Number(q.get("vram"));
+    if (q.has("fbgemm")) state.hasFbgemm14 = q.get("fbgemm") !== "0";
+    if (q.has("probe")) state.probePass = q.get("probe") !== "0";
+    if (q.has("ao")) state.hasTorchao = q.get("ao") !== "0";
+    if (["block", "row"].includes(q.get("scale"))) state.scaleShape = q.get("scale");
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// query fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视角")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>应对：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2200);
+    render();
+  }
+
+  function renderCodeWindow(snKey, hlLines) {
+    const sn = SNIPPETS[snKey];
+    const hlSet = new Set(hlLines || []);
+    const linksHtml = sn.links.map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.label)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>${esc(sn.label)}</span>
+          <div class="code-links">${linksHtml}</div>
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  // ---- VIEW 1: STEP THEATER ----
+  function renderStepSvg(activeList, contextList, edgeList) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    // Strictly planar orthogonal edges: vertical edges sit at x = n.x + n.w - 14 so left-side bad badges and GPU plane header never intersect!
+    const edges = [
+      { id: "e-imp-patch",   d: "M 174 70 L 194 70" },
+      { id: "e-patch-fp8",   d: "M 344 70 L 364 70" },
+      { id: "e-fp8-gc",      d: "M 514 70 L 534 70" },
+      { id: "e-gc-trainer",  d: "M 684 70 L 704 70" },
+
+      { id: "e-imp-bnb",     d: "M 160 96 L 160 146" },
+      { id: "e-patch-attn",  d: "M 330 96 L 330 146" },
+      { id: "e-fp8-lora",    d: "M 500 96 L 500 146" },
+      { id: "e-gc-zoo",      d: "M 670 96 L 670 146" },
+      { id: "e-trainer-ddp", d: "M 842 96 L 842 146" },
+
+      { id: "e-bnb-deq",     d: "M 160 198 L 160 302" },
+      { id: "e-attn-rms",    d: "M 330 198 L 330 302" },
+      { id: "e-lora-mlp",    d: "M 500 198 L 500 302" },
+      { id: "e-zoo-ce",      d: "M 670 198 L 670 302" },
+      { id: "e-ddp-save",    d: "M 842 198 L 842 302" },
+
+      { id: "e-deq-rms",     d: "M 174 336 L 194 336" },
+      { id: "e-rms-mlp",     d: "M 344 336 L 364 336" },
+      { id: "e-mlp-ce",      d: "M 514 336 L 534 336" },
+      { id: "e-ce-save",     d: "M 684 336 L 704 336" },
+
+      { id: "e-rms-bwd",     d: "M 330 370 L 330 424" },
+      { id: "e-mlp-bwd",     d: "M 500 370 L 500 424" },
+      { id: "e-ce-bwd",      d: "M 670 370 L 670 424" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? "#B5765C" : "#849D87";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 1.8}" opacity="${on ? 1 : 0.30}" class="${on ? "flow-line" : ""}" marker-end="url(#arr-${on ? "on" : "dim"})"/>`;
+    }).join("");
+
+    const nodesSvg = STEP_NODES.map((n) => {
+      const col = PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet);
+      const tkey = regTip(`sn_${n.id}`, n.label, [["归属", n.status], ["符号", n.micro], ["源码", n.file]]);
+      const isWide = n.w > 500;
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + (isWide ? 24 : 23)}" text-anchor="middle" font-size="${isWide ? 11.4 : 11.8}" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + (isWide ? 44 : 41)}" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    // Bad-state rust callouts placed in clear left-hand gutters (x = n.x..n.x + n.w - 26, clear of right-side vertical arrows)
+    const badSvg = state.bad ? STEP_NODES.filter((n) => activeSet.has(n.id) && n.id !== "bwd_ip").map((n) => {
+      const bx = n.x;
+      const bw = n.w - 26;
+      const by = n.y + n.h + 5;
+      return `
+        <g class="fault-pulse">
+          <rect x="${bx}" y="${by}" width="${bw}" height="18" rx="4" fill="#91381E"/>
+          <text x="${bx + bw / 2}" y="${by + 12.2}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">${esc(n.badTag)}</text>
+        </g>
+      `;
+    }).join("") : "";
+
+    return `
+      <svg viewBox="0 0 880 500" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="236" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="29" font-size="11.5" font-weight="700" fill="#172B1C">CPU 控制与补丁面 · 导入期状态 / 门控 / 外部依赖边界</text>
+
+        <rect x="10" y="258" width="860" height="234" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="278" font-size="11.5" font-weight="700" fill="#0C1E11">GPU 单卡执行面</text>
+        <text x="194" y="278" font-size="10.8" font-weight="700" fill="#4D6552">单例缓冲 &lt;= 90MB</text>
+        <text x="364" y="278" font-size="10.8" font-weight="700" fill="#4D6552">22+1 自研 Triton 核</text>
+        <text x="534" y="278" font-size="10.8" font-weight="700" fill="#4D6552">反向原地覆写与重算</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badSvg}
+      </svg>
+    `;
+  }
+
+  function renderStepView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderStepSvg(st.active, st.context, st.edges);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>单卡 7B Step 剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(st.snippet, st.hl)}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  // ---- VIEW 2: BYTE & BANDWIDTH LEDGER ----
+  function renderLedgerView() {
+    const m = computeMemoryLedger({ prec: state.prec, seq: state.seq, vocab: state.vocab, gc: state.gc, ce: state.ce, vram: state.vram });
+    const b = computeBandwidthLedger(state.seq);
+
+    const isBadOom = m.oom || state.bad;
+    document.getElementById("canvas-l0").textContent = m.oom
+      ? `总账 ${m.totalGB.toFixed(2)} GB 超出 ${m.vramCapGB} GB 显存红线`
+      : `总账 ${m.totalGB.toFixed(2)} GB / ${m.vramCapGB} GB · 反量化额外耗时占 GEMM ${b.dequantRatioPct.toFixed(0)}%`;
+
+    const hasIllustrative = m.prec === "fp8" || m.ceMode === "fused" || m.ceMode === "eager";
+    const logitsCardTitle = m.ceMode === "chunked"
+      ? (m.chunkedCeTriggered ? "Logits (Chunked)" : "Logits (原地CE)")
+      : (m.ceMode === "fused" ? "Logits (Fused·示意)" : "Logits (Eager·示意)");
+    const logitsCardSub = m.ceMode === "chunked"
+      ? (m.chunkedCeTriggered ? `V>65536 · 原${m.rawLogitsGB.toFixed(2)}G` : `V<=65536 · 原地省梯度`)
+      : (m.ceMode === "fused" ? "chunk<=256 示意假设" : "3×raw 示意假设");
+    const baseTipExtra = m.prec === "fp8"
+      ? [["假设标注", "128×128 fp32 scale 为示意数据/假设值"]]
+      : [["假设标注", "源码+纸面复算"]];
+    const logitsTipExtra = m.ceMode === "fused"
+      ? [["假设标注", "min(T,256) 为示意数据/假设值(zoo)"]]
+      : (m.ceMode === "eager"
+        ? [["假设标注", "3× 峰值为示意数据/假设值"]]
+        : [["触发规则", m.chunkedCeTriggered ? "V>65536 触发源码 chunked" : "V<=65536 仓内原地 CE"]]);
+
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${m.oom ? "rust" : "sage"}">${m.totalGB.toFixed(2)} / ${m.vramCapGB} GB</span>`,
+      m.gcFallback ? `<span class="badge terra">seq&lt;512 退回标准GC</span>` : `<span class="badge slate">GC=${m.effectiveGc}</span>`,
+      m.chunkedCeTriggered ? `<span class="badge terra">V&gt;65536 Chunked</span>` : `<span class="badge lav">纸面估算·1GB=1e9B</span>`,
+      hasIllustrative ? `<span class="badge lav">含示意数据/假设值</span>` : "",
+    ].join("");
+
+    document.getElementById("summary-bar").textContent = m.prec === "bf16_full"
+      ? `结论：全参 bf16 仅静态权重+梯度+AdamW 就达 80.88 GB，这是单卡默认走向 QLoRA + GC 的直接原因。`
+      : `结论：${m.prec.toUpperCase()} 基座仅 ${m.baseTotalGB.toFixed(2)} GB，真正决定 16GB 生死的是激活(${m.actGB.toFixed(2)} GB)与大词表 logits(${m.logitsGB.toFixed(2)} GB)，而 4-bit 反量化在 T=${m.seq} 下多付 +${b.dequantExtraUs.toFixed(1)} µs。`;
+
+    // Stacked HBM bar geometry (x=24..856, width=832)
+    const barX = 24, barY = 54, barW = 832, barH = 38;
+    const scaleMax = Math.max(m.vramCapGB * 1.15, m.totalGB * 1.06, 18);
+    const segs = [
+      { id: "ld_base", label: "基座", val: m.baseTotalGB, fill: "#778F7A", tipExtra: baseTipExtra },
+      { id: "ld_emb", label: "Emb/Head", val: m.embGB, fill: "#829C84", tipExtra: [] },
+      { id: "ld_lora", label: m.prec === "bf16_full" ? "梯度+AdamW" : "LoRA+Opt", val: m.loraPackGB, fill: "#768C98", tipExtra: [] },
+      { id: "ld_buf", label: "反量化缓冲", val: m.dequantBufGB, fill: "#9489A6", tipExtra: [] },
+      { id: "ld_act", label: "激活", val: m.actGB, fill: (m.effectiveGc === "off" || (state.bad && m.actGB > 2)) ? "#91381E" : "#B5765C", tipExtra: [] },
+      { id: "ld_logits", label: "Logits", val: m.logitsGB, fill: (m.logitsGB > 1.0 || (state.bad && m.ceMode === "eager")) ? "#91381E" : "#C68E74", tipExtra: logitsTipExtra },
+    ];
+    let curX = barX;
+    const segSvg = segs.map((s) => {
+      const w = (s.val / scaleMax) * barW;
+      const x = curX;
+      curX += w;
+      if (w < 1.5) return "";
+      const tk = regTip(`seg_${s.id}`, s.label, [["估算", `${s.val.toFixed(3)} GB`], ["占比", `${((s.val / m.totalGB) * 100).toFixed(1)}%`], ...s.tipExtra]);
+      return `
+        <g class="fx-node fx-active" data-node-id="${s.id}" data-tip="${tk}">
+          <rect x="${x.toFixed(1)}" y="${barY}" width="${Math.max(2, w - 1).toFixed(1)}" height="${barH}" rx="4" fill="${s.fill}"/>
+          ${w > 54 ? `<text x="${(x + w / 2).toFixed(1)}" y="${barY + 23}" text-anchor="middle" font-size="10.2" font-weight="700" fill="#FFFFFF">${esc(s.label)} ${s.val.toFixed(2)}</text>` : ""}
+        </g>
+      `;
+    }).join("");
+
+    const capX = barX + (m.vramCapGB / scaleMax) * barW;
+    const cards = [
+      { id: "ld_base", title: m.prec === "bf16_full" ? "全量 bf16 权重" : (m.prec === "fp8" ? "FP8 基座(示意)" : "NF4 基座"), val: `${m.baseTotalGB.toFixed(2)} GB`, sub: m.prec === "nf4" ? "6.478B×0.5B+dq" : (m.prec === "fp8" ? "128²scale 示意假设" : "6.74B×2B"), kind: "sage", tipExtra: baseTipExtra },
+      { id: "ld_emb", title: "Emb + lm_head", val: `${m.embGB.toFixed(2)} GB`, sub: `V=${m.vocab / 1000}K bf16`, kind: "entry", tipExtra: [] },
+      { id: "ld_lora", title: m.prec === "bf16_full" ? "全参梯度+Opt" : "LoRA+梯度+Opt", val: `${m.loraPackGB.toFixed(2)} GB`, sub: m.prec === "bf16_full" ? "13.5+53.9 GB" : "29.4M (r=16)", kind: m.prec === "bf16_full" ? "rust" : "slate", tipExtra: [] },
+      { id: "ld_buf", title: "反量化单例缓冲", val: `${(m.dequantBufGB * 1000).toFixed(0)} MB`, sub: "4096×11008 bf16", kind: "lavender", tipExtra: [] },
+      { id: "ld_act", title: `激活 (${m.effectiveGc === "off" ? "32层" : "1层"})`, val: `${m.actGB.toFixed(2)} GB`, sub: `${m.oneLayerActMB.toFixed(1)} MB/层`, kind: m.effectiveGc === "off" ? "rust" : "terra", tipExtra: [] },
+      { id: "ld_logits", title: logitsCardTitle, val: `${m.logitsGB.toFixed(2)} GB`, sub: logitsCardSub, kind: m.logitsGB > 1.0 ? "rust" : "terra", tipExtra: logitsTipExtra },
+    ];
+    const cardSvg = cards.map((c, i) => {
+      const cw = 132, gap = 8;
+      const x = 24 + i * (cw + gap), y = 112;
+      const col = PAL[c.kind];
+      const tk = regTip(`lc_${c.id}`, c.title, [["估算值", c.val], ["规格", c.sub], ...c.tipExtra]);
+      return `
+        <g class="fx-node fx-active" data-node-id="${c.id}" data-tip="${tk}">
+          <rect x="${x}" y="${y}" width="${cw}" height="68" rx="7" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.5" stroke-dasharray="${c.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${x + cw / 2}" y="${y + 20}" text-anchor="middle" font-size="10.4" font-weight="700" fill="${col.text}">${esc(c.title)}</text>
+          <text x="${x + cw / 2}" y="${y + 40}" text-anchor="middle" font-size="13.5" font-weight="700" font-family="ui-monospace, monospace" fill="${col.text}">${esc(c.val)}</text>
+          <text x="${x + cw / 2}" y="${y + 58}" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(c.sub)}</text>
+        </g>
+      `;
+    }).join("");
+
+    // Bandwidth Gantt tracks (y=214..456)
+    const maxUs = Math.max(b.gemmUsAtPeak, b.swigluUnfusedUs, b.nf4DequantUs, 100);
+    const trackX = 188, trackW = 540;
+    const wUnf = (b.swigluUnfusedUs / maxUs) * trackW;
+    const wFus = (b.swigluFusedUs / maxUs) * trackW;
+    const wGem = (b.gemmUsAtPeak / maxUs) * trackW;
+    const wBf16 = (b.bf16WeightUs / maxUs) * trackW;
+    const wNf4 = (b.nf4DequantUs / maxUs) * trackW;
+    const nf4Warn = b.dequantRatioPct > 40 || state.bad;
+
+    const svg = `
+      <svg viewBox="0 0 880 462" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="10" width="860" height="184" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.5" font-weight="700" fill="#172B1C">HBM 容量物理账本 · Llama-2-7B (6.74B, B=1, T=${m.seq}, V=${m.vocab / 1000}K) · 纸面估算</text>
+        <text x="856" y="30" text-anchor="end" font-size="10.5" font-family="ui-monospace, monospace" font-weight="700" fill="${m.oom ? "#91381E" : "#4D6552"}">总计 ${m.totalGB.toFixed(2)} GB ${m.oom ? "(OOM)" : "(可装入)"}</text>
+
+        <rect x="${barX}" y="${barY}" width="${barW}" height="${barH}" rx="5" fill="#EBECE4" stroke="#D9DFD2"/>
+        ${segSvg}
+        <line x1="${capX.toFixed(1)}" y1="45" x2="${capX.toFixed(1)}" y2="100" stroke="#91381E" stroke-width="2.2" stroke-dasharray="5 3"/>
+        <text x="${Math.min(820, capX + 5).toFixed(1)}" y="46" font-size="9.8" font-weight="700" font-family="ui-monospace, monospace" fill="#91381E">${m.vramCapGB}GB 线</text>
+
+        ${cardSvg}
+
+        <rect x="10" y="206" width="860" height="246" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="227" font-size="11.5" font-weight="700" fill="#0C1E11">H100 带宽账多轨时间轴 · 3.35 TB/s · 989 TFLOP/s · 脊点 ${b.ridge.toFixed(1)} FLOP/B (纸面数量级)</text>
+
+        <g class="fx-node fx-active" data-node-id="ld_swi_fused" data-tip="${regTip("bw_swi", "SwiGLU 融合 vs 拆分", [["算术强度", `${b.swigluAi.toFixed(2)} FLOP/B`], ["融合访存", `${b.swigluFusedMB.toFixed(1)} MB (${b.swigluFusedUs.toFixed(1)} µs)`], ["非融合", `${b.swigluUnfusedMB.toFixed(1)} MB (${b.swigluUnfusedUs.toFixed(1)} µs)`]])}">
+          <text x="24" y="264" font-size="11" font-weight="700" fill="#4D6552">SwiGLU 非融合 (12 B/e)</text>
+          <rect x="${trackX}" y="248" width="${Math.max(12, wUnf).toFixed(1)}" height="24" rx="4" fill="#9489A6"/>
+          <text x="${(trackX + Math.max(12, wUnf) + 8).toFixed(1)}" y="264" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#2A2433">${b.swigluUnfusedUs.toFixed(1)} µs (${b.swigluUnfusedMB.toFixed(0)} MB)</text>
+
+          <text x="24" y="300" font-size="11" font-weight="700" fill="#172B1C">SwiGLU 融合 (6 B/e)</text>
+          <rect x="${trackX}" y="284" width="${Math.max(12, wFus).toFixed(1)}" height="24" rx="4" fill="#778F7A"/>
+          <text x="${(trackX + Math.max(12, wFus) + 8).toFixed(1)}" y="300" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">${b.swigluFusedUs.toFixed(1)} µs (省 ${(b.swigluUnfusedUs - b.swigluFusedUs).toFixed(1)} µs + 零中间张量)</text>
+        </g>
+
+        <line x1="24" y1="322" x2="856" y2="322" stroke="#D9DFD2" stroke-width="1.2"/>
+
+        <g class="fx-node fx-active" data-node-id="ld_gemm_nf4" data-tip="${regTip("bw_gemm", "Gate/Up GEMM vs NF4 反量化", [["GEMM 峰值算力", `${b.gemmUsAtPeak.toFixed(1)} µs`], ["读 bf16 权重", `${b.bf16WeightUs.toFixed(1)} µs (2 B/p)`], ["NF4 反量化往返", `${b.nf4DequantUs.toFixed(1)} µs (4.5 B/p)`]])}">
+          <text x="24" y="352" font-size="11" font-weight="700" fill="#172B1C">Gate/Up GEMM 算力</text>
+          <rect x="${trackX}" y="336" width="${Math.max(12, wGem).toFixed(1)}" height="24" rx="4" fill="#768C98"/>
+          <text x="${(trackX + Math.max(12, wGem) + 8).toFixed(1)}" y="352" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">${b.gemmUsAtPeak.toFixed(1)} µs (T=${b.seq})</text>
+
+          <text x="24" y="388" font-size="11" font-weight="700" fill="#4D6552">直读 bf16 权重 (2 B/p)</text>
+          <rect x="${trackX}" y="372" width="${Math.max(12, wBf16).toFixed(1)}" height="24" rx="4" fill="#829C84"/>
+          <text x="${(trackX + Math.max(12, wBf16) + 8).toFixed(1)}" y="388" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="#4D6552">${b.bf16WeightUs.toFixed(1)} µs</text>
+
+          <text x="24" y="424" font-size="11" font-weight="700" fill="${nf4Warn ? "#91381E" : "#172B1C"}">NF4 读+写+读 (4.5 B/p)</text>
+          <rect x="${trackX}" y="408" width="${Math.max(12, wNf4).toFixed(1)}" height="24" rx="4" fill="${nf4Warn ? "#91381E" : "#B5765C"}"/>
+          <text x="${(trackX + Math.max(12, wNf4) + 8).toFixed(1)}" y="424" font-size="10.4" font-family="ui-monospace, monospace" font-weight="700" fill="${nf4Warn ? "#91381E" : "#7D4B37"}">${b.nf4DequantUs.toFixed(1)} µs (额外 +${b.dequantExtraUs.toFixed(1)} µs = ${b.dequantRatioPct.toFixed(0)}% GEMM)</text>
+        </g>
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+    document.getElementById("canvas-extra").innerHTML = isBadOom ? `
+      <div class="extra-strip warn mute-hide">
+        <span><b style="color:#91381E">账本预警：</b>${m.oom ? `当前总计 ${m.totalGB.toFixed(2)} GB 超出 ${m.vramCapGB} GB 预算；` : ""}短序列下固定反量化耗时 (${b.nf4DequantUs.toFixed(1)} µs) 占比拉高，切 T=256 可直观看到反量化超过 GEMM 算力时间。</span>
+      </div>
+    ` : "";
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>显存与带宽微调器</span></div>
+        <div class="rc-body">
+          <div class="ctrl-row">
+            <label>基座精度 <span>${m.prec === "fp8" ? "fp8 (128²scale示意)" : m.prec}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.prec === "nf4" ? "active" : ""}" data-prec="nf4">QLoRA NF4</button>
+              <button class="mini-btn slate ${state.prec === "fp8" ? "active" : ""}" data-prec="fp8" title="128×128 fp32 scale 开销为示意数据/假设值">FP8+LoRA(示意)</button>
+              <button class="mini-btn rust ${state.prec === "bf16_full" ? "active" : ""}" data-prec="bf16_full">全参 bf16</button>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>序列长度 T <span>${state.seq}</span></label>
+            <div class="btn-row">
+              ${[256, 512, 2048, 4096].map((v) => `<button class="mini-btn slate ${state.seq === v ? "active" : ""}" data-seq="${v}">${v}</button>`).join("")}
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>词表大小 V <span>${state.vocab / 1000}K</span></label>
+            <div class="btn-row">
+              ${[32000, 128000, 256000].map((v) => `<button class="mini-btn slate ${state.vocab === v ? "active" : ""}" data-vocab="${v}">${v / 1000}K</button>`).join("")}
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>梯度检查点 GC <span>${m.gcFallback ? "unsloth->std" : m.effectiveGc}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.gc === "unsloth" ? "active" : ""}" data-gc="unsloth">"unsloth"</button>
+              <button class="mini-btn slate ${state.gc === "std" ? "active" : ""}" data-gc="std">标准 GC</button>
+              <button class="mini-btn rust ${state.gc === "off" ? "active" : ""}" data-gc="off">关闭(32层)</button>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>Cross Entropy <span>${state.ce === "chunked" ? (m.chunkedCeTriggered ? "chunked (V>65K)" : "inplace (V<=65K)") : (state.ce === "fused" ? "fused (≤256 示意)" : "eager (3× 示意)")}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.ce === "fused" ? "active" : ""}" data-ce="fused" title="min(seq, 256) 分块为示意数据/假设值">Fused(zoo·示意)</button>
+              <button class="mini-btn terra ${state.ce === "chunked" ? "active" : ""}" data-ce="chunked">仓内/Chunked</button>
+              <button class="mini-btn rust ${state.ce === "eager" ? "active" : ""}" data-ce="eager" title="3× logits 峰值倍率为示意数据/假设值">Eager(3×·示意)</button>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>单卡显存预算 <span>${state.vram} GB</span></label>
+            <div class="btn-row">
+              ${[16, 24, 80].map((v) => `<button class="mini-btn slate ${state.vram === v ? "active" : ""}" data-vram="${v}">${v} GB</button>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>账本规则与门控源码</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow("ledger", [m.gcFallback ? 4 : 3, m.chunkedCeTriggered ? 6 : 8])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-prec]").forEach((el) => el.addEventListener("click", () => { state.prec = el.getAttribute("data-prec"); render(); }));
+    document.querySelectorAll("[data-seq]").forEach((el) => el.addEventListener("click", () => { state.seq = Number(el.getAttribute("data-seq")); render(); }));
+    document.querySelectorAll("[data-vocab]").forEach((el) => el.addEventListener("click", () => { state.vocab = Number(el.getAttribute("data-vocab")); render(); }));
+    document.querySelectorAll("[data-gc]").forEach((el) => el.addEventListener("click", () => { state.gc = el.getAttribute("data-gc"); render(); }));
+    document.querySelectorAll("[data-ce]").forEach((el) => el.addEventListener("click", () => { state.ce = el.getAttribute("data-ce"); render(); }));
+    document.querySelectorAll("[data-vram]").forEach((el) => el.addEventListener("click", () => { state.vram = Number(el.getAttribute("data-vram")); render(); }));
+  }
+
+  // ---- VIEW 3: TRAIN VS INFER SPLIT + FP8 PROVIDER CHAIN ----
+  function renderKernelView() {
+    const fp = resolveFp8Provider({
+      hasFbgemm14: state.hasFbgemm14,
+      probePass: state.probePass,
+      hasTorchao: state.hasTorchao,
+      scaleShape: state.scaleShape,
+    });
+
+    const rowOn = fp.scaleShape === "row";
+    const fbgOn = !rowOn && fp.blockProvider === "fbgemm_gpu";
+    const aoOn = !rowOn && fp.blockProvider === "torchao";
+    const triOn = !rowOn && fp.blockProvider === "triton_fallback";
+
+    document.getElementById("canvas-l0").textContent = "训练走 Triton 原地反传，解码切纯 PyTorch，FP8 导入期定胜负";
+    document.getElementById("canvas-badges").innerHTML = [
+      rowOn
+        ? `<span class="badge terra">FP8: row → fbgemm_fp8_linear</span>`
+        : `<span class="badge terra">FP8: block → ${esc(fp.blockProvider)}</span>`,
+      `<span class="badge slate">UNSLOTH_HAS_FBGEMM=${fp.envFlag}</span>`,
+      (state.bad || fp.highXCommentConflict) ? `<span class="badge rust">高X发散注释并存</span>` : `<span class="badge sage">反向仍走 bf16</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = rowOn
+      ? `结论：训练与推理仅共享公式而不共享代码；scale=(n,1) 绕过 3 条块路径直派 fbgemm_fp8_linear，反向仍反量化回 bf16。`
+      : `结论：训练与推理仅共享公式而不共享代码；FP8 在 import 期写入 UNSLOTH_HAS_FBGEMM=${fp.envFlag}（${fp.ckptPref}），当前块路径命中 ${fp.activeKernel}，反向仍回 bf16。`;
+
+    const trRows = [
+      { id: "k_tr_rms", y: 54, label: "RMSNorm", sub: "Triton · 存r(8KB) · dW=None", badSub: "Triton · dW=None · 代码不共享", kind: "slate", badPair: true },
+      { id: "k_tr_rope", y: 94, label: "RoPE", sub: "Triton BACKWARD_PASS 复用", badSub: "Triton BACKWARD_PASS 复用", kind: "slate", badPair: false },
+      { id: "k_tr_mlp", y: 134, label: "SwiGLU+LoRA", sub: "Triton 3缓冲原地 · dX->X", badSub: "Triton 原地 · dX->X · 代码不共享", kind: "terra", badPair: true },
+      { id: "k_tr_lin", y: 174, label: "Linear+LoRA", sub: "matmul_lora 逐层反量化", badSub: "matmul_lora 逐层反量化", kind: "sage", badPair: false },
+      { id: "k_tr_ce", y: 214, label: "Loss (CE)", sub: "Triton 原地覆写 logits", badSub: "Triton 原地覆写 logits", kind: "terra", badPair: false },
+    ];
+    const inRows = [
+      { id: "k_in_rms", y: 54, label: "RMSNorm 推理", sub: "纯 PyTorch in-place + XX 缓冲", badSub: "≠ Triton · 纯PyTorch · 代码不共享", kind: "entry", badPair: true },
+      { id: "k_in_rope", y: 94, label: "RoPE 推理", sub: "纯 PyTorch RH_Q + addcmul_", badSub: "纯 PyTorch RH_Q + addcmul_", kind: "entry", badPair: false },
+      { id: "k_in_mlp", y: 134, label: "SwiGLU 推理", sub: "纯 PyTorch in-place 免 autograd", badSub: "≠ Triton · 纯PyTorch · 代码不共享", kind: "entry", badPair: true },
+      { id: "k_in_lin", y: 174, label: "Linear q=1", sub: "bnb fast_gemv 免整层反量化", badSub: "bnb fast_gemv 免整层反量化", kind: "sage", badPair: false },
+      { id: "k_in_attn", y: 214, label: "Attention", sub: "Paged KV + prefill scratch", badSub: "Paged KV + prefill scratch", kind: "lavender", badPair: false },
+    ];
+
+    const renderSide = (rows, x, w) => rows.map((r) => {
+      const isBadHit = state.bad && r.badPair;
+      const col = isBadHit ? PAL.rust : PAL[r.kind];
+      const subTxt = isBadHit ? r.badSub : r.sub;
+      const tk = regTip(`kr_${r.id}`, r.label, [["路径", subTxt], ...(isBadHit ? [["分叉预警", "训推代码路径完全独立，推理基准不可外推训练"]] : [])]);
+      return `
+        <g class="fx-node fx-active" data-node-id="${r.id}" data-tip="${tk}">
+          <rect x="${x}" y="${r.y}" width="${w}" height="34" rx="6" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${isBadHit ? 1.8 : 1.4}" stroke-dasharray="${r.kind === "lavender" && !isBadHit ? "4 3" : "none"}"/>
+          <text x="${x + 11}" y="${r.y + 21}" font-size="11" font-weight="700" fill="${col.text}">${esc(r.label)}</text>
+          <text x="${x + w - 9}" y="${r.y + 21}" text-anchor="end" font-size="9.3" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(subTxt)}</text>
+        </g>
+      `;
+    }).join("");
+
+    const pairConnectorSvg = state.bad ? [71, 151].map((cy) => `
+      <g class="fault-pulse">
+        <line x1="410" y1="${cy}" x2="470" y2="${cy}" stroke="#91381E" stroke-width="2.2" stroke-dasharray="4 2"/>
+        <rect x="427" y="${cy - 10}" width="26" height="20" rx="10" fill="#91381E"/>
+        <text x="440" y="${cy + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF">≠</text>
+      </g>
+    `).join("") : "";
+
+    const pCls = (on, dimHard) => on ? "fx-node fx-active" : (dimHard ? "fx-node fx-dim" : "fx-node fx-context");
+
+    const svg = `
+      <svg viewBox="0 0 880 518" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-k-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-k-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="412" height="246" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="22" y="32" font-size="11.4" font-weight="700" fill="#172B1C">训练前反向路径 · 自研 Triton + 原地覆写</text>
+        ${renderSide(trRows, 22, 388)}
+
+        <rect x="458" y="10" width="412" height="246" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="470" y="32" font-size="11.4" font-weight="700" fill="#0C1E11">推理/解码路径 · 纯 PyTorch + Scratch + bnb GEMV</text>
+        ${renderSide(inRows, 470, 388)}
+
+        ${pairConnectorSvg}
+
+        ${state.bad ? `
+          <rect x="200" y="261" width="480" height="20" rx="5" fill="#91381E" class="fault-pulse"/>
+          <text x="440" y="274.5" text-anchor="middle" font-size="10.1" font-weight="700" fill="#FFFFFF">RMSNorm / SwiGLU 训推代码不共享 · 推理 A/B 不可外推训练</text>
+        ` : ""}
+
+        <rect x="10" y="288" width="860" height="220" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="309" font-size="11.5" font-weight="700" fill="#172B1C">FP8 Import-Time Provider 与 Scale 形状分派 · 仅冻结前向走 E4M3，反向仍反量化回 bf16</text>
+
+        <path d="M 164 406 L 194 406" stroke="#B5765C" stroke-width="2.6" class="flow-line" marker-end="url(#arr-k-on)"/>
+        <path d="M 344 380 L 382 340" stroke="${rowOn ? "#B5765C" : "#849D87"}" stroke-width="${rowOn ? 2.6 : 1.4}" opacity="${rowOn ? 1 : 0.30}" class="${rowOn ? "flow-line" : ""}" marker-end="url(#arr-k-${rowOn ? "on" : "dim"})"/>
+        <path d="M 344 397 L 382 384" stroke="${fbgOn ? "#B5765C" : "#849D87"}" stroke-width="${fbgOn ? 2.6 : 1.4}" opacity="${fbgOn ? 1 : (rowOn ? 0.18 : 0.32)}" class="${fbgOn ? "flow-line" : ""}" marker-end="url(#arr-k-${fbgOn ? "on" : "dim"})"/>
+        <path d="M 344 415 L 382 428" stroke="${aoOn ? "#B5765C" : "#849D87"}" stroke-width="${aoOn ? 2.6 : 1.4}" opacity="${aoOn ? 1 : (rowOn ? 0.18 : 0.32)}" class="${aoOn ? "flow-line" : ""}" marker-end="url(#arr-k-${aoOn ? "on" : "dim"})"/>
+        <path d="M 344 432 L 382 472" stroke="${triOn ? "#B5765C" : "#849D87"}" stroke-width="${triOn ? 2.6 : 1.4}" opacity="${triOn ? 1 : (rowOn ? 0.18 : 0.32)}" class="${triOn ? "flow-line" : ""}" marker-end="url(#arr-k-${triOn ? "on" : "dim"})"/>
+
+        <path d="M 596 340 L 636 382" stroke="${rowOn ? "#B5765C" : "#849D87"}" stroke-width="${rowOn ? 2.6 : 1.4}" opacity="${rowOn ? 1 : 0.30}" class="${rowOn ? "flow-line" : ""}" marker-end="url(#arr-k-${rowOn ? "on" : "dim"})"/>
+        <path d="M 596 384 L 636 396" stroke="${fbgOn ? "#B5765C" : "#849D87"}" stroke-width="${fbgOn ? 2.6 : 1.4}" opacity="${fbgOn ? 1 : (rowOn ? 0.18 : 0.32)}" marker-end="url(#arr-k-${fbgOn ? "on" : "dim"})"/>
+        <path d="M 596 428 L 636 412" stroke="${aoOn ? "#B5765C" : "#849D87"}" stroke-width="${aoOn ? 2.6 : 1.4}" opacity="${aoOn ? 1 : (rowOn ? 0.18 : 0.32)}" marker-end="url(#arr-k-${aoOn ? "on" : "dim"})"/>
+        <path d="M 596 472 L 636 426" stroke="${triOn ? "#B5765C" : "#849D87"}" stroke-width="${triOn ? 2.6 : 1.4}" opacity="${triOn ? 1 : (rowOn ? 0.18 : 0.32)}" marker-end="url(#arr-k-${triOn ? "on" : "dim"})"/>
+
+        <g class="fx-node fx-active" data-node-id="k_fp8_imp" data-tip="${regTip("fp_imp", "Import 期状态锁定", [["HAS_FBGEMM", fp.envFlag], ["模型变体", fp.ckptPref]])}">
+          <rect x="24" y="368" width="140" height="76" rx="8" fill="#768C98" stroke="#5F7480" stroke-width="1.6"/>
+          <text x="94" y="393" text-anchor="middle" font-size="11.2" font-weight="700" fill="#FFFFFF">Import 期锁定</text>
+          <text x="94" y="413" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#EAF0F2">HAS_FBGEMM=${fp.envFlag}</text>
+          <text x="94" y="431" text-anchor="middle" font-size="9.4" fill="#EAF0F2">${esc(fp.ckptPref)}</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="k_fp8_probe" data-tip="${regTip("fp_prb", "探针 + fp8_linear 分派", [["版本>=1.4", state.hasFbgemm14 ? "True" : "False"], ["探针通过", state.probePass ? "True" : "False"], ["scale 形状", rowOn ? "row (n, 1)" : "block / scalar"]])}">
+          <rect x="194" y="368" width="150" height="76" rx="8" fill="${state.bad ? "#91381E" : "#B5765C"}" stroke="${state.bad ? "#732914" : "#996048"}" stroke-width="1.8"/>
+          <text x="269" y="393" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">探针 &amp; scale 分派</text>
+          <text x="269" y="413" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="#F8ECE6">全1张量 · 测不崩溃</text>
+          <text x="269" y="431" text-anchor="middle" font-size="9.2" font-family="ui-monospace, monospace" fill="#F8ECE6">scale=${rowOn ? "row(n,1)" : "block"}</text>
+        </g>
+
+        <g class="${pCls(rowOn, false)}" data-node-id="k_fp8_row" data-tip="${regTip("fp_row", "row (n, 1) 行量化直派", [["状态", rowOn ? "当前命中 (绕过块路径)" : "未选中 (当前为 block)"], ["入口", "fbgemm_fp8_linear"]])}">
+          <rect x="382" y="322" width="214" height="36" rx="7" fill="${rowOn ? "#B5765C" : "#EBECE4"}" stroke="${rowOn ? "#996048" : "#D9DFD2"}" stroke-width="${rowOn ? 2 : 1.2}"/>
+          <text x="489" y="338" text-anchor="middle" font-size="10.4" font-weight="700" fill="${rowOn ? "#FFFFFF" : "#4D6552"}">row (n,1) → fbgemm_fp8_linear</text>
+          <text x="489" y="352" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="${rowOn ? "#F8ECE6" : "#4D6552"}">fp8_linear 按行 scale 直派</text>
+        </g>
+
+        <g class="${pCls(fbgOn, rowOn)}" data-node-id="k_fp8_fbgemm" data-tip="${regTip("fp_fb", "fbgemm_gpu 块快路", [["状态", fbgOn ? "当前选中" : (rowOn ? "row 模式已绕过" : "未选中")], ["注释报告", "+15-30% vs torchao"], ["警告", "高X发散注释并存"]])}">
+          <rect x="382" y="366" width="214" height="36" rx="7" fill="${fbgOn ? (state.bad ? "#91381E" : "#B5765C") : "#EBECE4"}" stroke="${fbgOn ? "#996048" : "#D9DFD2"}" stroke-width="${fbgOn ? 2 : 1.2}"/>
+          <text x="489" y="382" text-anchor="middle" font-size="10.4" font-weight="700" fill="${fbgOn ? "#FFFFFF" : "#4D6552"}">block · fbgemm_gpu (+15-30%)</text>
+          <text x="489" y="396" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="${fbgOn ? "#F8ECE6" : "#4D6552"}">高X发散注释并存 · 需实测</text>
+        </g>
+
+        <g class="${pCls(aoOn, rowOn)}" data-node-id="k_fp8_ao" data-tip="${regTip("fp_ao", "torchao 默认块路径", [["状态", aoOn ? "当前选中" : (rowOn ? "row 模式已绕过" : "未选中")], ["注释报告", "~3× vs Triton"]])}">
+          <rect x="382" y="410" width="214" height="36" rx="7" fill="${aoOn ? "#778F7A" : "#EBECE4"}" stroke="${aoOn ? "#617764" : "#D9DFD2"}" stroke-width="${aoOn ? 2 : 1.2}"/>
+          <text x="489" y="426" text-anchor="middle" font-size="10.4" font-weight="700" fill="${aoOn ? "#FFFFFF" : "#4D6552"}">block · torchao 默认 (~3×)</text>
+          <text x="489" y="440" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="${aoOn ? "#EDF2EE" : "#4D6552"}">fp8_torch_block_quant_forward</text>
+        </g>
+
+        <g class="${pCls(triOn, rowOn)}" data-node-id="k_fp8_triton" data-tip="${regTip("fp_tr", "Triton 块兜底路径", [["状态", triOn ? "当前选中" : (rowOn ? "row 模式已绕过" : "未选中")], ["入口", "_w8a8_block_fp8_matmul"]])}">
+          <rect x="382" y="454" width="214" height="36" rx="7" fill="${triOn ? "#768C98" : "#EBECE4"}" stroke="${triOn ? "#5F7480" : "#D9DFD2"}" stroke-width="${triOn ? 2 : 1.2}"/>
+          <text x="489" y="470" text-anchor="middle" font-size="10.4" font-weight="700" fill="${triOn ? "#FFFFFF" : "#4D6552"}">block · 自研 Triton 兜底</text>
+          <text x="489" y="484" text-anchor="middle" font-size="8.8" font-family="ui-monospace, monospace" fill="${triOn ? "#EAF0F2" : "#4D6552"}">_w8a8_block_fp8_matmul</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="k_fp8_bwd" data-tip="${regTip("fp_bwd", "FP8 反向边界", [["动作", "weight_dequant -> bf16 matmul"], ["梯度格式", "无 E5M2 / 无 FP8 梯度"]])}">
+          <rect x="636" y="364" width="220" height="84" rx="8" fill="#778F7A" stroke="#617764" stroke-width="1.8"/>
+          <text x="746" y="388" text-anchor="middle" font-size="11.4" font-weight="700" fill="#FFFFFF">反向统一反量化回 bf16</text>
+          <text x="746" y="409" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#EDF2EE">weight_dequant + matmul</text>
+          <text x="746" y="430" text-anchor="middle" font-size="9.4" fill="#EDF2EE">无 E5M2 · 无 DelayedScaling</text>
+        </g>
+      </svg>
+    `;
+
+    document.getElementById("canvas-stage").innerHTML = svg;
+    document.getElementById("canvas-extra").innerHTML = (rowOn || fp.highXCommentConflict || state.bad) ? `
+      <div class="extra-strip ${(!rowOn && (fp.highXCommentConflict || state.bad)) ? "warn" : ""} mute-hide">
+        <span>${rowOn
+          ? `<b style="color:#7D4B37">行量化直派：</b><code>scale=(n, 1)</code> 绕过 3 条块量化 provider，直接命中 <code>fbgemm_fp8_linear</code>（<code>fp8.py#L600-L613</code>）；反向仍反量化回 bf16。`
+          : `<b style="color:#91381E">源码边界：</b>当前命中 <code>${esc(fp.activeKernel)}</code>；对比不同 FP8 provider 必须分进程运行，因 import 期已写死 <code>UNSLOTH_HAS_FBGEMM=${fp.envFlag}</code>。`}</span>
+      </div>
+    ` : "";
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>FP8 探针环境模拟器</span></div>
+        <div class="rc-body">
+          <div class="ctrl-row">
+            <label>fbgemm_gpu >= 1.4.0 <span>${state.hasFbgemm14 ? "已装" : "缺失/旧版"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.hasFbgemm14 ? "active" : ""}" data-fb="1">>= 1.4.0</button>
+              <button class="mini-btn rust ${!state.hasFbgemm14 ? "active" : ""}" data-fb="0">&lt; 1.4.0 / 无</button>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>test_has_fbgemm() <span>${state.probePass ? "通过" : "失败(消费卡/SM100)"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.probePass ? "active" : ""}" data-prb="1">探针通过</button>
+              <button class="mini-btn rust ${!state.probePass ? "active" : ""}" data-prb="0">探针回退</button>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>torchao 可用性 <span>${state.hasTorchao ? "可用" : "缺失"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.hasTorchao ? "active" : ""}" data-ao="1">torchao 可用</button>
+              <button class="mini-btn terra ${!state.hasTorchao ? "active" : ""}" data-ao="0">无 torchao</button>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>Scale 形状分派 <span>${rowOn ? "row (n, 1)" : "block / scalar"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.scaleShape === "block" ? "active" : ""}" data-sc="block">block / scalar</button>
+              <button class="mini-btn terra ${state.scaleShape === "row" ? "active" : ""}" data-sc="row">row (n, 1)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>训推分叉与 FP8 反向源码</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow("kernel", rowOn ? [7, 8, 10, 11] : [2, 3, 10, 11])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fb]").forEach((el) => el.addEventListener("click", () => { state.hasFbgemm14 = el.getAttribute("data-fb") === "1"; render(); }));
+    document.querySelectorAll("[data-prb]").forEach((el) => el.addEventListener("click", () => { state.probePass = el.getAttribute("data-prb") === "1"; render(); }));
+    document.querySelectorAll("[data-ao]").forEach((el) => el.addEventListener("click", () => { state.hasTorchao = el.getAttribute("data-ao") === "1"; render(); }));
+    document.querySelectorAll("[data-sc]").forEach((el) => el.addEventListener("click", () => { state.scaleShape = el.getAttribute("data-sc"); render(); }));
+  }
+
+  // ---- VIEW 4: BOUNDARY & EVIDENCE SANDBOX ----
+  function renderBoundaryView() {
+    const f = FAULTS[state.faultIdx];
+    const catName = { hard_error: "硬拦截/限制", silent_shift: "隐性退化", unwired_ext: "外部/未接线" };
+    const hitSet = new Set(f.target);
+
+    document.getElementById("canvas-l0").textContent = `${catName[f.cat]}：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${f.cat === "hard_error" ? "rust" : (f.cat === "silent_shift" ? "terra" : "lav")}">${catName[f.cat]}</span>`,
+      `<span class="badge slate">命中 ${f.target.join(" · ")}</span>`,
+      `<span class="badge sage">12 项边界核验</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `边界诊断：${f.reason} 应对：${f.fix}`;
+
+    const bNodes = [
+      { id: "b_imp", x: 24, y: 46, w: 196, h: 64, label: "导入期与 Trainer Patch", sub: "_gpu_init / exec(getsource)", kind: "entry" },
+      { id: "b_deq", x: 236, y: 46, w: 196, h: 64, label: "单例缓冲与卸载范围", sub: "WEIGHT_BUFFERS / disk mmap", kind: "sage" },
+      { id: "b_norm", x: 448, y: 46, w: 196, h: 64, label: "Norm 反向边界", sub: "RMS/LN dW=None", kind: "slate" },
+      { id: "b_ce", x: 660, y: 46, w: 196, h: 64, label: "unsloth_zoo 外部边界", sub: "GC卸载 / fused CE / 1024冗余", kind: "lavender" },
+
+      { id: "b_fp8", x: 24, y: 140, w: 196, h: 64, label: "FP8 探针与实测盲区", sub: "全1探针 vs 高X发散注释", kind: "terra" },
+      { id: "b_moe", x: 236, y: 140, w: 196, h: 64, label: "MoE 单卡与反向断言", sub: "assert not fuse_mul_post", kind: "terra" },
+      { id: "b_ddp", x: 448, y: 140, w: 196, h: 64, label: "并行止步于 DDP 委托", sub: "无 FSDP/TP/EP · VLM 禁卸载", kind: "slate" },
+      { id: "b_obs", x: 660, y: 140, w: 196, h: 64, label: "可观测性与死代码缓存", sub: "0 NVTX · autotune_cache 未接线", kind: "lavender" },
+    ];
+
+    const nodesSvg = bNodes.map((n) => {
+      const hit = hitSet.has(n.id);
+      const col = hit ? PAL.rust : PAL[n.kind];
+      const cls = `fx-node ${hit ? "fx-active fault-pulse" : (state.bad ? "fx-context" : "fx-active")}`;
+      const tk = regTip(`bn_${n.id}`, n.label, [["边界", n.sub], ["当前命中", hit ? "是" : "否"]]);
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${hit ? 2.8 : 1.4}" stroke-dasharray="${n.kind === "lavender" && !hit ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 26}" text-anchor="middle" font-size="11.4" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 46}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.sub)}</text>
+        </g>
+      `;
+    }).join("");
+
+    const parRows = [
+      ["Data Parallel", "委托 HF/Accelerate", "#778F7A", "每卡全量副本，不降显存", false],
+      ["DeepSpeed ZeRO-3", "仅 RL 聚合参数", "#768C98", "GatheredParams + ds_numel", false],
+      ["Pipeline Parallel", "仅推理逐层放置", "#9489A6", "无微批、无 1F1B 调度", true],
+      ["FSDP / TP / EP / CP", "未实现 (grep=0)", "#9489A6", "单设备 MoE；无通信重叠", true],
+    ];
+    const parSvg = parRows.map(([k, st, c, note, dashed], i) => {
+      const y = 286 + i * 40;
+      return `
+        <rect x="22" y="${y}" width="402" height="33" rx="6" fill="#EBECE4" stroke="${dashed ? "#9489A6" : "#D9DFD2"}" stroke-dasharray="${dashed ? "4 3" : "none"}"/>
+        <text x="31" y="${y + 20.5}" font-size="10.2" font-weight="700" fill="#172B1C">${esc(k)}</text>
+        <rect x="148" y="${y + 5.5}" width="104" height="22" rx="4" fill="${c}"/>
+        <text x="200" y="${y + 20}" text-anchor="middle" font-size="9.1" font-weight="700" fill="#FFFFFF">${esc(st)}</text>
+        <text x="262" y="${y + 20.5}" font-size="9.2" fill="#4D6552">${esc(note)}</text>
+      `;
+    }).join("");
+
+    const evRows = [
+      ["源码坐实", "#778F7A", "22+1 Triton 核 / 13 autograd / 原地写回", "固定 commit 源码与 grep（无 FSDP/TP/EP）"],
+      ["注释与文案", "#B5765C", "18处 \"2x faster\" / FP8 3× 与 15-30%", "GC 384-512 经验阈值（注释与横幅报告）"],
+      ["外部/实测", "#9489A6", "unsloth_zoo 内部 / bnb & fbgemm 数值", "端到端吞吐与显存峰值（需上机实测）"],
+    ];
+    const evSvg = evRows.map(([k, c, line1, line2], i) => {
+      const y = 286 + i * 54;
+      return `
+        <rect x="456" y="${y}" width="402" height="46" rx="6" fill="#EBECE4" stroke="${c}" stroke-width="1.4" stroke-dasharray="${c === "#9489A6" ? "4 3" : "none"}"/>
+        <rect x="465" y="${y + 11}" width="74" height="24" rx="4" fill="${c}"/>
+        <text x="502" y="${y + 26.5}" text-anchor="middle" font-size="9.4" font-weight="700" fill="#FFFFFF">${esc(k)}</text>
+        <text x="550" y="${y + 20}" font-size="10" font-weight="700" fill="#172B1C">${esc(line1)}</text>
+        <text x="550" y="${y + 36}" font-size="9.1" fill="#4D6552">${esc(line2)}</text>
+      `;
+    }).join("");
+
+    const svg = `
+      <svg viewBox="0 0 880 468" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="10" width="860" height="216" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.5" font-weight="700" fill="#172B1C">故障与边界命中图 · 点击右侧 12 项定位失效环节</text>
+        ${nodesSvg}
+
+        <rect x="10" y="240" width="426" height="218" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="22" y="264" font-size="11.4" font-weight="700" fill="#0C1E11">并行与通信边界（单卡补丁层定位）</text>
+        ${parSvg}
+
+        <rect x="446" y="240" width="424" height="218" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="458" y="264" font-size="11.4" font-weight="700" fill="#0C1E11">三层证据强度（防混淆设计意图与实测）</text>
+        ${evSvg}
+      </svg>
+    `;
+
+    document.getElementById("canvas-stage").innerHTML = svg;
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="extra-strip warn mute-hide">
+        <span><b style="color:#91381E">定位：</b>${esc(f.reason)}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.file)} ↗</a>
+      </div>
+    `;
+
+    const groups = ["hard_error", "silent_shift", "unwired_ext"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>边界与陷阱注入（12 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : ""}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>边界守卫源码</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow("boundary", [2, 6, 8])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({
+          title: sel.combo,
+          kv: [["分类", catName[sel.cat]], ["命中节点", sel.target.join(", ")], ["源码定位", sel.file]],
+          text: sel.reason,
+          fix: sel.fix,
+          url: sel.url,
+          file: sel.file,
+        });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const sn = STEP_NODES.find((x) => x.id === id);
+        if (sn) {
+          openDrawer({
+            title: sn.label,
+            kv: [["平面", sn.plane.toUpperCase()], ["状态", sn.status], ["符号", sn.micro], ["定位", sn.file]],
+            text: sn.detail,
+            url: sn.url,
+            file: sn.file,
+            drillView: sn.drillView,
+            drillLabel: sn.drillLabel,
+          });
+          return;
+        }
+        const ex = EXTRA_DRAWERS[id];
+        if (ex) {
+          openDrawer({ title: ex.title, kv: ex.kv, text: ex.text, url: ex.url, file: ex.file });
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+      el.addEventListener("click", () => {
+        const first = ids[0];
+        const target = document.querySelector(`[data-node-id="${first}"]`);
+        if (target) target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "step") renderStepView();
+    else if (state.view === "ledger") renderLedgerView();
+    else if (state.view === "kernel") renderKernelView();
+    else renderBoundaryView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "step" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "step" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "step" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
