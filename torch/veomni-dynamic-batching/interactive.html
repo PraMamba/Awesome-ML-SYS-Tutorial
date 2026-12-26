@@ -1,0 +1,2306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VeOmni 序列长度均衡 · 莫兰迪交互式视觉导读</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.46;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.3px solid var(--divider);
+    background: var(--card-a);
+    color: var(--ink-sub);
+    text-decoration: none;
+    font-size: 11.8px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    padding: 4px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.88fr) minmax(320px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 12px 16px 8px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 58px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px 13px;
+    font-size: 11.2px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 6px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .mini-btn {
+    padding: 3px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 11.8px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .code-head a {
+    color: var(--slate);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { color: var(--ink); text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 3px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.5px;
+    text-align: right;
+    padding-right: 6px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--terra);
+    cursor: pointer;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .metric-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .metric-box {
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    padding: 6px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-box.warn { border-color: var(--rust); background: #EFE4DF; }
+  .metric-box.good { border-color: var(--sage-entry); }
+  .metric-k {
+    font-size: 10.5px;
+    color: var(--ink-sub);
+    font-weight: 700;
+  }
+  .metric-v {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .metric-box.warn .metric-v { color: var(--rust); }
+
+  .status-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .status-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--sage-solid);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .status-item.gap { border-left-color: var(--rust); }
+  .status-item.scoped { border-left-color: var(--lavender); }
+  .status-item.dimmed { opacity: 0.42; }
+  .status-item.active {
+    background: #F4EFE8;
+    border-color: var(--terra);
+  }
+  .status-item.gap.active {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .status-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    color: #FFFFFF;
+    background: var(--sage-solid);
+  }
+  .status-pill.gap { background: var(--rust); }
+  .status-pill.scoped { background: var(--lavender); }
+
+  .note-strip {
+    padding: 6px 10px;
+    border-radius: 7px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    font-size: 11.5px;
+    color: var(--ink-sub);
+  }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 14px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--terra) !important;
+    stroke-width: 3.2px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.42; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 404px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 11px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+  .drawer-body {
+    padding: 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1320px) {
+    .topbar { padding: 8px 12px; gap: 7px; }
+    .tb-brand h1 { font-size: 14px; }
+    .tb-pill { padding: 2px 8px; font-size: 10.8px; }
+    .tab-btn { padding: 4px 9px; font-size: 11.4px; }
+    .switch-btn { padding: 4px 8px; font-size: 11.2px; }
+    .shell { grid-template-columns: minmax(0, 1.82fr) minmax(300px, 1fr); gap: 11px; padding: 10px 12px 6px; }
+  }
+  @media (max-width: 1060px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+    .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">VeOmni · e25c72f7</span>
+    <h1>序列长度均衡源码图解</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="pipeline">全链路剧场</button>
+    <button class="tab-btn" data-view="batching">动态批与打包</button>
+    <button class="tab-btn" data-view="ulysses">Ulysses与Loss</button>
+    <button class="tab-btn" data-view="moe">Group GEMM与注册</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="暴露真实源码痛点、溢出与实现缺口">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验看图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">同一个长度变量贯穿数据、并行与算子三层</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>计算/算子</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>有效槽位/存储</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>焦点/通信</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>浪费/溢出/报错</span>
+      <span class="lg"><i class="sw dash"></i>早退/限定/缺口</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：VeOmni 用 token 预算、cu_seqlens、Ulysses 换头、token 加权 loss 与 cumsum Group GEMM 闭环变长负载。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const COMMIT_BASE = "https://github.com/ByteDance-Seed/VeOmni/blob/e25c72f7c31ad7c315ff3a7ac628e75e50d3105f";
+  const URLS = {
+    argsTrain: `${COMMIT_BASE}/veomni/arguments/arguments_types.py#L440-L471`,
+    argsData: `${COMMIT_BASE}/veomni/arguments/arguments_types.py#L1097-L1100`,
+    argsDlBsz: `${COMMIT_BASE}/veomni/arguments/arguments_types.py#L622-L628`,
+    argsOps: `${COMMIT_BASE}/veomni/arguments/arguments_types.py#L750-L758`,
+    argsOpsPost: `${COMMIT_BASE}/veomni/arguments/arguments_types.py#L832-L858`,
+    dlBuild: `${COMMIT_BASE}/veomni/data/data_loader.py#L148-L185`,
+    dlDist: `${COMMIT_BASE}/veomni/data/data_loader.py#L208-L215`,
+    dynSamples: `${COMMIT_BASE}/veomni/data/dynamic_batching.py#L55-L76`,
+    dynWarmup: `${COMMIT_BASE}/veomni/data/dynamic_batching.py#L152-L183`,
+    dynTodo: `${COMMIT_BASE}/veomni/data/dynamic_batching.py#L28`,
+    dsWorker: `${COMMIT_BASE}/veomni/data/dataset.py#L724-L752`,
+    dsNoForce: `${COMMIT_BASE}/veomni/data/dataset.py#L749-L751`,
+    dsState: `${COMMIT_BASE}/veomni/data/dataset.py#L980-L1075`,
+    ckptCb: `${COMMIT_BASE}/veomni/trainer/callbacks/checkpoint_callback.py#L111-L123`,
+    colMain: `${COMMIT_BASE}/veomni/data/data_collator.py#L392-L460`,
+    colPack: `${COMMIT_BASE}/veomni/data/data_collator.py#L237-L278`,
+    colIgnore: `${COMMIT_BASE}/veomni/data/data_collator.py#L258-L260`,
+    colMask: `${COMMIT_BASE}/veomni/data/data_collator.py#L429-L435`,
+    colSp: `${COMMIT_BASE}/veomni/data/data_collator.py#L336-L379`,
+    attnReg: `${COMMIT_BASE}/veomni/ops/kernels/attention/__init__.py#L335-L353`,
+    attnFwd: `${COMMIT_BASE}/veomni/ops/kernels/attention/__init__.py#L242-L278`,
+    ulyssesApi: `${COMMIT_BASE}/veomni/distributed/sequence_parallel/ulysses.py#L220-L295`,
+    ulyssesA2a: `${COMMIT_BASE}/veomni/distributed/sequence_parallel/ulysses.py#L64-L160`,
+    asyncUly: `${COMMIT_BASE}/veomni/distributed/sequence_parallel/async_ulysses.py#L48-L120`,
+    pstateMesh: `${COMMIT_BASE}/veomni/distributed/parallel_state.py#L485-L588`,
+    pstateFsdp: `${COMMIT_BASE}/veomni/distributed/parallel_state.py#L250-L276`,
+    spLoss: `${COMMIT_BASE}/veomni/distributed/sequence_parallel/loss.py#L27-L60`,
+    lossUtils: `${COMMIT_BASE}/veomni/utils/loss_utils.py#L71-L88`,
+    trainerPost: `${COMMIT_BASE}/veomni/trainer/base.py#L537-L545`,
+    ggemmFwd: `${COMMIT_BASE}/veomni/ops/kernels/moe/group_gemm.py#L39-L60`,
+    ggemmEpDispatch: `${COMMIT_BASE}/veomni/ops/kernels/moe/group_gemm.py#L467-L510`,
+    ggemmEarlyRet: `${COMMIT_BASE}/veomni/ops/kernels/moe/_kernels/kernel/group_gemm.py#L91-L98`,
+    ggemmKernel: `${COMMIT_BASE}/veomni/ops/kernels/moe/_kernels/kernel/group_gemm.py#L54-L154`,
+    ggemmSameMn: `${COMMIT_BASE}/veomni/ops/kernels/moe/_kernels/kernel/group_gemm.py#L252-L354`,
+    pretuned: `${COMMIT_BASE}/veomni/ops/kernels/moe/_kernels/utils/pretuned.py#L29-L114`,
+    epPre: `${COMMIT_BASE}/veomni/distributed/moe/moe_layer.py#L38-L69`,
+    epGgemm: `${COMMIT_BASE}/veomni/distributed/moe/moe_layer.py#L140-L200`,
+    bindAuto: `${COMMIT_BASE}/veomni/models/auto.py#L63-L103`,
+    dispatchSlot: `${COMMIT_BASE}/veomni/ops/dispatch.py#L38-L102`,
+    moeReg: `${COMMIT_BASE}/veomni/ops/kernels/moe/__init__.py#L148-L199`,
+    kernelReg: `${COMMIT_BASE}/veomni/ops/kernel_registry.py#L124-L170`,
+  };
+
+  // Pure domain models & calculations (exported on globalThis.__VISUAL_MODEL__)
+  function computeWarmupBudget(step, tokenMicroBsz = 8192, initMbtoken = 200, warmupSteps = 100) {
+    const s = Math.max(0, Math.floor(step));
+    if (warmupSteps > 0 && s <= warmupSteps) {
+      return Math.floor(((tokenMicroBsz - initMbtoken) * s) / warmupSteps) + initMbtoken;
+    }
+    return tokenMicroBsz;
+  }
+
+  function simulateGreedyPacking(lengths, budget, bufferSize = 8, force = true) {
+    const queue = lengths.map((len, idx) => ({ id: idx + 1, len }));
+    let buf = [];
+    const batches = [];
+    const pickOne = (arr) => {
+      let cum = 0;
+      const picked = [];
+      const rem = [];
+      for (const item of arr) {
+        if (cum < budget && ((force && cum === 0) || item.len <= budget - cum)) {
+          cum += item.len;
+          picked.push(item);
+        } else {
+          rem.push(item);
+        }
+      }
+      if (!picked.length && rem.length) {
+        picked.push(rem.shift());
+      }
+      return { picked, rem };
+    };
+    const bufTokens = (arr) => arr.reduce((a, b) => a + b.len, 0);
+    while (true) {
+      while (buf.length >= bufferSize && bufTokens(buf) >= budget) {
+        const res = pickOne(buf);
+        batches.push(res.picked);
+        buf = res.rem;
+      }
+      if (!queue.length) break;
+      buf.push(queue.shift());
+    }
+    while (buf.length) {
+      const res = pickOne(buf);
+      batches.push(res.picked);
+      buf = res.rem;
+    }
+    const batchTotals = batches.map((b) => b.reduce((a, x) => a + x.len, 0));
+    const totalTokens = batchTotals.reduce((a, x) => a + x, 0);
+    const overBudgetCount = batchTotals.filter((t) => t > budget).length;
+    const fillRatioPct = batches.length && budget > 0 ? (totalTokens / (batches.length * budget)) * 100 : 0;
+    return { batches, batchTotals, totalTokens, overBudgetCount, fillRatioPct };
+  }
+
+  function computeFixedBatchWaste(lengths, maxSeqLen = 2048) {
+    const validTokens = lengths.reduce((a, x) => a + x, 0);
+    const totalSlots = lengths.length * maxSeqLen;
+    const wastedSlots = Math.max(0, totalSlots - validTokens);
+    const utilPct = totalSlots > 0 ? (validTokens / totalSlots) * 100 : 0;
+    return { validTokens, totalSlots, wastedSlots, utilPct };
+  }
+
+  function computeSpPadding(seqLen, spSize, padScale = 1) {
+    const align = Math.max(1, spSize * padScale);
+    const chunk = Math.ceil(seqLen / align);
+    const padded = chunk * align;
+    const padTokens = padded - seqLen;
+    const overheadPct = padded > 0 ? (padTokens / padded) * 100 : 0;
+    return { seqLen, spSize, align, chunk, padded, padTokens, overheadPct };
+  }
+
+  function computeUlyssesMetrics(seqLen, spSize, qHeads = 32, kvHeads = 32, headDim = 128, dtypeBytes = 2) {
+    const qDivisible = qHeads % spSize === 0;
+    const kvRepeat = spSize > kvHeads ? (spSize % kvHeads === 0 ? spSize / kvHeads : -1) : 1;
+    const effectiveKvHeads = kvRepeat > 0 ? kvHeads * kvRepeat : kvHeads;
+    const mib = 1024 * 1024;
+    const fullQMiB = (seqLen * qHeads * headDim * dtypeBytes) / mib;
+    const fullKVMiB = (seqLen * effectiveKvHeads * headDim * dtypeBytes) / mib;
+    const localQMiB = fullQMiB / spSize;
+    const localKVMiB = fullKVMiB / spSize;
+    const factor = (spSize - 1) / (spSize * spSize);
+    const qA2AMiB = fullQMiB * factor;
+    const kvA2AMiB = fullKVMiB * factor;
+    const fwdA2AMiB = 2 * qA2AMiB + 2 * kvA2AMiB; // Q, K, V in + O out
+    const totalFwdBwdA2AMiB = fwdA2AMiB * 2;
+    return {
+      seqLen, spSize, qHeads, kvHeads, headDim,
+      qDivisible, kvRepeat, effectiveKvHeads,
+      fullQMiB, fullKVMiB, localQMiB, localKVMiB,
+      qA2AMiB, kvA2AMiB, fwdA2AMiB, totalFwdBwdA2AMiB,
+    };
+  }
+
+  function computeLossWeights(rank0Tokens, rank1Tokens, spSize = 2, fsdpSize = 4) {
+    const r0 = Math.max(1, rank0Tokens);
+    const r1 = Math.max(1, rank1Tokens);
+    const totalTokens = r0 + r1;
+    const naiveRatio = r1 / r0; // weight(r0 token) / weight(r1 token)
+    const veomniScaleR0 = (r0 / totalTokens) * fsdpSize / spSize;
+    const veomniScaleR1 = (r1 / totalTokens) * fsdpSize / spSize;
+    const veomniTokenRatio = (veomniScaleR0 / r0) / (veomniScaleR1 / r1);
+    return {
+      rank0Tokens: r0,
+      rank1Tokens: r1,
+      totalTokens,
+      naiveRatio,
+      veomniScaleR0,
+      veomniScaleR1,
+      veomniTokenRatio,
+    };
+  }
+
+  function computeGroupGemmGrid(expertCounts, blockM = 128) {
+    const numExperts = expertCounts.length;
+    const cumsum = [];
+    let acc = 0;
+    for (const c of expertCounts) {
+      acc += c;
+      cumsum.push(acc);
+    }
+    const totalTokens = acc; // VeOmni passes scatter_output.shape[0] as max_M
+    const maxExpertTokens = Math.max(0, ...expertCounts);
+    const gridMPerExpert = Math.max(1, Math.ceil(totalTokens / blockM));
+    const tightGridM = Math.max(1, Math.ceil(maxExpertTokens / blockM));
+    const activePerExpert = expertCounts.map((c) => (c === 0 ? 0 : Math.ceil(c / blockM)));
+    const launchedTiles = numExperts * gridMPerExpert;
+    const tightLaunchedTiles = numExperts * tightGridM;
+    const activeTiles = activePerExpert.reduce((a, x) => a + x, 0);
+    const idleTiles = launchedTiles - activeTiles;
+    const idleRatioPct = launchedTiles > 0 ? (idleTiles / launchedTiles) * 100 : 0;
+    const emptyExperts = expertCounts.filter((c) => c === 0).length;
+    return {
+      numExperts,
+      blockM,
+      cumsum,
+      totalTokens,
+      maxExpertTokens,
+      gridMPerExpert,
+      tightGridM,
+      activePerExpert,
+      launchedTiles,
+      tightLaunchedTiles,
+      activeTiles,
+      idleTiles,
+      idleRatioPct,
+      emptyExperts,
+    };
+  }
+
+  function resolveKernelRegistry(implConfig, hwTarget) {
+    const hwLabel = { gpu_sm80: "GPU (SM80)", gpu_sm90: "GPU (SM90+)", npu: "Ascend NPU" }[hwTarget] || hwTarget;
+    if (implConfig === "eager") {
+      return { ok: true, warn: false, resolved: "eager", useNonEager: false, errType: "", msg: `回落 HF eager 循环 (${hwLabel})`, status: "当前实现" };
+    }
+    if (implConfig === "triton_group_gemm") {
+      return { ok: false, warn: false, resolved: null, useNonEager: false, errType: "KeyError", msg: "提案命名未落地，源码注册名为 triton，不静默回退", status: "提案差异" };
+    }
+    if (implConfig === "fused") {
+      const target = hwTarget === "npu" ? "npu" : "quack";
+      if (target === "quack" && hwTarget !== "gpu_sm90") {
+        return { ok: false, warn: true, resolved: "quack", useNonEager: false, errType: "RuntimeError", msg: `弃用别名 fused→quack，但 ${hwLabel} 不满足 SM90+`, status: "弃用别名" };
+      }
+      return { ok: true, warn: true, resolved: target, useNonEager: true, errType: "DeprecationWarning", msg: `弃用别名按硬件解析为 ${target} 并告警`, status: "弃用别名" };
+    }
+    const name = implConfig.startsWith("fused_") ? implConfig.slice(6) : implConfig;
+    const specs = {
+      triton: { req: (h) => h === "gpu_sm80" || h === "gpu_sm90", reqText: "device_type='gpu'" },
+      quack: { req: (h) => h === "gpu_sm90", reqText: "GPU SM90+" },
+      npu: { req: (h) => h === "npu", reqText: "device_type='npu'" },
+    };
+    const spec = specs[name];
+    if (!spec) {
+      return { ok: false, warn: false, resolved: null, useNonEager: false, errType: "KeyError", msg: `未注册内核 ${name}，bind 阶段直接抛错`, status: "硬校验" };
+    }
+    if (!spec.req(hwTarget)) {
+      return { ok: false, warn: false, resolved: name, useNonEager: false, errType: "RuntimeError", msg: `${name} 要求 ${spec.reqText}，当前 ${hwLabel} 不满足`, status: "硬校验" };
+    }
+    return { ok: true, warn: false, resolved: name, useNonEager: true, errType: "", msg: `OpSlot 绑定 ${name} 并更新 _fused_moe_forward`, status: "当前实现" };
+  }
+
+  // Planar 12-node architecture topology (View 1)
+  const ARCH_NODES = [
+    { id: "cfg", plane: "cpu", x: 24, y: 40, w: 176, h: 52, kind: "entry", status: "当前实现", label: "Token 预算配置", micro: "mbs × max_seq_len", url: URLS.argsTrain, file: "arguments_types.py#L440-L471", detail: "train.dyn_bsz 默认 True；micro_batch_size 不再是固定样本条数，而是计算 token 预算 batching_token_len 的系数。" },
+    { id: "loader", plane: "cpu", x: 230, y: 40, w: 176, h: 52, kind: "slate", status: "当前实现", label: "双 Runtime 分叉", micro: "main vs worker", url: URLS.dlBuild, file: "data_loader.py#L148-L185", detail: "build_native_dataloader 计算 num_micro_batch，并按 dyn_bsz_runtime 分派给主进程 TextBatchingStrategy 或 worker 的 DynamicBatchingSizeDataset。" },
+    { id: "buf", plane: "cpu", x: 436, y: 40, w: 184, h: 52, kind: "terra", status: "当前实现", label: "DynBszBuffer", micro: "first-fit + force", url: URLS.dynSamples, file: "dynamic_batching.py#L55-L76", detail: "顺序扫描缓冲区；len>=buffer_size 且总 token>=budget 才出 batch。force=True 保证前进但让预算成为软上限。", drillView: "batching", drillLabel: "打开动态批模拟器" },
+    { id: "ckpt", plane: "cpu", x: 650, y: 40, w: 204, h: 52, kind: "lavender", status: "未实现/缺口", label: "Resume 状态差", micro: "main TODO / worker 全存", url: URLS.dynTodo, file: "dynamic_batching.py#L28", detail: "main 路径 DynBszBuffer 顶部留有 # TODO: add state dict；仅 worker 路径的 DynamicBatchingSizeDataset 支持精确恢复 buffer 状态（但不支持 force_generate_long_sequence）。" },
+
+    { id: "pack", plane: "cpu", x: 24, y: 140, w: 230, h: 52, kind: "entry", status: "当前实现", label: "PackingCollator", micro: "i>=1 首 token=IGNORE", url: URLS.colPack, file: "data_collator.py#L237-L278", detail: "沿序列维拼接多条样本，将第 2 条起每条样本首 label 设为 IGNORE_INDEX 防跨样本串 loss；attention_mask 保持全 1。", drillView: "batching", drillLabel: "查看 Packing 切分" },
+    { id: "sp_col", plane: "cpu", x: 288, y: 140, w: 246, h: 52, kind: "slate", status: "当前实现", label: "SP 补齐与 cu_seqlens", micro: "shift → pad → narrow", url: URLS.colSp, file: "data_collator.py#L336-L379", detail: "SP 打开后先左移 labels，向上补齐到 sp_size×pad_scale 倍数，用完整补齐后的 position_ids 算 cu_seqlens，再按 sp_rank narrow 切片。", drillView: "batching", drillLabel: "调节 SP Padding" },
+    { id: "reg", plane: "cpu", x: 568, y: 140, w: 286, h: 52, kind: "sage", status: "当前实现", label: "OpSlot + KernelRegistry", micro: "build 期 resolve 绑定", url: URLS.bindAuto, file: "models/auto.py#L63-L103", detail: "在 build_foundation_model 时由 _bind_veomni_ops 做 removeprefix('fused_') 并经 KERNEL_REGISTRY.resolve 校验硬件与内核名，错配直接抛错。", drillView: "moe", drillLabel: "测试 Registry 校验" },
+
+    { id: "uly", plane: "gpu", x: 24, y: 280, w: 214, h: 64, kind: "terra", status: "当前实现", label: "Ulysses 同步换头", micro: "[S/sp,H] ↔ [S,H/sp]", url: URLS.attnFwd, file: "attention/__init__.py#L242-L278", detail: "通用 FlashAttention wrapper 在注意力前后对 Q/K/V/O 执行 4 次 _SeqAllToAll；unpadded_seq_len=None；GQA 必要时 repeat_interleave。", drillView: "ulysses", drillLabel: "打开 Ulysses 通信账" },
+    { id: "async_u", plane: "gpu", x: 262, y: 280, w: 170, h: 64, kind: "lavender", status: "限定模型实现", label: "异步 QKV 重叠", micro: "仅 Qwen3-VL / Wan", url: URLS.asyncUly, file: "async_ulysses.py#L48-L120", detail: "AsyncUlyssesQKVProjection 将 Q/K/V 投影与异步 all-to-all 重叠，但当前源码仅服务 Qwen3-VL patch 与 Wan DiT，非通用路径。", drillView: "ulysses", drillLabel: "对比同步与异步轨" },
+    { id: "ggemm", plane: "gpu", x: 456, y: 280, w: 196, h: 64, kind: "slate", status: "当前实现", label: "MoE Group GEMM", micro: "cumsum_M + max_M 早退", url: URLS.ggemmFwd, file: "moe/group_gemm.py#L39-L60", detail: "expert_histogram → argsort → moe_scatter 聚成连续张量；调用 group_gemm_same_nk 时传总 token 数作 max_M，空 tile 提前 return。", drillView: "moe", drillLabel: "打开 Grid 早退模拟" },
+    { id: "ep_all", plane: "gpu", x: 676, y: 280, w: 178, h: 64, kind: "sage", status: "当前实现", label: "EP 变长 Splits", micro: "AG 计数 + 2×A2A", url: URLS.epPre, file: "moe_layer.py#L38-L69", detail: "preprocess 用 all_gather_into_tensor 收集全局各专家计数，算得 input/output_splits 后做变长 all-to-all 再进 EPGroupGemm。", drillView: "moe", drillLabel: "查看 EP Splits 矩阵" },
+
+    { id: "loss", plane: "gpu", x: 24, y: 398, w: 830, h: 56, kind: "sage", status: "当前实现", label: "双层 Token 加权 Loss + FSDP2 (dp_shard_sp)", micro: "ReduceLoss(sp) → mean_global_loss × fsdp_size / sp_size", url: URLS.lossUtils, file: "utils/loss_utils.py#L71-L88", detail: "因各 DP rank 动态 batch 有效 token 数不同，用双层 token 加权抵消 rank 偏差与 FSDP 平均；include_sp_in_fsdp=False 未实现直接抛错。", drillView: "ulysses", drillLabel: "打开 Loss 偏差对照" },
+  ];
+
+  // Strictly planar orthogonal routes — ZERO crossings, ZERO segment overlaps
+  const ARCH_EDGES = [
+    { id: "e-cfg-loader", d: "M 200 66 L 230 66" },
+    { id: "e-loader-buf", d: "M 406 66 L 436 66" },
+    { id: "e-buf-ckpt", d: "M 620 66 L 650 66" },
+    { id: "e-buf-pack", d: "M 454 92 L 454 118 L 139 118 L 139 140" },
+    { id: "e-pack-sp", d: "M 254 166 L 288 166" },
+    { id: "e-sp-uly", d: "M 320 192 L 320 226 L 144 226 L 144 280" },
+    { id: "e-sp-async", d: "M 382 192 L 382 220 L 347 220 L 347 280" },
+    { id: "e-reg-ggemm", d: "M 588 192 L 588 226 L 554 226 L 554 280" },
+    { id: "e-uly-ggemm", d: "M 192 344 L 192 372 L 484 372 L 484 344" },
+    { id: "e-ggemm-ep", d: "M 652 312 L 676 312" },
+    { id: "e-uly-loss", d: "M 122 344 L 122 398" },
+    { id: "e-ggemm-loss", d: "M 634 344 L 634 398" },
+    { id: "e-ep-loss", d: "M 765 344 L 765 398" },
+  ];
+
+  // View 2/3/4 sub-node registry for click Drawer & code-to-visual sync
+  const SUB_NODES = {
+    // View 2 nodes
+    v2_fixed: { label: "固定条数 Batch 对照", plane: "DATA", micro: "4 × 2048 = 8192 槽", status: "反面基线", url: URLS.argsTrain, file: "readme.md §1", detail: "按条数而非 token 数组 batch 时，[512,1024,256,2048] 仅 3840 有效（46.9%），4352 槽位全部空算 padding。" },
+    v2_dyn: { label: "DynBszBuffer 贪心打包", plane: "CPU", micro: "O(buffer_size) first-fit", status: "当前实现", url: URLS.dynSamples, file: "dynamic_batching.py#L55-L76", detail: "按序扫描 buffer，不排序重排。CPU 模拟显示 [256,2048] 下 8192 预算填充率 98.7%，仅比离线 FFD 低 ~1.3%。" },
+    v2_warm: { label: "Batch Warmup 预算", plane: "CPU", micro: "线性整数除法爬坡", status: "当前实现", url: URLS.dynWarmup, file: "dynamic_batching.py#L152-L183", detail: "早期预算从 200 线性爬升到 token_micro_bsz；但配合 force=True，大于预算的样本会独占 batch 并溢出预算。" },
+    v2_pack: { label: "PackingCollator 拼接", plane: "CPU", micro: "i>=1 首 label=IGNORE", status: "当前实现", url: URLS.colIgnore, file: "data_collator.py#L258-L260", detail: "拼接多条样本并屏蔽第 2 条起每条首 token 的 label，防止上一个样本尾 token 预测下一个样本首 token。" },
+    v2_sp: { label: "SequenceParallelCollator", plane: "CPU", micro: "shift → pad → cu_seqlens", status: "当前实现", url: URLS.colSp, file: "data_collator.py#L336-L379", detail: "先 shift labels，再补齐到 sp_size×pad_scale 倍数并基于补齐后 position_ids 计算 cu_seqlens，确保注意力边界完整。" },
+    v2_sp_slice: { label: "SP narrow 切片", plane: "CPU", micro: "sp_slice(sp_rank)", status: "当前实现", url: URLS.colSp, file: "data_collator.py#L336-L379", detail: "在 SP pad 与 cu_seqlens 计算完成后，按 sp_rank 对 input_ids / position_ids / labels 执行 narrow 切分，每卡仅持有 S/sp 长度。" },
+
+    // View 3 nodes
+    v3_qkv: { label: "本地投影 & GQA 检查", plane: "GPU", micro: "H_q % sp == 0", status: "当前实现", url: URLS.attnFwd, file: "attention/__init__.py#L242-L278", detail: "校验 q_head_num 能被 ulysses_size 整除；若 sp > kv_head_num 则 repeat_interleave 补齐 K/V 头，反向求和。" },
+    v3_a2a1: { label: "前向 Q/K/V All-to-All", plane: "GPU", micro: "gather_seq_scatter_heads", status: "当前实现", url: URLS.ulyssesApi, file: "ulysses.py#L220-L295", detail: "调用 _SeqAllToAll 将局部序列×全头换成完整序列×局部头；每张卡发 (sp-1)/sp 份本地切片给其他 SP rank。" },
+    v3_fa: { label: "FlashAttention Varlen", plane: "GPU", micro: "unpadded_seq_len=None", status: "当前实现", url: URLS.attnFwd, file: "attention/__init__.py#L242-L278", detail: "利用 collator 预生成的 cu_seqlens 计算完整序列的局部头注意力；wrapper 侧不再做二次 unpad 裁剪。" },
+    v3_a2a2: { label: "输出 All-to-All & 异步边界", plane: "GPU", micro: "gather_heads_scatter_seq", status: "限定模型实现", url: URLS.asyncUly, file: "async_ulysses.py#L48-L120", detail: "把注意力输出换回局部序列×全头。AsyncUlyssesQKVProjection 重叠投影与通信，但目前仅用于 Qwen3-VL 和 Wan。" },
+    v3_fsdp: { label: "dp_shard_sp 合并分片", plane: "GPU", micro: "include_sp_in_fsdp=True", status: "未实现/缺口", url: URLS.pstateFsdp, file: "parallel_state.py#L250-L276", detail: "开启 SP 时 fsdp_mesh 直接取 dp_shard_sp；将 include_sp_in_fsdp 设为 False 会直接抛错（解耦 SP 尚未实现）。" },
+    v3_loss: { label: "双层 Token 加权 Loss", plane: "GPU", micro: "× cur_len / global × fsdp / sp", status: "当前实现", url: URLS.lossUtils, file: "utils/loss_utils.py#L71-L88", detail: "SP 组内 ReduceLoss（含 clamp_min(1) 防 0/0 NaN）+ trainer 侧 mean_global_loss 抵消各 rank 有效 token 不均。" },
+
+    // View 4 nodes
+    v4_hist: { label: "路由计数与连续重排", plane: "GPU", micro: "histogram → argsort → scatter", status: "当前实现", url: URLS.ggemmFwd, file: "moe/group_gemm.py#L39-L60", detail: "expert_histogram 统计每专家 token 数，双 argsort 构造 scatter_index，moe_scatter 聚成连续 (T×topk, H) 张量。" },
+    v4_grid: { label: "Triton 2D Grid 与早退", plane: "GPU", micro: "max_M=total_M · m*BM>=m_i", status: "当前实现", url: URLS.ggemmEarlyRet, file: "_kernels/kernel/group_gemm.py#L91-L98", detail: "调用方传总 token 数作 max_M 铺开 grid 上界，kernel 读 cumsum_M 得每个专家真实范围，越界 tile 立即 return；空专家反向清零。" },
+    v4_ep: { label: "EP 跨卡 Splits 通信", plane: "GPU", micro: "all_gather + 2×A2A", status: "当前实现", url: URLS.epPre, file: "moe_layer.py#L38-L69", detail: "preprocess 用 all_gather_into_tensor 收集全局专家计数得 input/output_splits，token_pre_all2all 搬运后再进 EPGroupGemm。" },
+    v4_reg: { label: "OpSlot 与 KernelRegistry", plane: "CPU", micro: "removeprefix → resolve", status: "提案差异", url: URLS.kernelReg, file: "ops/kernel_registry.py#L124-L170", detail: "构建期按 model.ops_implementation 绑定 triton/quack/npu（device_type='gpu'）；提案 unified_kernel_registry.md 中的命名未落地。" },
+  };
+
+  const STEPS = [
+    {
+      id: "s0", title: "mbs 转为 token 预算系数", sym: "build_native_dataloader()",
+      active: ["cfg", "loader"], context: ["buf"], edges: ["e-cfg-loader"],
+      snippet: "budget", hl: [2, 5, 6],
+      badNote: "固定条数 mbs=4 浪费 53.1% 算力",
+      summary: "结论：动态 batching 下 batching_token_len = mbs × max_seq_len，固定不变的是每个 step 的 num_micro_batch。",
+    },
+    {
+      id: "s1", title: "双 Runtime 与 Resume 状态差", sym: "main vs worker",
+      active: ["loader", "buf", "ckpt"], context: ["cfg"], edges: ["e-loader-buf", "e-buf-ckpt"],
+      snippet: "budget", hl: [8, 11, 13],
+      badNote: "main 路径 DynBszBuffer 无 state_dict (TODO)",
+      summary: "结论：main 路径 resume 不精确恢复未消费 buffer；只有 worker 路径保存完整 buffer 状态（但不支持 force 长序列）。",
+    },
+    {
+      id: "s2", title: "贪心 First-Fit 与软上限 force", sym: "DynBszBuffer.get_samples()",
+      active: ["buf", "pack"], context: ["loader", "sp_col"], edges: ["e-buf-pack"],
+      snippet: "greedy", hl: [4, 5, 6],
+      badNote: "单样本超预算时 fill 冲到 130%",
+      summary: "结论：get_samples 按序扫描 O(buffer_size) 打包；force=True 防止死循环，但使 token 预算成为软上限而非显存硬界。",
+    },
+    {
+      id: "s3", title: "Packing 边界与 SP 补齐切分", sym: "Packing → SPCollator",
+      active: ["pack", "sp_col"], context: ["buf", "uly"], edges: ["e-pack-sp"],
+      snippet: "collator", hl: [3, 6, 8],
+      badNote: "cu_seqlens 须在 SP pad 后、切片前算",
+      summary: "结论：Packing 屏蔽拼接首 label；SPCollator 先左移 labels、再补齐并算 cu_seqlens、最后 narrow 切到本 rank。",
+    },
+    {
+      id: "s4", title: "Ulysses 换头与异步路径边界", sym: "flash_attention_forward()",
+      active: ["sp_col", "uly", "async_u"], context: ["loss"], edges: ["e-sp-uly", "e-sp-async"],
+      snippet: "ulysses", hl: [3, 6, 9],
+      badNote: "sp=8 每层搬 56 MiB；异步仅 Qwen3-VL/Wan",
+      summary: "结论：Ulysses 用 4 次 all-to-all 将局部序列换局部头；通用 FA 路径为同步，AsyncUlysses 仅服务 Qwen3-VL 与 Wan。",
+    },
+    {
+      id: "s5", title: "双层 Token 加权 Loss 与 FSDP2", sym: "ReduceLoss + mean_global_loss",
+      active: ["uly", "loss"], context: ["sp_col", "ggemm"], edges: ["e-uly-loss"],
+      snippet: "loss", hl: [3, 6, 8],
+      badNote: "各 rank token 不同，直接平均造成 2× 偏权",
+      summary: "结论：各 rank 独立打包导致有效 token 数不同，须由 ReduceLoss 与 mean_global_loss 做 ×fsdp_size/sp_size 补偿。",
+    },
+    {
+      id: "s6", title: "MoE cumsum 与 EP 变长 Splits", sym: "group_gemm_same_nk / preprocess",
+      active: ["ggemm", "ep_all"], context: ["reg", "loss"], edges: ["e-uly-ggemm", "e-ggemm-ep", "e-ggemm-loss", "e-ep-loss"],
+      snippet: "ggemm", hl: [5, 7, 10],
+      badNote: "max_M 传总 token 数，不均时大量 tile 早退",
+      summary: "结论：Group GEMM 用 cumsum_M 标出每专家偏移，grid 按总 token 铺开并提前返回；EP 通过 all_gather 与双 A2A 扩展。",
+    },
+    {
+      id: "s7", title: "构建期 OpSlot 绑定动态算子", sym: "_bind_veomni_ops → resolve",
+      active: ["reg", "ggemm"], context: ["ep_all", "loss"], edges: ["e-reg-ggemm"],
+      snippet: "registry", hl: [3, 4, 7],
+      badNote: "提案命名与源码不同；错配直接抛错不静默回退",
+      summary: "结论：专家 token 数运行时动态变化，但 kernel 在 build 期由 OpSlot + KernelRegistry 静态锁定并校验硬件。",
+    },
+  ];
+
+  // Every code line <= 52 visual columns, valid Python syntax, real VeOmni symbols & pinned links
+  const SNIPPETS = {
+    budget: {
+      label: "data_loader.py & dynamic_batching.py",
+      links: [
+        { text: "data_loader.py#L148-L185", url: URLS.dlBuild },
+        { text: "dynamic_batching.py#L28", url: URLS.dynTodo },
+      ],
+      lines: [
+        { code: "# [data_loader.py#L148-L185]", nodes: ["cfg", "loader"] },
+        { code: "num_micro_batch = global_bsz // (mbs * dp_size)", nodes: ["cfg", "loader"] },
+        { code: "if dyn_bsz:", nodes: ["cfg"] },
+        { code: "    batching_token_len = mbs * max_seq_len", nodes: ["cfg", "buf"] },
+        { code: "    if dyn_bsz_runtime == 'main':", nodes: ["loader"] },
+        { code: "        strategy = TextBatchingStrategy(", nodes: ["loader", "buf"] },
+        { code: "            token_micro_bsz=batching_token_len,", nodes: ["buf"] },
+        { code: "            buffer_size=dyn_bsz_buffer_size)", nodes: ["buf", "ckpt"] },
+        { code: "        collate_fn = UnpackDataCollator()", nodes: ["loader"] },
+        { code: "    else:  # worker: per-worker state_dict", nodes: ["loader", "ckpt"] },
+        { code: "        dataset = DynamicBatchingSizeDataset(", nodes: ["loader", "ckpt"] },
+        { code: "          micro_batch_seq_length=batching_token_len,", nodes: ["buf"] },
+        { code: "          save_by_idx=dyn_bsz_dataset_save_by_idx)", nodes: ["ckpt"] },
+      ],
+    },
+    greedy: {
+      label: "dynamic_batching.py",
+      links: [
+        { text: "get_samples#L55-L76", url: URLS.dynSamples },
+        { text: "warmup#L152-L183", url: URLS.dynWarmup },
+      ],
+      lines: [
+        { code: "# [dynamic_batching.py#L55-L76]", nodes: ["buf", "v2_dyn"] },
+        { code: "def get_samples(self, n_tok: int, force=True):", nodes: ["buf", "v2_dyn"] },
+        { code: "    cum = 0; samples = []", nodes: ["buf", "v2_dyn"] },
+        { code: "    while self.cur_idx < len(self._buffer):", nodes: ["buf", "v2_dyn"] },
+        { code: "        if cum >= n_tok: break", nodes: ["buf", "v2_dyn"] },
+        { code: "        ok = (force and cum == 0)", nodes: ["buf", "v2_dyn", "v2_warm"] },
+        { code: "        if ok or seq_len <= n_tok - cum:", nodes: ["buf", "v2_dyn"] },
+        { code: "            cum += seq_len", nodes: ["buf", "v2_dyn"] },
+        { code: "            samples.append(self._buffer[i])", nodes: ["buf", "pack", "v2_pack"] },
+        { code: "    return samples  # flush() drops picked", nodes: ["buf", "pack", "v2_pack"] },
+      ],
+    },
+    collator: {
+      label: "data_collator.py",
+      links: [
+        { text: "Packing#L237-L278", url: URLS.colPack },
+        { text: "SPCollator#L336-L379", url: URLS.colSp },
+      ],
+      lines: [
+        { code: "# [data_collator.py#L258-L260, L336-L379]", nodes: ["pack", "sp_col", "v2_pack", "v2_sp", "v2_sp_slice"] },
+        { code: "for i in range(1, len(batch['labels'])):", nodes: ["pack", "v2_pack"] },
+        { code: "    batch['labels'][i][0] = IGNORE_INDEX", nodes: ["pack", "v2_pack"] },
+        { code: "labels = batch['labels'][..., 1:].contiguous()", nodes: ["sp_col", "v2_sp"] },
+        { code: "labels = F.pad(labels, (0, 1), value=-100)", nodes: ["sp_col", "v2_sp"] },
+        { code: "# sp_padding to multiple of sp_size*pad_scale", nodes: ["sp_col", "v2_sp"] },
+        { code: "add_flash_attention_kwargs_from_position_ids(", nodes: ["sp_col", "v2_sp"] },
+        { code: "    batch)  # compute cu_seqlens BEFORE slice", nodes: ["sp_col", "v2_sp"] },
+        { code: "batch['position_ids'] = self.sp_slice(", nodes: ["sp_col", "v2_sp_slice"] },
+        { code: "    'position_ids', batch['position_ids'])", nodes: ["sp_col", "v2_sp_slice"] },
+      ],
+    },
+    ulysses: {
+      label: "attention/__init__.py & async_ulysses.py",
+      links: [
+        { text: "attention#L242-L278", url: URLS.attnFwd },
+        { text: "async_ulysses#L48-L120", url: URLS.asyncUly },
+      ],
+      lines: [
+        { code: "# [attention/__init__.py#L242-L278]", nodes: ["uly", "v3_qkv"] },
+        { code: "assert q_head_num % ulysses_size == 0", nodes: ["uly", "v3_qkv"] },
+        { code: "if ulysses_size > kv_head_num:", nodes: ["uly", "v3_qkv"] },
+        { code: "    n_rep = ulysses_size // kv_head_num", nodes: ["uly", "v3_qkv"] },
+        { code: "    key = key.repeat_interleave(n_rep, dim=2)", nodes: ["uly", "v3_qkv"] },
+        { code: "q = gather_seq_scatter_heads(", nodes: ["uly", "v3_a2a1"] },
+        { code: "    q, seq_dim=0, head_dim=1,", nodes: ["uly", "v3_a2a1"] },
+        { code: "    group=uly_grp, unpadded_dim_size=None)", nodes: ["uly", "v3_fa"] },
+        { code: "out = gather_heads_scatter_seq(out, 1, 0)", nodes: ["uly", "v3_a2a2"] },
+        { code: "# AsyncUlysses: Qwen3-VL & Wan paths only", nodes: ["async_u", "v3_a2a2"] },
+      ],
+    },
+    loss: {
+      label: "loss_utils.py & parallel_state.py",
+      links: [
+        { text: "loss_utils#L71-L88", url: URLS.lossUtils },
+        { text: "sp/loss.py#L27-L60", url: URLS.spLoss },
+        { text: "parallel_state#L250-L276", url: URLS.pstateFsdp },
+      ],
+      lines: [
+        { code: "# [loss_utils.py#L71-L88]", nodes: ["loss", "v3_loss"] },
+        { code: "cur_len = micro_batch_tok[f'{name}_tokens']", nodes: ["loss", "v3_loss"] },
+        { code: "if ps.sp_enabled:", nodes: ["loss", "v3_loss", "v3_fsdp"] },
+        { code: "    cur_len = all_reduce(cur_len, 'sum', sp)", nodes: ["loss", "v3_loss"] },
+        { code: "all_len = all_reduce(step_tok, 'sum')", nodes: ["loss", "v3_loss"] },
+        { code: "if all_len != 0:", nodes: ["loss", "v3_loss"] },
+        { code: "    loss = loss * cur_len / all_len * fsdp_sz", nodes: ["loss", "v3_loss", "v3_fsdp"] },
+        { code: "if ps.sp_enabled:", nodes: ["loss", "v3_fsdp"] },
+        { code: "    loss = loss / ps.sp_size", nodes: ["loss", "v3_loss", "v3_fsdp"] },
+      ],
+    },
+    ggemm: {
+      label: "moe/group_gemm.py & moe_layer.py",
+      links: [
+        { text: "group_gemm#L39-L60", url: URLS.ggemmFwd },
+        { text: "kernel#L91-L98", url: URLS.ggemmEarlyRet },
+        { text: "moe_layer#L38-L69", url: URLS.epPre },
+      ],
+      lines: [
+        { code: "# [moe/group_gemm.py#L39-L60]", nodes: ["ggemm", "v4_hist"] },
+        { code: "splits = expert_histogram(idx, num_experts)", nodes: ["ggemm", "v4_hist"] },
+        { code: "s_idx = idx.flatten().argsort(True).argsort()", nodes: ["ggemm", "v4_hist"] },
+        { code: "scatter_out = moe_scatter(hidden, s_idx)", nodes: ["ggemm", "v4_hist"] },
+        { code: "cumsum_t = torch.cumsum(splits, dim=0)", nodes: ["ggemm", "v4_grid"] },
+        { code: "fc1 = group_gemm_same_nk(", nodes: ["ggemm", "v4_grid"] },
+        { code: "    a=scatter_out, b=fc1_w, cumsum_M=cumsum_t,", nodes: ["ggemm", "v4_grid"] },
+        { code: "    max_M=scatter_out.shape[0])  # total M!", nodes: ["ggemm", "v4_grid"] },
+        { code: "# [moe_layer.py#L38-L69] EP variable splits", nodes: ["ep_all", "v4_ep"] },
+        { code: "dist.all_gather_into_tensor(g_cnt, l_cnt, ep)", nodes: ["ep_all", "v4_ep"] },
+        { code: "out_splits = g_cnt[:, lo:hi].sum(1).tolist()", nodes: ["ep_all", "v4_ep"] },
+      ],
+    },
+    registry: {
+      label: "auto.py & kernel_registry.py",
+      links: [
+        { text: "auto.py#L63-L103", url: URLS.bindAuto },
+        { text: "dispatch.py#L38-L102", url: URLS.dispatchSlot },
+        { text: "kernel_registry#L124-L170", url: URLS.kernelReg },
+      ],
+      lines: [
+        { code: "# [auto.py#L63-L103, dispatch.py#L38-L102]", nodes: ["reg", "v4_reg"] },
+        { code: "impl = ops_cfg.moe_implementation  # default", nodes: ["reg", "v4_reg"] },
+        { code: "name = impl.removeprefix('fused_')  # triton", nodes: ["reg", "v4_reg"] },
+        { code: "slot.bind(name)  # KERNEL_REGISTRY.resolve", nodes: ["reg", "v4_reg"] },
+        { code: "# KeyError if unknown; RuntimeError if hw", nodes: ["reg", "v4_reg"] },
+        { code: "if slot.use_non_eager_impl:", nodes: ["reg", "ggemm", "v4_reg"] },
+        { code: "    mod._fused_moe_forward = slot.kernel_fn", nodes: ["reg", "ggemm", "v4_reg", "v4_grid"] },
+      ],
+    },
+  };
+
+  // Explicit implementation-status & boundary registry (used in View 4 & badges)
+  const STATUS_ITEMS = [
+    { id: "st_dyn", kind: "impl", label: "DynBszBuffer + main 打包", tag: "当前实现", target: "v4_hist", url: URLS.dynSamples, desc: "greedy first-fit，force=True 保证前进但可超预算。" },
+    { id: "st_todo", kind: "gap", label: "main Buffer state_dict", tag: "未实现TODO", target: "v4_reg", url: URLS.dynTodo, desc: "dynamic_batching.py:28 留 TODO；仅 worker 路径支持精确恢复。" },
+    { id: "st_async", kind: "scoped", label: "AsyncUlysses QKV 重叠", tag: "限定模型", target: "v4_ep", url: URLS.asyncUly, desc: "当前仅服务 Qwen3-VL patch 与 Wan DiT；通用 FA 为同步。" },
+    { id: "st_spfsdp", kind: "gap", label: "include_sp_in_fsdp=False", tag: "未实现抛错", target: "v4_ep", url: URLS.pstateFsdp, desc: "解耦 SP 与 FSDP 尚未实现，置 False 直接抛错。" },
+    { id: "st_prop", kind: "gap", label: "unified_kernel_registry 提案名", tag: "提案差异", target: "v4_reg", url: URLS.moeReg, desc: "提案写 triton_group_gemm/cuda，实际源码为 triton/quack/npu 与 gpu。" },
+  ];
+
+  // Worked + illustrative sample pools (explicitly labeled)
+  const SAMPLE_POOLS = {
+    worked: {
+      label: "正文示例 + 变长续列",
+      tag: "§1 算术例 + 示意续列",
+      maxSeqLen: 2048,
+      lengths: [512, 1024, 256, 2048, 768, 1536, 384, 1280, 640, 1792, 512, 1024],
+    },
+    uniform: {
+      label: "[256,2048] 均匀池",
+      tag: "示意数据 (packing_sim)",
+      maxSeqLen: 2048,
+      lengths: [1820, 410, 1290, 620, 1950, 310, 1440, 880, 1610, 520, 1120, 1760],
+    },
+    overflow: {
+      label: "[128,8192] 超预算池",
+      tag: "示意数据 (触发 force)",
+      maxSeqLen: 8192,
+      lengths: [5400, 1200, 6200, 900, 4800, 1600, 3100, 750, 5120, 1400],
+    },
+  };
+
+  const EXPERT_PRESETS = {
+    balanced: { label: "均衡 [256×4]", counts: [256, 256, 256, 256], epMatrix: [[128, 128, 128, 128], [128, 128, 128, 128]] },
+    skewed: { label: "偏斜 [512,256,192,64]", counts: [512, 256, 192, 64], epMatrix: [[320, 144, 112, 32], [192, 112, 80, 32]] },
+    hotspot: { label: "热点+空专家 [768,128,128,0]", counts: [768, 128, 128, 0], epMatrix: [[480, 64, 80, 0], [288, 64, 48, 0]] },
+  };
+
+  globalThis.__VISUAL_MODEL__ = {
+    VIEWS: ["pipeline", "batching", "ulysses", "moe"],
+    STEPS,
+    SNIPPETS,
+    URLS,
+    ARCH_NODES,
+    ARCH_EDGES,
+    SUB_NODES,
+    STATUS_ITEMS,
+    SAMPLE_POOLS,
+    EXPERT_PRESETS,
+    DYN_BUFFER_SIZE: 6,
+    computeWarmupBudget,
+    simulateGreedyPacking,
+    computeFixedBatchWaste,
+    computeSpPadding,
+    computeUlyssesMetrics,
+    computeLossWeights,
+    computeGroupGemmGrid,
+    resolveKernelRegistry,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "pipeline",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    // View 2 params
+    pool: "worked",
+    budget: 4096,
+    warmupStep: 100,
+    spSize: 4,
+    // View 3 params
+    ulySp: 8,
+    ulySeq: 8192,
+    ulyKvHeads: 32,
+    ulyAsync: false,
+    lossR0: 4000,
+    // View 4 params
+    expertPreset: "skewed",
+    implCfg: "fused_triton",
+    hwTarget: "gpu_sm90",
+    activeStatus: "st_prop",
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (["pipeline", "batching", "ulysses", "moe"].includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (["worked", "uniform", "overflow"].includes(q.get("pool"))) state.pool = q.get("pool");
+    if ([2048, 4096, 8192].includes(Number(q.get("budget")))) state.budget = Number(q.get("budget"));
+    if (q.has("wstep")) state.warmupStep = Math.max(0, Math.min(100, Number(q.get("wstep")) || 0));
+    if ([1, 4, 8].includes(Number(q.get("sp")))) state.spSize = Number(q.get("sp"));
+    if ([2, 4, 8].includes(Number(q.get("usp")))) state.ulySp = Number(q.get("usp"));
+    if ([2048, 8192, 16384].includes(Number(q.get("useq")))) state.ulySeq = Number(q.get("useq"));
+    if ([4, 8, 32].includes(Number(q.get("ukv")))) state.ulyKvHeads = Number(q.get("ukv"));
+    if (q.get("uasync") === "1") state.ulyAsync = true;
+    if (q.has("r0")) state.lossR0 = Math.max(1000, Math.min(8000, Number(q.get("r0")) || 4000));
+    if (["balanced", "skewed", "hotspot"].includes(q.get("epre"))) state.expertPreset = q.get("epre");
+    if (["fused_triton", "fused_quack", "fused_npu", "eager", "fused", "triton_group_gemm"].includes(q.get("impl"))) state.implCfg = q.get("impl");
+    if (["gpu_sm80", "gpu_sm90", "npu"].includes(q.get("hw"))) state.hwTarget = q.get("hw");
+  } catch (_e) { /* file:// query fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+    document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2300);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderCodeWin(sn, hlList) {
+    const hlSet = new Set(hlList || []);
+    const linkHtml = (sn.links || []).map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.text)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>${esc(sn.label)}</span>
+          <span class="code-links">${linkHtml}</span>
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // VIEW 1: 全链路剧场 (Planar 2-Plane Topology + Step-by-Step Theater)
+  // =========================================================================
+  function renderPipelineSvg(activeList, contextList, edgeList) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edgeSvg = ARCH_EDGES.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? "#B5765C" : "#849D87";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 1.9}" opacity="${on ? 1 : 0.34}" class="${on ? "flow-line" : ""}" marker-end="url(#arr-${on ? "on" : "dim"})"/>`;
+    }).join("");
+
+    // Bad-state rust overlays strictly clear of every wire and header
+    const badBadges = state.bad ? [
+      { x: 468, y: 95, w: 152, txt: "force 溢出：非显存硬界" },
+      { x: 650, y: 95, w: 204, txt: "main 路径无 state_dict" },
+      { x: 24, y: 195, w: 230, txt: "固定 batch 浪费 53.1% 槽" },
+      { x: 604, y: 195, w: 250, txt: "提案命名未落地 · 错配即抛错" },
+      { x: 496, y: 348, w: 130, txt: "max_M=总token早退" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="17" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 12}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = ARCH_NODES.map((n) => {
+      const col = PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet);
+      const tkey = regTip(`n_${n.id}`, n.label, [["状态", n.status], ["平面", n.plane.toUpperCase()], ["符号", n.micro], ["定位", n.file]]);
+      const dashed = n.kind === "lavender" ? "4 3" : "none";
+      const cy1 = n.h >= 60 ? n.y + 26 : n.y + 22;
+      const cy2 = n.h >= 60 ? n.y + 46 : n.y + 39;
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${dashed}"/>
+          <text x="${n.x + n.w / 2}" y="${cy1}" text-anchor="middle" font-size="11.8" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${cy2}" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 476" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="206" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="29" font-size="11.2" font-weight="700" fill="#172B1C">CPU 控制与数据面 · Token 预算 / Packing / SP 切分 / 构建期 OpSlot 绑定</text>
+
+        <rect x="10" y="238" width="860" height="228" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="257" font-size="11.2" font-weight="700" fill="#0C1E11">GPU 执行与通信面</text>
+        <text x="856" y="257" text-anchor="end" font-size="10.6" font-weight="700" fill="#4D6552">Ulysses All-to-All · Group GEMM · Loss &amp; FSDP2</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBadges}
+      </svg>
+    `;
+  }
+
+  function renderPipelineView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderPipelineSvg(st.active, st.context, st.edges);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const sn = SNIPPETS[st.snippet];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>分步剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10.2px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWin(sn, st.hl)}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  // =========================================================================
+  // VIEW 2: 动态批与打包 (Split-Screen Comparator + Token Slot Grid + SP Pad)
+  // =========================================================================
+  function renderBatchingView() {
+    const DYN_BUFFER_SIZE = 6;
+    const poolObj = SAMPLE_POOLS[state.pool];
+    const effectiveBudget = computeWarmupBudget(state.warmupStep, state.budget, 200, 100);
+    const fixedRef = computeFixedBatchWaste(poolObj.lengths.slice(0, 4), poolObj.maxSeqLen);
+    const packed = simulateGreedyPacking(poolObj.lengths, effectiveBudget, DYN_BUFFER_SIZE, true);
+    const firstBatchLen = packed.batchTotals[0] || 0;
+    const spCalc = computeSpPadding(firstBatchLen, state.spSize, 1);
+    const exSp1002 = computeSpPadding(1002, 4);
+    const exSp8193 = computeSpPadding(8193, 8);
+    const hasOverflow = packed.overBudgetCount > 0;
+
+    document.getElementById("canvas-l0").textContent = hasOverflow
+      ? `force=True 放行超预算样本：${packed.overBudgetCount}/${packed.batches.length} 批超限`
+      : `贪心 First-Fit 填充 ${packed.fillRatioPct.toFixed(1)}%，SP 补齐仅 +${spCalc.padTokens} tok`;
+
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">${esc(poolObj.tag)}</span>`,
+      `<span class="badge sage">当前预算 ${effectiveBudget} tok</span>`,
+      hasOverflow
+        ? `<span class="badge rust">超预算 ${packed.overBudgetCount} 批 (${packed.fillRatioPct.toFixed(1)}%)</span>`
+        : `<span class="badge terra">填充率 ${packed.fillRatioPct.toFixed(1)}%</span>`,
+    ].join("");
+
+    const wastePct = (100 - fixedRef.utilPct).toFixed(1);
+    document.getElementById("summary-bar").textContent = `结论：当前池固定条数浪费 ${wastePct}% 槽位；动态 batching 以预算 ${effectiveBudget} 打包得 ${packed.fillRatioPct.toFixed(1)}% 填充率，但 force=True 让超预算样本可溢出。`;
+
+    // Left panel: Fixed 4-sample batch (4 rows × maxSeqLen)
+    const fixedSamples = poolObj.lengths.slice(0, 4);
+    const leftW = 368;
+    const fixedBars = fixedSamples.map((len, idx) => {
+      const y = 66 + idx * 34;
+      const validW = Math.max(8, (len / poolObj.maxSeqLen) * leftW);
+      const wasteW = Math.max(0, leftW - validW);
+      const wasteFill = state.bad ? "#91381E" : "#D9DFD2";
+      const wasteText = state.bad ? "#FFFFFF" : "#4D6552";
+      const tk = regTip(`fx_${idx}`, `固定槽位 S${idx + 1}`, [["有效长度", `${len} tok`], ["槽位上限", `${poolObj.maxSeqLen}`], ["Padding", `${poolObj.maxSeqLen - len} tok`]]);
+      return `
+        <g class="fx-node fx-active" data-node-id="v2_fixed" data-tip="${tk}">
+          <rect x="44" y="${y}" width="${validW}" height="24" rx="4" fill="#768C98"/>
+          <text x="${44 + Math.min(validW / 2, 42)}" y="${y + 15.5}" font-size="9.8" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">${len}</text>
+          ${wasteW > 4 ? `<rect x="${44 + validW}" y="${y}" width="${wasteW}" height="24" rx="4" fill="${wasteFill}" stroke="#9489A6" stroke-dasharray="3 2"/>` : ""}
+          ${wasteW > 56 ? `<text x="${44 + validW + wasteW / 2}" y="${y + 15.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${wasteText}">pad ${poolObj.maxSeqLen - len}</text>` : ""}
+        </g>
+      `;
+    }).join("");
+
+    // Right panel: Dynamic greedy first-fit micro-batches (show first 4 batches)
+    const showBatches = packed.batches.slice(0, 4);
+    const scaleDen = Math.max(effectiveBudget, ...showBatches.map((b) => b.reduce((a, x) => a + x.len, 0)), 1);
+    const rightW = 382;
+    const budgetX = 466 + (effectiveBudget / scaleDen) * rightW;
+    const segColors = ["#778F7A", "#768C98", "#829C84", "#B5765C", "#819D85"];
+    const dynBars = showBatches.map((b, bi) => {
+      const y = 66 + bi * 34;
+      const tot = b.reduce((a, x) => a + x.len, 0);
+      const isOver = tot > effectiveBudget;
+      let cx = 466;
+      const segs = b.map((item, si) => {
+        const w = Math.max(10, (item.len / scaleDen) * rightW);
+        const col = isOver ? "#91381E" : segColors[si % segColors.length];
+        const sHtml = `
+          <rect x="${cx}" y="${y}" width="${Math.max(4, w - 2)}" height="24" rx="4" fill="${col}"/>
+          ${w > 34 ? `<text x="${cx + (w - 2) / 2}" y="${y + 15.5}" text-anchor="middle" font-size="9.2" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">${item.len}</text>` : ""}
+        `;
+        cx += w;
+        return sHtml;
+      }).join("");
+      const tk = regTip(`dy_${bi}`, `Micro-batch #${bi + 1}`, [["样本数", `${b.length} 条`], ["总 Token", `${tot}`], ["预算", `${effectiveBudget}`], ["状态", isOver ? "force=True 超预算溢出" : "预算内"]]);
+      return `
+        <g class="fx-node fx-active ${isOver && state.bad ? "fault-pulse" : ""}" data-node-id="v2_dyn" data-tip="${tk}">
+          <text x="458" y="${y + 15.5}" text-anchor="end" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="${isOver ? "#91381E" : "#4D6552"}">B${bi + 1}</text>
+          ${segs}
+        </g>
+      `;
+    }).join("");
+
+    // Bottom Collator & SP Tensor Layout Pipeline
+    const pipeNodes = [
+      { id: "v2_warm", x: 24, y: 278, w: 186, h: 64, kind: state.warmupStep < 100 ? "terra" : "entry", title: "1. Warmup 预算", sub: `step ${state.warmupStep} → ${effectiveBudget}` },
+      { id: "v2_pack", x: 240, y: 278, w: 196, h: 64, kind: "slate", title: "2. PackingCollator", sub: "i>=1 首 token=IGNORE" },
+      { id: "v2_sp", x: 466, y: 278, w: 194, h: 64, kind: "sage", title: "3. SP Pad & cu_seqlens", sub: `${firstBatchLen} → ${spCalc.padded} (+${spCalc.padTokens})` },
+      { id: "v2_sp_slice", x: 690, y: 278, w: 166, h: 64, kind: "terra", title: "4. narrow 切分", sub: `每卡 ${spCalc.chunk} tok (sp=${state.spSize})` },
+    ];
+    const pipeSvg = pipeNodes.map((p, idx) => {
+      const col = PAL[p.kind];
+      const sn = SUB_NODES[p.id];
+      const tk = regTip(`v2p_${idx}`, p.title, [["阶段", p.sub], ["源码", sn.file]]);
+      return `
+        <g class="fx-node fx-active" data-node-id="${p.id}" data-tip="${tk}">
+          <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.8"/>
+          <text x="${p.x + p.w / 2}" y="${p.y + 26}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${col.text}">${esc(p.title)}</text>
+          <text x="${p.x + p.w / 2}" y="${p.y + 46}" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(p.sub)}</text>
+        </g>
+      `;
+    }).join("");
+
+    const svg = `
+      <svg viewBox="0 0 880 374" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-v2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="12" y="12" width="414" height="224" rx="10" fill="#E7EAE1" stroke="${state.bad ? "#91381E" : "#D9DFD2"}" stroke-width="${state.bad ? 2 : 1.5}"/>
+        <text x="26" y="34" font-size="11.8" font-weight="700" fill="${state.bad ? "#91381E" : "#172B1C"}">固定条数 Batch (mbs=4, max=${poolObj.maxSeqLen})</text>
+        <text x="26" y="52" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">有效 ${fixedRef.validTokens}/${fixedRef.totalSlots} (${fixedRef.utilPct.toFixed(1)}%) · 浪费 ${fixedRef.wastedSlots} 槽</text>
+        ${fixedBars}
+        <text x="26" y="220" font-size="10" fill="#4D6552">CPU 2000 样本 [256,2048] 复算：平均 1172，固定利用率 57.2%</text>
+
+        <rect x="438" y="12" width="430" height="224" rx="10" fill="#E4E8DE" stroke="${hasOverflow ? "#91381E" : "#829C84"}" stroke-width="${hasOverflow ? 2 : 1.5}"/>
+        <text x="452" y="34" font-size="11.8" font-weight="700" fill="${hasOverflow ? "#91381E" : "#0C1E11"}">VeOmni 贪心 First-Fit (预算=${effectiveBudget}, force=True)</text>
+        <text x="452" y="52" font-size="10.2" font-family="ui-monospace, monospace" fill="${hasOverflow ? "#91381E" : "#4D6552"}">buf=${DYN_BUFFER_SIZE} · ${packed.batches.length} 批 · 超预算 ${packed.overBudgetCount} 批 · 填充 ${packed.fillRatioPct.toFixed(1)}%</text>
+        ${dynBars}
+        <line x1="${budgetX}" y1="60" x2="${budgetX}" y2="204" stroke="#F1F1EB" stroke-width="4.4" opacity="0.92"/>
+        <line x1="${budgetX}" y1="60" x2="${budgetX}" y2="204" stroke="${hasOverflow ? "#91381E" : "#B5765C"}" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="${Math.min(budgetX, 816)}" y="219" text-anchor="middle" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="${hasOverflow ? "#91381E" : "#B5765C"}">预算线 ${effectiveBudget}</text>
+
+        <rect x="12" y="248" width="856" height="114" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="268" font-size="11.2" font-weight="700" fill="#0C1E11">Collator 顺序不可互换：shift labels → SP pad → cu_seqlens → narrow 切分（例：1002/sp4→+2 0.2%，8193/sp8→+7 0.1%）</text>
+        <path d="M 210 310 L 240 310" stroke="#849D87" stroke-width="2.4" marker-end="url(#arr-v2)"/>
+        <path d="M 436 310 L 466 310" stroke="#849D87" stroke-width="2.4" marker-end="url(#arr-v2)"/>
+        <path d="M 660 310 L 690 310" stroke="#849D87" stroke-width="2.4" marker-end="url(#arr-v2)"/>
+        ${pipeSvg}
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="metric-strip">
+        <div class="metric-box ${state.bad ? "warn" : ""}">
+          <span class="metric-k">固定批利用率</span>
+          <span class="metric-v">${fixedRef.utilPct.toFixed(1)}%</span>
+        </div>
+        <div class="metric-box ${hasOverflow ? "warn" : "good"}">
+          <span class="metric-k">动态批填充率</span>
+          <span class="metric-v">${packed.fillRatioPct.toFixed(1)}%</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-k">SP Pad (1002/4)</span>
+          <span class="metric-v">+${exSp1002.padTokens} (${exSp1002.overheadPct.toFixed(1)}%)</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-k">SP Pad (8193/8)</span>
+          <span class="metric-v">+${exSp8193.padTokens} (${exSp8193.overheadPct.toFixed(1)}%)</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>数据池与预算微调</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>样本池预设 <span>${esc(poolObj.tag)}</span></label>
+            <div class="btn-row">
+              ${Object.entries(SAMPLE_POOLS).map(([k, v]) => `<button class="mini-btn slate ${state.pool === k ? "active" : ""}" data-pool="${k}">${esc(v.label)}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>目标预算 token_micro_bsz <span>${state.budget}</span></label>
+            <div class="btn-row">
+              ${[2048, 4096, 8192].map((b) => `<button class="mini-btn ${state.budget === b ? "active" : ""}" data-bud="${b}">${b}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>Warmup 步 (0..100) <span>step=${state.warmupStep} → ${effectiveBudget}</span></label>
+            <input type="range" id="sl-wstep" min="0" max="100" step="5" value="${state.warmupStep}"/>
+          </div>
+          <div class="slider-row">
+            <label>SP Size <span>sp=${state.spSize}</span></label>
+            <div class="btn-row">
+              ${[1, 4, 8].map((s) => `<button class="mini-btn terra ${state.spSize === s ? "active" : ""}" data-sp="${s}">SP=${s}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>打包与 Collator 源码</span></div>
+        <div class="rc-body">
+          ${renderCodeWin(SNIPPETS.greedy, [6, 7])}
+          ${renderCodeWin(SNIPPETS.collator, [3, 7, 8])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-pool]").forEach((b) => b.addEventListener("click", () => { state.pool = b.getAttribute("data-pool"); render(); }));
+    document.querySelectorAll("[data-bud]").forEach((b) => b.addEventListener("click", () => { state.budget = Number(b.getAttribute("data-bud")); render(); }));
+    document.getElementById("sl-wstep").addEventListener("input", (ev) => { state.warmupStep = Number(ev.target.value); render(); });
+    document.querySelectorAll("[data-sp]").forEach((b) => b.addEventListener("click", () => { state.spSize = Number(b.getAttribute("data-sp")); render(); }));
+  }
+
+  // =========================================================================
+  // VIEW 3: Ulysses 换头与双层 Loss 账本 (Shape Exchange + Gantt + Loss Split)
+  // =========================================================================
+  function renderUlyssesView() {
+    const um = computeUlyssesMetrics(state.ulySeq, state.ulySp, 32, state.ulyKvHeads, 128, 2);
+    const lw = computeLossWeights(state.lossR0, 8000, state.ulySp, Math.max(state.ulySp * 2, 4));
+    const kvNote = um.kvRepeat > 1 ? `repeat×${um.kvRepeat}→${um.effectiveKvHeads}` : `H_kv=${um.kvHeads}`;
+
+    document.getElementById("canvas-l0").textContent = `Ulysses sp=${um.spSize} 单层搬运 ${um.totalFwdBwdA2AMiB.toFixed(1)} MiB；Token 加权消除 ${lw.naiveRatio.toFixed(2)}× 偏权`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">S=${um.seqLen} · sp=${um.spSize}</span>`,
+      `<span class="badge terra">前向+反向 ${um.totalFwdBwdA2AMiB.toFixed(1)} MiB</span>`,
+      state.ulyAsync
+        ? `<span class="badge lav">异步：仅 Qwen3-VL/Wan</span>`
+        : `<span class="badge sage">通用同步 FA</span>`,
+      state.bad ? `<span class="badge rust">无加权偏权 ${lw.naiveRatio.toFixed(2)}×</span>` : "",
+    ].join("");
+
+    document.getElementById("summary-bar").textContent = `结论：按元素数估算（不含重叠与 padding），sp=${um.spSize}、S=${um.seqLen} 单层搬运 ${um.totalFwdBwdA2AMiB.toFixed(1)} MiB；双层 token 加权将各 rank 单 token 梯度拉齐至 1.00×。`;
+
+    // Multi-track Gantt: Sync vs Async (Qwen3-VL / Wan)
+    const ganttSvg = state.ulyAsync ? `
+      <text x="26" y="172" font-size="10.2" font-weight="700" fill="#4D6552">Compute 轨</text>
+      <rect x="106" y="158" width="108" height="20" rx="4" fill="#768C98"/><text x="160" y="171.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">Q Proj</text>
+      <rect x="218" y="158" width="108" height="20" rx="4" fill="#768C98"/><text x="272" y="171.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">K Proj</text>
+      <rect x="330" y="158" width="108" height="20" rx="4" fill="#768C98"/><text x="384" y="171.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">V Proj</text>
+      <rect x="478" y="158" width="214" height="20" rx="4" fill="#778F7A"/><text x="585" y="171.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">FlashAttention Varlen</text>
+      <rect x="760" y="158" width="88" height="20" rx="4" fill="#768C98"/><text x="804" y="171.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">O Proj</text>
+
+      <text x="26" y="200" font-size="10.2" font-weight="700" fill="#B5765C">NCCL A2A</text>
+      <rect x="218" y="186" width="104" height="20" rx="4" fill="#B5765C"/><text x="270" y="199.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">Q A2A (${um.qA2AMiB.toFixed(1)}M)</text>
+      <rect x="330" y="186" width="104" height="20" rx="4" fill="#B5765C"/><text x="382" y="199.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">K A2A (${um.kvA2AMiB.toFixed(1)}M)</text>
+      <rect x="442" y="186" width="82" height="20" rx="4" fill="#B5765C"/><text x="483" y="199.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">V A2A</text>
+      <rect x="696" y="186" width="60" height="20" rx="4" fill="#B5765C"/><text x="726" y="199.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">O A2A</text>
+      <rect x="528" y="186" width="164" height="20" rx="4" fill="#E8E6EC" stroke="#9489A6" stroke-dasharray="3 2"/><text x="610" y="199.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#5E556B">仅 Qwen3-VL / Wan</text>
+    ` : `
+      <text x="26" y="172" font-size="10.2" font-weight="700" fill="#4D6552">Compute 轨</text>
+      <rect x="106" y="158" width="128" height="20" rx="4" fill="#768C98"/><text x="170" y="171.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">QKV Proj</text>
+      <rect x="238" y="158" width="194" height="20" rx="4" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="3 2"/><text x="335" y="171.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#5E556B">同步等待 3×A2A 气泡</text>
+      <rect x="436" y="158" width="212" height="20" rx="4" fill="#778F7A"/><text x="542" y="171.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">FlashAttention Varlen</text>
+      <rect x="652" y="158" width="84" height="20" rx="4" fill="#EBECE4" stroke="#9489A6" stroke-dasharray="3 2"/><text x="694" y="171.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#5E556B">等 O A2A</text>
+      <rect x="740" y="158" width="108" height="20" rx="4" fill="#768C98"/><text x="794" y="171.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="#FFFFFF">O Proj</text>
+
+      <text x="26" y="200" font-size="10.2" font-weight="700" fill="#B5765C">NCCL A2A</text>
+      <rect x="238" y="186" width="62" height="20" rx="4" fill="#B5765C"/><text x="269" y="199.5" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">Q ${um.qA2AMiB.toFixed(1)}M</text>
+      <rect x="304" y="186" width="62" height="20" rx="4" fill="#B5765C"/><text x="335" y="199.5" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">K ${um.kvA2AMiB.toFixed(1)}M</text>
+      <rect x="370" y="186" width="62" height="20" rx="4" fill="#B5765C"/><text x="401" y="199.5" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">V ${um.kvA2AMiB.toFixed(1)}M</text>
+      <rect x="652" y="186" width="84" height="20" rx="4" fill="#B5765C"/><text x="694" y="199.5" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">O ${um.qA2AMiB.toFixed(1)}M</text>
+    `;
+
+    // Loss comparison bars (Left: Naive Rank Mean, Right: VeOmni Token-Weighted)
+    const r0BarNaive = Math.min(180, (lw.naiveRatio / 4) * 180);
+    const r1BarNaive = Math.min(180, (1 / 4) * 180);
+    const veBar = 90;
+
+    const svg = `
+      <svg viewBox="0 0 880 420" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-v3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+        </defs>
+
+        <rect x="12" y="10" width="856" height="212" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="26" y="30" font-size="11.5" font-weight="700" fill="#0C1E11">Ulysses 单层 Attention 形状交换与通信账（bf16, H_q=32, D=128 · 理论元素估算，无重叠）</text>
+
+        <g class="fx-node fx-active" data-node-id="v3_qkv" data-tip="${regTip("t_qkv", "Q/K/V 投影", [["形状", `[1, ${um.seqLen / um.spSize}, 32, 128]`], ["本地 Q", `${um.localQMiB.toFixed(1)} MiB`], ["GQA", kvNote]])}">
+          <rect x="24" y="44" width="164" height="62" rx="8" fill="#768C98" stroke="#5F7480" stroke-width="1.6"/>
+          <text x="106" y="68" text-anchor="middle" font-size="11.2" font-weight="700" fill="#FFFFFF">局部序列 × 全部头</text>
+          <text x="106" y="88" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="#EAF0F2">[${um.seqLen / um.spSize}, 32, 128] ${kvNote}</text>
+        </g>
+
+        <path d="M 188 75 L 216 75" stroke="#B5765C" stroke-width="2.6" class="flow-line" marker-end="url(#arr-v3)"/>
+        <g class="fx-node fx-active" data-node-id="v3_a2a1" data-tip="${regTip("t_a2a1", "前向 All-to-All", [["函数", "gather_seq_scatter_heads"], ["Q 通信", `${um.qA2AMiB.toFixed(2)} MiB/卡`], ["K/V 通信", `${um.kvA2AMiB.toFixed(2)} MiB/卡`]])}">
+          <rect x="218" y="44" width="150" height="62" rx="8" fill="#B5765C" stroke="#996048" stroke-width="1.6"/>
+          <text x="293" y="68" text-anchor="middle" font-size="11.2" font-weight="700" fill="#FFFFFF">3× All-to-All</text>
+          <text x="293" y="88" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="#F8ECE6">散头聚序列 ${(um.qA2AMiB + 2 * um.kvA2AMiB).toFixed(1)}M</text>
+        </g>
+
+        <path d="M 368 75 L 396 75" stroke="#B5765C" stroke-width="2.6" class="flow-line" marker-end="url(#arr-v3)"/>
+        <g class="fx-node fx-active" data-node-id="v3_fa" data-tip="${regTip("t_fa", "FlashAttention Varlen", [["形状", `[1, ${um.seqLen}, ${32 / um.spSize}, 128]`], ["unpadded_seq_len", "None (collator 吸收)"]])}">
+          <rect x="398" y="44" width="166" height="62" rx="8" fill="#778F7A" stroke="#617764" stroke-width="1.6"/>
+          <text x="481" y="68" text-anchor="middle" font-size="11.2" font-weight="700" fill="#FFFFFF">完整序列 × 局部头</text>
+          <text x="481" y="88" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="#EDF2EE">[${um.seqLen}, ${32 / um.spSize}, 128] FA</text>
+        </g>
+
+        <path d="M 564 75 L 592 75" stroke="#B5765C" stroke-width="2.6" class="flow-line" marker-end="url(#arr-v3)"/>
+        <g class="fx-node fx-active" data-node-id="v3_a2a2" data-tip="${regTip("t_a2a2", "输出 All-to-All", [["函数", "gather_heads_scatter_seq"], ["O 通信", `${um.qA2AMiB.toFixed(2)} MiB/卡`], ["异步范围", "仅 Qwen3-VL / Wan"]])}">
+          <rect x="594" y="44" width="134" height="62" rx="8" fill="#B5765C" stroke="#996048" stroke-width="1.6"/>
+          <text x="661" y="68" text-anchor="middle" font-size="11.2" font-weight="700" fill="#FFFFFF">O All-to-All</text>
+          <text x="661" y="88" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="#F8ECE6">回 [${um.seqLen / um.spSize}, 32]</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="v3_fsdp" data-tip="${regTip("t_fsdp", "FSDP2 合并 SP 维", [["mesh", "dp_shard_sp"], ["include_sp_in_fsdp=False", "未实现，直接抛错"]])}">
+          <rect x="742" y="44" width="114" height="62" rx="8" fill="${state.bad ? "#91381E" : "#E8E6EC"}" stroke="${state.bad ? "#732914" : "#9489A6"}" stroke-width="1.6" stroke-dasharray="${state.bad ? "none" : "4 3"}"/>
+          <text x="799" y="68" text-anchor="middle" font-size="10.8" font-weight="700" fill="${state.bad ? "#FFFFFF" : "#2A2433"}">dp_shard_sp</text>
+          <text x="799" y="88" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="${state.bad ? "#FBEAE4" : "#5E556B"}">${state.bad ? "解耦 SP 未实现" : "FSDP 含 SP"}</text>
+        </g>
+
+        <line x1="24" y1="124" x2="856" y2="124" stroke="#D9DFD2" stroke-width="1.2"/>
+        <text x="26" y="144" font-size="10.8" font-weight="700" fill="#172B1C">前向多轨时间线（${state.ulyAsync ? "AsyncUlysses 投影-通信重叠 · 限定 Qwen3-VL / Wan" : "通用 FlashAttention 同步路径 · 4 次 A2A 串行等待"}）</text>
+        ${ganttSvg}
+
+        <rect x="12" y="234" width="420" height="174" rx="10" fill="#E7EAE1" stroke="${state.bad ? "#91381E" : "#D9DFD2"}" stroke-width="${state.bad ? 2 : 1.5}"/>
+        <text x="26" y="256" font-size="11.5" font-weight="700" fill="${state.bad ? "#91381E" : "#172B1C"}">朴素按 Rank 平均（不均衡时单 token 梯度偏权）</text>
+        <text x="26" y="276" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">R0=${lw.rank0Tokens} tok vs R1=${lw.rank1Tokens} tok → R0 权重是 R1 的 ${lw.naiveRatio.toFixed(2)}×</text>
+        <text x="26" y="314" font-size="10.2" font-weight="700" fill="#172B1C">Rank 0</text>
+        <rect x="86" y="298" width="${r0BarNaive}" height="24" rx="4" fill="#91381E"/>
+        <text x="${92 + r0BarNaive}" y="314" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="#91381E">${lw.naiveRatio.toFixed(2)}× / tok</text>
+        <text x="26" y="352" font-size="10.2" font-weight="700" fill="#172B1C">Rank 1</text>
+        <rect x="86" y="336" width="${r1BarNaive}" height="24" rx="4" fill="#768C98"/>
+        <text x="${92 + r1BarNaive}" y="352" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="#4D6552">1.00× / tok</text>
+        <text x="26" y="390" font-size="10" fill="#91381E">各 DP rank 独立动态打包，token 数差越大梯度偏差越大</text>
+
+        <g class="fx-node fx-active" data-node-id="v3_loss" data-tip="${regTip("t_loss", "VeOmni 双层 Loss 归一化", [["SP 组内", "ReduceLoss + clamp_min(1)"], ["全局", "× cur_len / all_len × fsdp / sp"], ["单 token 比值", `${lw.veomniTokenRatio.toFixed(2)}×`]])}">
+          <rect x="446" y="234" width="422" height="174" rx="10" fill="#E4E8DE" stroke="#778F7A" stroke-width="1.8"/>
+          <text x="460" y="256" font-size="11.5" font-weight="700" fill="#0C1E11">VeOmni 双层 Token 加权 (ReduceLoss + mean_global_loss)</text>
+          <text x="460" y="276" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">× cur_len / ${lw.totalTokens} × fsdp_size / sp_size · clamp_min(1)</text>
+          <text x="460" y="314" font-size="10.2" font-weight="700" fill="#172B1C">Rank 0</text>
+          <rect x="520" y="298" width="${veBar}" height="24" rx="4" fill="#778F7A"/>
+          <text x="${526 + veBar}" y="314" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">1.00× / tok (scale=${lw.veomniScaleR0.toFixed(2)})</text>
+          <text x="460" y="352" font-size="10.2" font-weight="700" fill="#172B1C">Rank 1</text>
+          <rect x="520" y="336" width="${veBar}" height="24" rx="4" fill="#778F7A"/>
+          <text x="${526 + veBar}" y="352" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">1.00× / tok (scale=${lw.veomniScaleR1.toFixed(2)})</text>
+          <text x="460" y="390" font-size="10" fill="#4D6552">有效 token=0 时 clamp_min(1) 防 0/0 NaN 沿 FSDP 传播</text>
+        </g>
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="metric-strip">
+        <div class="metric-box">
+          <span class="metric-k">单卡本地 Q 切片</span>
+          <span class="metric-v">${um.localQMiB.toFixed(1)} MiB</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-k">前向 4×A2A</span>
+          <span class="metric-v">${um.fwdA2AMiB.toFixed(1)} MiB</span>
+        </div>
+        <div class="metric-box ${um.seqLen <= 2048 ? "warn" : ""}">
+          <span class="metric-k">前+反向总搬运</span>
+          <span class="metric-v">${um.totalFwdBwdA2AMiB.toFixed(1)} MiB</span>
+        </div>
+        <div class="metric-box good">
+          <span class="metric-k">VeOmni 梯度比</span>
+          <span class="metric-v">${lw.veomniTokenRatio.toFixed(2)}× (无偏)</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>Ulysses 与 Loss 模拟器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>Ulysses sp_size <span>sp=${state.ulySp}</span></label>
+            <div class="btn-row">${[2, 4, 8].map((v) => `<button class="mini-btn slate ${state.ulySp === v ? "active" : ""}" data-usp="${v}">sp=${v}</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>序列长度 S <span>${state.ulySeq}</span></label>
+            <div class="btn-row">${[2048, 8192, 16384].map((v) => `<button class="mini-btn ${state.ulySeq === v ? "active" : ""}" data-useq="${v}">${v / 1024}K</button>`).join("")}</div>
+          </div>
+          <div class="slider-row">
+            <label>KV 头数 (H_q=32) <span>${kvNote}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.ulyKvHeads === 32 ? "active" : ""}" data-ukv="32">MHA 32</button>
+              <button class="mini-btn slate ${state.ulyKvHeads === 8 ? "active" : ""}" data-ukv="8">GQA 8</button>
+              <button class="mini-btn terra ${state.ulyKvHeads === 4 ? "active" : ""}" data-ukv="4">GQA 4</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>Attention 执行模式 <span>${state.ulyAsync ? "异步(限定)" : "同步(通用)"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${!state.ulyAsync ? "active" : ""}" id="u-sync">同步 FA</button>
+              <button class="mini-btn terra ${state.ulyAsync ? "active" : ""}" id="u-async">异步 Qwen3-VL/Wan</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>Rank 0 有效 Token (vs R1=8000) <span>${state.lossR0}</span></label>
+            <input type="range" id="sl-r0" min="1000" max="8000" step="500" value="${state.lossR0}"/>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>Ulysses 与 Loss 源码</span></div>
+        <div class="rc-body">
+          ${renderCodeWin(SNIPPETS.ulysses, [4, 5, 6])}
+          ${renderCodeWin(SNIPPETS.loss, [7, 9])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-usp]").forEach((b) => b.addEventListener("click", () => { state.ulySp = Number(b.getAttribute("data-usp")); render(); }));
+    document.querySelectorAll("[data-useq]").forEach((b) => b.addEventListener("click", () => { state.ulySeq = Number(b.getAttribute("data-useq")); render(); }));
+    document.querySelectorAll("[data-ukv]").forEach((b) => b.addEventListener("click", () => { state.ulyKvHeads = Number(b.getAttribute("data-ukv")); render(); }));
+    document.getElementById("u-sync").addEventListener("click", () => { state.ulyAsync = false; render(); });
+    document.getElementById("u-async").addEventListener("click", () => { state.ulyAsync = true; render(); });
+    document.getElementById("sl-r0").addEventListener("input", (ev) => { state.lossR0 = Number(ev.target.value); render(); });
+  }
+
+  // =========================================================================
+  // VIEW 4: Group GEMM、Grid 早退与 Kernel Registry (Tile Grid + EP + Binding)
+  // =========================================================================
+  function renderMoeView() {
+    const preset = EXPERT_PRESETS[state.expertPreset];
+    const gg = computeGroupGemmGrid(preset.counts, 128);
+    const regRes = resolveKernelRegistry(state.implCfg, state.hwTarget);
+    const epM = preset.epMatrix;
+    const inSplitsR0 = [epM[0][0] + epM[0][1], epM[0][2] + epM[0][3]];
+    const outSplitsR0 = [epM[0][0] + epM[0][1], epM[1][0] + epM[1][1]];
+
+    document.getElementById("canvas-l0").textContent = `max_M=总token(${gg.totalTokens}) 启动 ${gg.launchedTiles} tile，${gg.idleTiles} 块早退 (${gg.idleRatioPct.toFixed(0)}%)`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">示意数据 · BLOCK_M=128</span>`,
+      `<span class="badge terra">cumsum=[${gg.cumsum.join(",")}]</span>`,
+      !regRes.ok
+        ? `<span class="badge rust">${esc(regRes.errType)}</span>`
+        : (regRes.warn ? `<span class="badge rust">弃用告警</span>` : `<span class="badge sage">resolve → ${esc(regRes.resolved)}</span>`),
+    ].join("");
+
+    document.getElementById("summary-bar").textContent = `结论：Group GEMM 用 cumsum_M 标出每专家偏移、按总 token 铺开 grid 并让空 tile 早退；kernel 选择在 build 期由 OpSlot 强校验锁定。`;
+
+    // Left: Continuous packed strip + 2D Triton Tile Grid (4 experts × gridMPerExpert)
+    const expColors = ["#768C98", "#778F7A", "#B5765C", "#829C84"];
+    let sx = 24;
+    const stripW = 486;
+    const packedStrip = preset.counts.map((c, idx) => {
+      if (c === 0) return "";
+      const w = (c / gg.totalTokens) * stripW;
+      const html = `
+        <rect x="${sx}" y="52" width="${Math.max(4, w - 2)}" height="24" rx="4" fill="${expColors[idx]}"/>
+        ${w > 40 ? `<text x="${sx + (w - 2) / 2}" y="67.5" text-anchor="middle" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">E${idx}:${c}</text>` : ""}
+      `;
+      sx += w;
+      return html;
+    }).join("");
+
+    const tileW = Math.floor((432 - (gg.gridMPerExpert - 1) * 5) / gg.gridMPerExpert);
+    const tileRows = preset.counts.map((c, ei) => {
+      const y = 112 + ei * 32;
+      const activeCnt = gg.activePerExpert[ei];
+      if (c === 0) {
+        const spanW = gg.gridMPerExpert * tileW + (gg.gridMPerExpert - 1) * 5;
+        return `
+          <text x="68" y="${y + 15.5}" text-anchor="end" font-size="9.8" font-weight="700" font-family="ui-monospace, monospace" fill="#91381E">E${ei}:0</text>
+          <rect x="76" y="${y}" width="${spanW}" height="24" rx="4" fill="#EFE4DF" stroke="#91381E" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <text x="${76 + spanW / 2}" y="${y + 15.5}" text-anchor="middle" font-size="9.4" font-weight="700" fill="#91381E">空专家：全部 ${gg.gridMPerExpert} 块早退 · 反向 group_gemm_same_mn 显式清零 (k==0)</text>
+        `;
+      }
+      const cells = [];
+      for (let m = 0; m < gg.gridMPerExpert; m++) {
+        const x = 76 + m * (tileW + 5);
+        const isActive = m < activeCnt;
+        const fill = isActive ? expColors[ei] : (state.bad ? "#EFE4DF" : "#EBECE4");
+        const stroke = isActive ? "#4D6552" : (state.bad ? "#91381E" : "#9489A6");
+        const txtCol = isActive ? "#FFFFFF" : (state.bad ? "#91381E" : "#5E556B");
+        cells.push(`
+          <rect x="${x}" y="${y}" width="${tileW}" height="24" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isActive ? 1.2 : 1.4}" stroke-dasharray="${isActive ? "none" : "3 2"}"/>
+          <text x="${x + tileW / 2}" y="${y + 15.5}" text-anchor="middle" font-size="8.8" font-weight="700" font-family="ui-monospace, monospace" fill="${txtCol}">${isActive ? `M${m}` : "ret"}</text>
+        `);
+      }
+      return `
+        <text x="68" y="${y + 15.5}" text-anchor="end" font-size="9.8" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">E${ei}:${c}</text>
+        ${cells.join("")}
+      `;
+    }).join("");
+
+    // Right: EP Splits Matrix (EP=2, Rank 0 owns E0-E1, Rank 1 owns E2-E3)
+    const epSvg = `
+      <g class="fx-node fx-active" data-node-id="v4_ep" data-tip="${regTip("t_ep", "EP 变长 Splits (ep=2)", [["R0 input_splits", `[${inSplitsR0.join(", ")}]`], ["R0 output_splits", `[${outSplitsR0.join(", ")}]`], ["通信", "1×all_gather + 2×A2A"]])}">
+        <rect x="536" y="12" width="332" height="242" rx="10" fill="#E4E8DE" stroke="#829C84" stroke-width="1.5"/>
+        <text x="550" y="34" font-size="11.5" font-weight="700" fill="#0C1E11">EP 跨卡计数与变长 Splits (ep=2 示意)</text>
+        <text x="550" y="54" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">R0 管 [E0,E1] · R1 管 [E2,E3]</text>
+
+        <rect x="550" y="66" width="304" height="72" rx="7" fill="#EBECE4" stroke="#D9DFD2"/>
+        <text x="562" y="84" font-size="9.6" font-weight="700" fill="#4D6552">all_gather_into_tensor 全局计数表</text>
+        <text x="562" y="106" font-size="10.2" font-family="ui-monospace, monospace" fill="#172B1C">R0 产出: [${epM[0].join(", ")}] → in=[${inSplitsR0.join(",")}]</text>
+        <text x="562" y="126" font-size="10.2" font-family="ui-monospace, monospace" fill="#172B1C">R1 产出: [${epM[1].join(", ")}] → R0 out=[${outSplitsR0.join(",")}]</text>
+
+        <rect x="550" y="150" width="146" height="42" rx="6" fill="#B5765C"/>
+        <text x="623" y="168" text-anchor="middle" font-size="10.2" font-weight="700" fill="#FFFFFF">token_pre_all2all</text>
+        <text x="623" y="183" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="#F8ECE6">in/out 变长 A2A</text>
+
+        <rect x="708" y="150" width="146" height="42" rx="6" fill="#778F7A"/>
+        <text x="781" y="168" text-anchor="middle" font-size="10.2" font-weight="700" fill="#FFFFFF">EPGroupGemm</text>
+        <text x="781" y="183" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="#EDF2EE">本地 cumsum=[${preset.counts[0]},${preset.counts[0] + preset.counts[1]}]</text>
+
+        <text x="550" y="216" font-size="9.8" fill="#4D6552">每层代价：1×计数 all_gather + 2×token all-to-all</text>
+        <text x="550" y="236" font-size="9.8" font-weight="700" fill="${gg.emptyExperts > 0 ? "#91381E" : "#4D6552"}">${gg.emptyExperts > 0 ? "热点分布下 A2A 与空专家反向同步承压" : "splits 全运行时张量，不写死编译期形状"}</text>
+      </g>
+    `;
+
+    // Bottom: OpSlot + KernelRegistry Build-Time Binding & Proposal Gap Panel
+    const regStroke = !regRes.ok ? "#91381E" : (regRes.warn ? "#B5765C" : "#778F7A");
+    const regFill = !regRes.ok ? "#91381E" : (regRes.warn ? "#B5765C" : "#778F7A");
+    const regSvg = `
+      <g class="fx-node fx-active" data-node-id="v4_reg" data-tip="${regTip("t_reg", "OpSlot + KernelRegistry", [["配置", state.implCfg], ["硬件", state.hwTarget], ["结果", regRes.msg], ["源码 vs 提案", "triton/quack/npu vs triton_group_gemm"]])}">
+        <rect x="12" y="266" width="856" height="136" rx="10" fill="#E7EAE1" stroke="${regStroke}" stroke-width="${!regRes.ok ? 2 : 1.5}"/>
+        <text x="26" y="288" font-size="11.5" font-weight="700" fill="#0C1E11">构建期算子绑定：动态形状留在 kernel 内，内核选择在 build_foundation_model 强校验锁定</text>
+
+        <rect x="26" y="300" width="214" height="52" rx="7" fill="#768C98"/>
+        <text x="133" y="321" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">model.ops_implementation</text>
+        <text x="133" y="340" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EAF0F2">moe=${esc(state.implCfg)}</text>
+
+        <path d="M 240 326 L 268 326" stroke="#849D87" stroke-width="2.4" marker-end="url(#arr-v4)"/>
+        <rect x="270" y="300" width="214" height="52" rx="7" fill="#EBECE4" stroke="#829C84" stroke-width="1.5"/>
+        <text x="377" y="321" text-anchor="middle" font-size="10.8" font-weight="700" fill="#172B1C">OpSlot.bind + resolve()</text>
+        <text x="377" y="340" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="#4D6552">removeprefix('fused_') · ${esc(state.hwTarget)}</text>
+
+        <path d="M 484 326 L 512 326" stroke="#849D87" stroke-width="2.4" marker-end="url(#arr-v4)"/>
+        <rect x="514" y="300" width="340" height="52" rx="7" fill="${regFill}"/>
+        <text x="684" y="321" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">${esc(regRes.ok ? `绑定成功：${regRes.resolved} (${regRes.status})` : `${regRes.errType}：构建期直接失败`)}</text>
+        <text x="684" y="340" text-anchor="middle" font-size="9.4" fill="#F8ECE6">${esc(regRes.msg)}</text>
+
+        <text x="26" y="378" font-size="10" font-weight="700" fill="#4D6552">源码事实：注册名 triton / quack / npu，device_type="gpu"（多一层 _make_moe_experts_adapter）</text>
+        <text x="26" y="394" font-size="10" font-weight="700" fill="${state.bad || state.implCfg === "triton_group_gemm" ? "#91381E" : "#5E556B"}">提案差异 (unified_kernel_registry.md)：文档写 triton_group_gemm / quack_cutlass 与 device_type="cuda"，正文以源码为准</text>
+      </g>
+    `;
+
+    const svg = `
+      <svg viewBox="0 0 880 414" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-v4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+
+        <rect x="12" y="12" width="512" height="242" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <g class="fx-node fx-active" data-node-id="v4_hist" data-tip="${regTip("t_hist", "连续打包张量 & cumsum", [["总 token (max_M)", `${gg.totalTokens}`], ["cumsum_M", `[${gg.cumsum.join(", ")}]`], ["Fallback Tile", "128×128×32, GROUP=8"]])}">
+          <text x="24" y="34" font-size="11.5" font-weight="700" fill="#172B1C">1. moe_scatter 连续张量与 cumsum_M=[${gg.cumsum.join(",")}]</text>
+          ${packedStrip}
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="v4_grid" data-tip="${regTip("t_grid", "Triton 2D Grid 早退", [["启动 tile", `${gg.launchedTiles} (${gg.numExperts}×${gg.gridMPerExpert})`], ["有效 tile", `${gg.activeTiles}`], ["早退空转", `${gg.idleTiles} (${gg.idleRatioPct.toFixed(1)}%)`], ["若按 max(m_i)", `${gg.tightLaunchedTiles} tile`]])}">
+          <text x="24" y="99" font-size="11" font-weight="700" fill="#0C1E11">2. Triton Grid (max_M=${gg.totalTokens} → 每专家 ${gg.gridMPerExpert} 块，越界 return)</text>
+          ${tileRows}
+        </g>
+
+        ${epSvg}
+        ${regSvg}
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="metric-strip">
+        <div class="metric-box">
+          <span class="metric-k">启动 Tile (max_M=总)</span>
+          <span class="metric-v">${gg.launchedTiles} 块</span>
+        </div>
+        <div class="metric-box good">
+          <span class="metric-k">实际计算 Tile</span>
+          <span class="metric-v">${gg.activeTiles} 块</span>
+        </div>
+        <div class="metric-box ${state.bad || gg.idleRatioPct >= 70 ? "warn" : ""}">
+          <span class="metric-k">早退空转占比</span>
+          <span class="metric-v">${gg.idleRatioPct.toFixed(1)}%</span>
+        </div>
+        <div class="metric-box ${!regRes.ok ? "warn" : "good"}">
+          <span class="metric-k">Kernel 绑定</span>
+          <span class="metric-v">${esc(regRes.ok ? regRes.resolved : regRes.errType)}</span>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>路由分布与 Registry 校验</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>专家 Token 分布 <span>示意数据</span></label>
+            <div class="btn-row">
+              ${Object.entries(EXPERT_PRESETS).map(([k, v]) => `<button class="mini-btn slate ${state.expertPreset === k ? "active" : ""}" data-epre="${k}">${esc(v.label)}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>moe_implementation <span>${esc(state.implCfg)}</span></label>
+            <div class="btn-row">
+              ${["fused_triton", "fused_quack", "fused_npu", "eager", "fused", "triton_group_gemm"].map((im) => `<button class="mini-btn ${im === "triton_group_gemm" ? "rust" : "terra"} ${state.implCfg === im ? "active" : ""}" data-impl="${im}">${esc(im)}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>硬件环境 <span>${esc(state.hwTarget)}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.hwTarget === "gpu_sm80" ? "active" : ""}" data-hw="gpu_sm80">GPU SM80</button>
+              <button class="mini-btn ${state.hwTarget === "gpu_sm90" ? "active" : ""}" data-hw="gpu_sm90">GPU SM90+</button>
+              <button class="mini-btn ${state.hwTarget === "npu" ? "active" : ""}" data-hw="npu">NPU</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>实现状态与源码边界</span></div>
+        <div class="rc-body">
+          <div class="status-list">
+            ${STATUS_ITEMS.map((it) => {
+              const isAct = state.activeStatus === it.id;
+              return `
+                <button class="status-item ${it.kind} ${isAct ? "active" : "dimmed"}" data-st="${it.id}" data-status-target="${it.target}">
+                  <span>${esc(it.label)}</span>
+                  <span class="status-pill ${it.kind}">${esc(it.tag)}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+          ${renderCodeWin(SNIPPETS.ggemm, [5, 8, 10])}
+          ${renderCodeWin(SNIPPETS.registry, [3, 4])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-epre]").forEach((b) => b.addEventListener("click", () => { state.expertPreset = b.getAttribute("data-epre"); render(); }));
+    document.querySelectorAll("[data-impl]").forEach((b) => b.addEventListener("click", () => { state.implCfg = b.getAttribute("data-impl"); render(); }));
+    document.querySelectorAll("[data-hw]").forEach((b) => b.addEventListener("click", () => { state.hwTarget = b.getAttribute("data-hw"); render(); }));
+    document.querySelectorAll("[data-st]").forEach((b) => {
+      const targetId = b.getAttribute("data-status-target");
+      b.addEventListener("mouseenter", () => {
+        if (targetId) document.querySelectorAll(`[data-node-id="${targetId}"]`).forEach((node) => node.classList.add("code-linked"));
+      });
+      b.addEventListener("mouseleave", () => {
+        if (!document.getElementById("drawer").classList.contains("open")) {
+          document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+        }
+      });
+      b.addEventListener("click", () => {
+        const id = b.getAttribute("data-st");
+        state.activeStatus = id;
+        const it = STATUS_ITEMS.find((x) => x.id === id);
+        render();
+        if (it) {
+          if (it.target) {
+            document.querySelectorAll(`[data-node-id="${it.target}"]`).forEach((node) => node.classList.add("code-linked"));
+          }
+          openDrawer({ title: it.label, kv: [["实现状态", it.tag], ["定位", "VeOmni e25c72f7"], ["关联模块", it.target || "-"]], text: it.desc, url: it.url, file: "GitHub 固定行号" });
+        }
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const n = ARCH_NODES.find((x) => x.id === id) || SUB_NODES[id];
+        if (!n) return;
+        openDrawer({
+          title: n.label,
+          kv: [["实现状态", n.status || "当前实现"], ["平面", (n.plane || "SYS").toUpperCase()], ["符号", n.micro], ["定位", n.file]],
+          text: n.detail,
+          url: n.url,
+          file: n.file,
+          drillView: n.drillView,
+          drillLabel: n.drillLabel,
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "pipeline") renderPipelineView();
+    else if (state.view === "batching") renderBatchingView();
+    else if (state.view === "ulysses") renderUlyssesView();
+    else renderMoeView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "pipeline" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "pipeline" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "pipeline" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ms-swift MCore Bridge 与多维并行 · 交互式源码图解</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.48;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+  body:not(.mute-mode) .mute-only { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.2px solid var(--sage-entry);
+    background: var(--node-light);
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover { background: var(--plate); border-color: var(--sage); }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .tab-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.88fr) minmax(320px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 12px 16px 8px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 56px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lavender { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 11.2px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .mini-btn {
+    padding: 3px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.6px;
+    line-height: 1.5;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10.2px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 8px 0 4px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 6px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .fault-group-title {
+    font-size: 10.6px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 1px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_shift { border-left-color: var(--terra); }
+  .fault-item.boundary { border-left-color: var(--lavender); }
+  .fault-item:not(.active) .fault-pill { opacity: 0.58; }
+  .fault-item.active {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_shift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.boundary.active {
+    background: #EAE7EF;
+    border-color: var(--lavender);
+    color: #3E364A;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    transition: var(--ease);
+  }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_shift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.boundary { background: var(--lavender); color: #FFFFFF; }
+
+  .quick-picks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .q-pick {
+    border: 1.2px solid var(--sage-entry);
+    background: var(--node-light);
+    border-radius: 7px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+  .q-pick b { display: block; color: var(--ink); }
+  .q-pick code { font-family: var(--font-mono); font-size: 9.8px; color: var(--sage-solid); font-weight: 700; }
+
+  .stat-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 11px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    font-size: 11.8px;
+  }
+  .stat-strip.warn {
+    border-color: var(--rust);
+    background: #F4EBE6;
+  }
+  .stat-kv {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 14px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+  .summary-mute-chip {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-sub);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.45; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 288px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 404px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 12px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+  .drawer-body {
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1120px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">ms-swift · 637e8daf</span>
+    <h1>MCore Bridge 与多维并行</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="dual">双轨架构剧场</button>
+    <button class="tab-btn" data-view="mesh">双网格与权重桥</button>
+    <button class="tab-btn" data-view="ring">GCD与Ring调度</button>
+    <button class="tab-btn" data-view="guard">校验边界沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="在画布原位暴露常见误判与痛点">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏文字解释，检验纯视觉可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">两条训练路径独立切分，先定路径再看通信</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>计算/切分</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>权重/存储</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>通信/焦点</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>误判/报错</span>
+      <span class="lg"><i class="sw dash"></i>外部包/气泡</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="交互控制轨"></aside>
+</main>
+
+<div class="summary-wrap">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar">
+    <span class="mute-hide" id="summary-text">结论：Megatron 路径将并行内核与权重转换交给 MCore Bridge 与 Megatron-Core，HF 路径由 swift/sequence_parallel 独立实现 Ulysses+Ring。</span>
+    <span class="mute-only summary-mute-chip" id="summary-chip">Megatron(Bridge+Core) ≠ HF(Ulysses+Ring)</span>
+  </div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="源码详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const URLS = {
+    cpSync: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/arguments/megatron_base_args.py#L39-L43",
+    bridgeDoc: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/docs/source/Megatron-SWIFT/Mcore-Bridge.md#L1-L16",
+    patchBridge: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/init.py#L123-L130",
+    initEnv: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/init.py#L211-L228",
+    p2pPatch: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/init.py#L24-L33",
+    prepModel: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/trainers/base.py#L184-L201",
+    saveWeights: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/trainers/base.py#L762-L796",
+    exportRollout: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/trainers/rollout_mixin.py#L382-L423",
+    modelCfg: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/model/utils.py#L38-L54",
+    nonMoeEp: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/model/utils.py#L64-L68",
+    attachBridge: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/model/utils.py#L80-L84",
+    tpSpCheck: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/arguments/megatron_args.py#L790-L794",
+    dpCalc: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/arguments/megatron_args.py#L799-L815",
+    mcoreEdp: "https://github.com/NVIDIA/Megatron-LM/blob/4fe0daffe4fc45efc231efc7b5bfc3018d81d516/megatron/core/parallel_state.py#L869-L895",
+    vocabAr: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/trainers/vocab_parallel_utils.py#L19-L53",
+    convGather: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/utils/convert_utils.py#L265-L274",
+    padTo: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/utils/utils.py#L208-L223",
+    ppLayout: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/arguments/megatron_args.py#L849-L867",
+    freezePp: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/arguments/megatron_args.py#L414-L416",
+    firstLastPp: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/arguments/megatron_args.py#L737-L740",
+    initMpu: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/utils/megatron_lm_utils.py#L65-L82",
+    fwdBwd: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/trainers/base.py#L878-L898",
+    ppLabels: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/trainers/utils.py#L18-L31",
+    grpoVpp: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/trainers/grpo_trainer.py#L969-L972",
+    cpRank: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/utils/megatron_lm_utils.py#L682-L707",
+    tplCp: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/template/base.py#L1481-L1500",
+    dpoCp: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/megatron/trainers/dpo_trainer.py#L48-L75",
+    gkdEx: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/examples/megatron/rlhf/gkd/dense.sh#L10-L17",
+    grpoMoeEx: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/examples/megatron/grpo/moe_colocate_lora.sh#L1-L13",
+    gcdMesh: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/ulysses.py#L719-L748",
+    gqaHeads: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/ulysses.py#L419-L423",
+    distAttn: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/ulysses.py#L118-L155",
+    splitPacked: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/ulysses.py#L558-L574",
+    ringPadReq: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/ulysses.py#L449-L451",
+    sdpaErr: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/ulysses.py#L328-L347",
+    ringFwd: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/zigzag_ring_attn.py#L305-L385",
+    lseMerge: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/zigzag_ring_attn.py#L86-L99",
+    ringComm: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/utils.py#L175-L225",
+    fwdHook: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/ulysses.py#L355-L383",
+    gatherLoss: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/sequence_parallel/utils.py#L31-L63",
+    qwenLinear: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/swift/model/models/qwen.py#L1389-L1397",
+    sp512k: "https://github.com/modelscope/ms-swift/blob/637e8daff7fa787fed005c00e3bd8446758eea77/examples/train/sequence_parallel/sequence_parallel_512k.sh#L1-L25",
+  };
+
+  const DUAL_NODES = [
+    { id: "m-args", path: "Megatron 控制面", x: 34, y: 46, w: 148, h: 56, kind: "entry", label: "MegatronBaseArgs", micro: "sp_size=cp_size", url: URLS.cpSync, file: "megatron_base_args.py#L39-L43", impl: "ms-swift 仓库内实现", detail: "MegatronBaseArguments.__post_init__ 将 context_parallel_size 赋给 sequence_parallel_size，仅用于数据模板 2×CP padding，绝不触发 swift/sequence_parallel.prepare。" },
+    { id: "m-patch", path: "Megatron 控制面", x: 202, y: 46, w: 148, h: 56, kind: "terra", label: "_patch_mcore_bridge", micro: "mcore-bridge>=1.3", url: URLS.patchBridge, file: "swift/megatron/init.py#L123-L130", impl: "ms-swift 胶水补丁", detail: "校验外部独立包 mcore-bridge>=1.3.0，包装 GPTBridge.save_weights 追加保存 HF config、PEFT config 与 processor，另装 P2P 与 DCP 读取补丁。" },
+    { id: "m-cfg", path: "Megatron 控制面", x: 370, y: 46, w: 148, h: 56, kind: "slate", label: "get_mcore_model_cfg", micro: "fields(ModelConfig)", url: URLS.modelCfg, file: "megatron/model/utils.py#L38-L54", impl: "ms-swift 仓库内实现", detail: "先 hf_to_mcore_config(hf_config)，再用 fields(ModelConfig) 泛化覆盖同名并行参数，显式映射首尾 PP 层数；非 MoE 强置 EP=ETP=1。" },
+    { id: "m-mpu", path: "Megatron 控制面", x: 538, y: 46, w: 148, h: 56, kind: "terra", label: "initialize_mpu", micro: "DP vs EDP 双网格", url: URLS.initMpu, file: "megatron_lm_utils.py#L65-L82", impl: "调用 Megatron-Core", detail: "一次性建立 TP/PP/VPP/CP/EP/ETP 进程组。密集 DP = W//(TP×PP×CP) 不除 EP；专家网格独立 EDP = W//(ETP×EP×PP) 不含 CP 轴。", drillView: "mesh", drillLabel: "打开双网格物理布局" },
+    { id: "m-bridge", path: "外部独立包", x: 706, y: 46, w: 148, h: 56, kind: "lavender", label: "GPTBridge 外部包", micro: "config.bridge", url: URLS.attachBridge, file: "megatron/model/utils.py#L80-L84", impl: "独立包 modelscope/mcore-bridge", detail: "原仓库内 gpt_bridge.py / io_utils.py 已抽离到独立包 mcore-bridge，挂在 model.config.bridge 上承担 QKV/MLP 融合、词表对齐、PP 广播与 LoRA 转换。", drillView: "mesh", drillLabel: "查看权重布局映射" },
+
+    { id: "m-load", path: "Megatron 执行面", x: 34, y: 170, w: 148, h: 66, kind: "sage", label: "bridge.load_weights", micro: "HF→MCore / LoRA", url: URLS.prepModel, file: "megatron/trainers/base.py#L184-L201", impl: "ms-swift 调外部包", detail: "prepare_model 仅在 mcore_model is None 时调 bridge.load_weights 转换 safetensors；LoRA 以 peft_format=True 加载，传 --mcore_model 则跳过转换。" },
+    { id: "m-tp", path: "Megatron 执行面", x: 202, y: 170, w: 148, h: 66, kind: "slate", label: "TP / TP-SP 矩阵切", micro: "Col/Row + Vocab", url: URLS.vocabAr, file: "vocab_parallel_utils.py#L19-L53", impl: "Megatron-Core + 词表归约", detail: "ColumnParallel 切输出维，RowParallel 切输入维并 AR；TP-SP 需 TP>1；RLHF 词表并行先 AR 全局 max 再 AR exp 和；验证时 gather 词表维。", drillView: "mesh", drillLabel: "打开序列对齐与布局" },
+    { id: "m-pp", path: "Megatron 执行面", x: 370, y: 170, w: 148, h: 66, kind: "slate", label: "PP / VPP 调度", micro: "末stage保留labels", url: URLS.ppLabels, file: "megatron/trainers/utils.py#L18-L31", impl: "Megatron-Core + 标签胶水", detail: "get_forward_backward_func 调度微批与 P2P；get_batch_on_this_pp_rank 在非 last stage 清空 labels/loss_scale；无 VPP 时关闭 overlap_p2p_comm。" },
+    { id: "m-cp", path: "Megatron 执行面", x: 538, y: 170, w: 148, h: 66, kind: "terra", label: "CP 2×CP Zigzag", micro: "loss ÷ cp_size", url: URLS.cpRank, file: "megatron_lm_utils.py#L682-L707", impl: "ms-swift 切片 + Core 注意力", detail: "get_batch_on_this_cp_rank 按 2×CP 首尾配对切输入；DPO/GKD/GRPO 须在 CP 组 all-reduce loss/valid_tokens 并除以 cp_size；验证需 undo load balancing。" },
+    { id: "m-exp", path: "Megatron 执行面", x: 706, y: 170, w: 148, h: 66, kind: "lavender", label: "save / export", micro: "safetensors / vLLM", url: URLS.exportRollout, file: "rollout_mixin.py#L382-L423", impl: "ms-swift 调外部包", detail: "训练保存调 bridge.save_weights 产出 HF 目录；GRPO/GKD 向 vLLM 同步权重调 bridge.export_weights 流式导出参数张量。" },
+
+    { id: "h-sparg", path: "HF 路径入口", x: 34, y: 328, w: 148, h: 70, kind: "entry", label: "HF sp_size = N", micro: "Dispatcher按DP切", url: URLS.sp512k, file: "sequence_parallel_512k.sh#L1-L25", impl: "ms-swift 仓库内实现", detail: "swift sft / rlhf 传 --sequence_parallel_size N 启用自研序列并行；DataLoader 改用 SequenceParallelDispatcher 按 dp_rank 分片。" },
+    { id: "h-gcd", path: "HF 路径 Mesh", x: 202, y: 328, w: 148, h: 70, kind: "terra", label: "GCD 拆 sp / rp", micro: "优先读num_kv_heads", url: URLS.gcdMesh, file: "sequence_parallel/ulysses.py#L719-L748", impl: "ms-swift 仓库内实现", detail: "sp = gcd(num_kv_heads, N)，rp = N // sp。优先读 num_key_value_heads，GQA 会把 sp 压到 KV 头约数；rp>1 建 3D Mesh (data, ring, sequence)。", drillView: "ring", drillLabel: "打开 GCD 与 Ring 调度" },
+    { id: "h-hook", path: "HF 路径输入", x: 370, y: 328, w: 148, h: 70, kind: "slate", label: "forward pre-hook", micro: "pad + roll(-1)", url: URLS.fwdHook, file: "sequence_parallel/ulysses.py#L355-L383", impl: "ms-swift 仓库内实现", detail: "prepare_inputs 先对 labels 做 roll(-1) 与切分；_prepare_forward_hook 切 input_ids/position_ids（对 labels 传 None）；rp>1 按 2×rp zigzag 切片。" },
+    { id: "h-attn", path: "HF 路径注意力", x: 538, y: 328, w: 148, h: 70, kind: "sage", label: "DistributedAttn", micro: "先Ulysses后Ring", url: URLS.distAttn, file: "sequence_parallel/ulysses.py#L118-L155", impl: "ms-swift 仓库内实现", detail: "Q/K/V 先走 _SeqAllToAll 切头拼序列，再执行 zigzag_ring_flash_attn_varlen_forward（RingComm P2P + LSE 合并），最后输出反向 All-to-All。", drillView: "ring", drillLabel: "查看 Zigzag 甘特调度" },
+    { id: "h-loss", path: "HF 路径归约", x: 706, y: 328, w: 148, h: 70, kind: "lavender", label: "GatherLoss", micro: "拼回序列 + MoE", url: URLS.gatherLoss, file: "sequence_parallel/utils.py#L31-L63", impl: "ms-swift 仓库内实现", detail: "前向将各 SP rank 的 loss 与 labels 拼回完整序列，反向把梯度乘 world_size 再切回各 rank；MoE router_logits 同样经 GatherLoss 拼接。" },
+
+    { id: "h-tpl", path: "双轨共享边界", x: 34, y: 438, w: 820, h: 46, kind: "entry", label: "共享数据模板层 · _handle_megatron_cp (2×CP 对齐) & --padding_free varlen 打包", micro: "仅共享长度对齐与模板，不共享并行内核", url: URLS.tplCp, file: "swift/template/base.py#L1481-L1500", impl: "ms-swift 仓库内共享", detail: "Megatron 路径用 ceil(L/(2×CP))*(2×CP) 对齐并在 padding_free 下按 0..2*cp-1 填 position_ids；HF Ring 路径强依赖 padding_free 与 2×rp 整除。" },
+  ];
+
+  const STEPS = [
+    {
+      id: "s0", title: "三组 SP/CP 参数先分轨", sym: "MegatronBaseArguments.__post_init__",
+      active: ["m-args", "h-tpl"], context: ["h-sparg", "m-cp"], edges: ["e-args-tpl"],
+      snippet: "cp_sync", hl: [2, 3, 4], badNote: "误把 CP 等同 HF SP，混用两套实现",
+      summary: "结论：Megatron 路径把 context_parallel_size 赋给 sequence_parallel_size 仅用于模板 2×CP 对齐，不会触发 HF 路径的 Ulysses/Ring。",
+      chip: "cp_size→tpl only (≠ HF Ulysses/Ring)",
+    },
+    {
+      id: "s1", title: "校验外部包并补丁 GPTBridge", sym: "_patch_mcore_bridge()",
+      active: ["m-patch", "m-bridge"], context: ["m-args", "m-exp"], edges: ["e-args-patch", "e-patch-cfg"],
+      snippet: "patch_bridge", hl: [2, 3, 4], badNote: "旧仓内 gpt_bridge.py 已迁出独立包",
+      summary: "结论：权重转换实现位于独立包 mcore-bridge>=1.3.0，ms-swift 通过 _patch_mcore_bridge 追加 HF/PEFT 配置保存与 P2P/DCP 补丁。",
+      chip: "mcore-bridge>=1.3.0 + save_weights patch",
+    },
+    {
+      id: "s2", title: "HF Config 转换与字段透传", sym: "get_mcore_model_config()",
+      active: ["m-cfg", "m-bridge"], context: ["m-patch", "m-mpu"], edges: ["e-patch-cfg", "e-cfg-mpu"],
+      snippet: "model_cfg", hl: [2, 4, 8], badNote: "非 MoE 若不强置 EP=ETP=1 会污染网格",
+      summary: "结论：get_mcore_model_config 用 fields(ModelConfig) 泛化透传并行参数，显式映射首尾 PP 层数，并对非 MoE 强制 EP/ETP=1。",
+      chip: "hf_to_mcore_config + fields(ModelConfig)",
+    },
+    {
+      id: "s3", title: "初始化双网格：DP 不含 EP", sym: "mpu.initialize_model_parallel()",
+      active: ["m-mpu", "m-tp", "m-pp"], context: ["m-cfg", "m-cp"], edges: ["e-cfg-mpu", "e-mpu-bridge", "e-mpu-tp"],
+      snippet: "init_mpu", hl: [4, 5, 6], badNote: "误用 W/(TP×PP×CP×EP) 会判死合法 MoE 配置",
+      summary: "结论：密集 DP = W//(TP×PP×CP) 不含 EP，专家网格独立 EDP = W//(ETP×EP×PP) 不含 CP，两者分别整除 world_size。",
+      chip: "DP=W/(TP·PP·CP) | EDP=W/(ETP·EP·PP)",
+    },
+    {
+      id: "s4", title: "Bridge 加载、LoRA 与流式导出", sym: "prepare_model() / export_weights()",
+      active: ["m-bridge", "m-load", "m-exp"], context: ["m-tp", "m-cp"], edges: ["e-bridge-load", "e-cp-exp"],
+      snippet: "bridge_life", hl: [3, 6, 8], badNote: "传 --mcore_model 时跳过 bridge.load_weights",
+      summary: "结论：config.bridge 挂在模型配置上；传 --model 时由桥转换 safetensors 与 LoRA，训练后 save_weights、RLHF 经 export_weights 同步 vLLM。",
+      chip: "config.bridge: load → train → save/export",
+    },
+    {
+      id: "s5", title: "PP 末段留标签，CP 2×CP 切分", sym: "get_batch_on_this_pp/cp_rank()",
+      active: ["m-pp", "m-cp", "h-tpl"], context: ["m-tp", "m-exp"], edges: ["e-tp-pp", "e-pp-cp"],
+      snippet: "pp_cp_batch", hl: [2, 6, 10], badNote: "漏做 CP 组 all-reduce 或除以 cp_size 致梯度失真",
+      summary: "结论：PP 仅在最后一个 stage 保留 labels；Megatron CP 按 2×CP zigzag 切片，RLHF loss 必须在 CP 组归约并除以 cp_size。",
+      chip: "PP: last-stage labels | CP: 2×CP + ÷cp",
+    },
+    {
+      id: "s6", title: "HF 路径 GCD 拆 sp 与 rp", sym: "SequenceParallel._init_device_mesh()",
+      active: ["h-sparg", "h-gcd"], context: ["h-hook", "h-attn"], edges: ["e-sparg-gcd"],
+      snippet: "hf_gcd", hl: [2, 4, 6], badNote: "优先读 num_kv_heads，按 Q 头算会高估 sp",
+      summary: "结论：HF 路径优先按 num_key_value_heads 计算 sp = gcd(num_kv, N) 与 rp = N//sp，GQA 模型会把多余并行度推给 Ring。",
+      chip: "sp=gcd(num_kv,N) · rp=N//sp",
+    },
+    {
+      id: "s7", title: "先 Ulysses 后 Ring 与 GatherLoss", sym: "DistributedAttention.forward()",
+      active: ["h-hook", "h-attn", "h-loss"], context: ["h-gcd", "h-tpl"], edges: ["e-gcd-hook", "e-hook-attn", "e-attn-loss"],
+      snippet: "hf_attn", hl: [3, 6, 8], badNote: "rp>1 且关 padding_free 或用 SDPA 直接抛错",
+      summary: "结论：DistributedAttention 先对 Q/K/V 做 Ulysses All-to-All，再跑 Zigzag Ring varlen 与 LSE 合并，最后经 GatherLoss 拼回全序列。",
+      chip: "3×A2A → ZigzagRing(LSE) → A2A → GatherLoss",
+    },
+  ];
+
+  const SNIPPETS = {
+    cp_sync: {
+      label: "megatron_base_args.py & template/base.py",
+      links: [
+        { text: "megatron_base_args.py#L39-L43", url: URLS.cpSync },
+        { text: "template/base.py#L1481-L1500", url: URLS.tplCp },
+      ],
+      lines: [
+        { code: "# [megatron_base_args.py#L39-L43]", nodes: ["m-args"] },
+        { code: "def __post_init__(self):", nodes: ["m-args"] },
+        { code: "    self.sequence_parallel_size = (", nodes: ["m-args", "h-tpl"] },
+        { code: "        self.context_parallel_size", nodes: ["m-args", "m-cp"] },
+        { code: "    )  # 仅传模板，不调 swift/sequence_parallel", nodes: ["m-args", "h-tpl"] },
+        { code: "# [template/base.py#L1481-L1500]", nodes: ["h-tpl"] },
+        { code: "pad_unit = cp_size * 2", nodes: ["h-tpl", "m-cp"] },
+        { code: "target = math.ceil(L / pad_unit) * pad_unit", nodes: ["h-tpl"] },
+      ],
+    },
+    patch_bridge: {
+      label: "swift/megatron/init.py",
+      links: [
+        { text: "init.py#L123-L130", url: URLS.patchBridge },
+        { text: "init.py#L211-L228", url: URLS.initEnv },
+      ],
+      lines: [
+        { code: "# [init.py#L123-L130]", nodes: ["m-patch"] },
+        { code: "def _patch_mcore_bridge():", nodes: ["m-patch"] },
+        { code: "    require_version('mcore-bridge>=1.3.0')", nodes: ["m-patch", "m-bridge"] },
+        { code: "    from mcore_bridge import GPTBridge", nodes: ["m-bridge"] },
+        { code: "    orig_save = GPTBridge.save_weights", nodes: ["m-patch", "m-exp"] },
+        { code: "    # 保存后追加 HF / PEFT / processor 配置", nodes: ["m-patch", "m-exp"] },
+        { code: "# [init.py#L211-L228]: 另装 P2P 与 DCP 补丁", nodes: ["m-patch", "m-pp"] },
+      ],
+    },
+    model_cfg: {
+      label: "swift/megatron/model/utils.py",
+      links: [
+        { text: "model/utils.py#L38-L54", url: URLS.modelCfg },
+        { text: "model/utils.py#L64-L68", url: URLS.nonMoeEp },
+      ],
+      lines: [
+        { code: "# [model/utils.py#L38-L54]", nodes: ["m-cfg"] },
+        { code: "kwargs = hf_to_mcore_config(hf_config)", nodes: ["m-cfg"] },
+        { code: "for f in fields(ModelConfig):", nodes: ["m-cfg"] },
+        { code: "    val = getattr(args, f.name, None)", nodes: ["m-cfg"] },
+        { code: "    if val is not None:", nodes: ["m-cfg"] },
+        { code: "        kwargs[f.name] = val", nodes: ["m-cfg", "m-bridge"] },
+        { code: "# [model/utils.py#L64-L68]", nodes: ["m-cfg"] },
+        { code: "if kwargs.get('num_moe_experts') is None:", nodes: ["m-cfg"] },
+        { code: "    kwargs['expert_model_parallel_size'] = 1", nodes: ["m-cfg", "m-mpu"] },
+      ],
+    },
+    init_mpu: {
+      label: "megatron_lm_utils.py & megatron_args.py",
+      links: [
+        { text: "megatron_lm_utils.py#L65-L82", url: URLS.initMpu },
+        { text: "megatron_args.py#L799-L815", url: URLS.dpCalc },
+      ],
+      lines: [
+        { code: "# [megatron_args.py#L799-L815]", nodes: ["m-mpu"] },
+        { code: "dp = world_size // (tp * pp * cp)  # 不含EP", nodes: ["m-mpu", "m-tp"] },
+        { code: "# [megatron_lm_utils.py#L65-L82]", nodes: ["m-mpu"] },
+        { code: "mpu.initialize_model_parallel(", nodes: ["m-mpu"] },
+        { code: "    args.tensor_model_parallel_size,", nodes: ["m-mpu", "m-tp"] },
+        { code: "    args.pipeline_model_parallel_size,", nodes: ["m-mpu", "m-pp"] },
+        { code: "    args.virtual_pipeline_model_parallel_size,", nodes: ["m-mpu", "m-pp"] },
+        { code: "    context_parallel_size=cp_size,", nodes: ["m-mpu", "m-cp"] },
+        { code: "    expert_model_parallel_size=ep_size,", nodes: ["m-mpu"] },
+        { code: ")", nodes: ["m-mpu"] },
+      ],
+    },
+    bridge_life: {
+      label: "swift/megatron/trainers/base.py",
+      links: [
+        { text: "trainers/base.py#L184-L201", url: URLS.prepModel },
+        { text: "rollout_mixin.py#L382-L423", url: URLS.exportRollout },
+      ],
+      lines: [
+        { code: "# [trainers/base.py#L184-L201]", nodes: ["m-bridge", "m-load"] },
+        { code: "models = get_mcore_model(args, hf_cfg)", nodes: ["m-bridge"] },
+        { code: "self.bridge = models[0].config.bridge", nodes: ["m-bridge"] },
+        { code: "if args.mcore_model is None:", nodes: ["m-load"] },
+        { code: "    self.bridge.load_weights(models, dir)", nodes: ["m-load"] },
+        { code: "if args.tuner_type == 'lora' and adapters:", nodes: ["m-load"] },
+        { code: "    self.bridge.load_weights(", nodes: ["m-load"] },
+        { code: "        models, adapters[0], peft_format=True)", nodes: ["m-load"] },
+        { code: "# RLHF: self.bridge.export_weights(...) -> vLLM", nodes: ["m-exp"] },
+      ],
+    },
+    pp_cp_batch: {
+      label: "trainers/utils.py & megatron_lm_utils.py",
+      links: [
+        { text: "trainers/utils.py#L18-L31", url: URLS.ppLabels },
+        { text: "megatron_lm_utils.py#L682-L707", url: URLS.cpRank },
+        { text: "dpo_trainer.py#L48-L75", url: URLS.dpoCp },
+      ],
+      lines: [
+        { code: "# [trainers/utils.py#L18-L31]", nodes: ["m-pp"] },
+        { code: "if not mpu.is_pipeline_last_stage():", nodes: ["m-pp"] },
+        { code: "    batch['labels'] = None", nodes: ["m-pp"] },
+        { code: "# [megatron_lm_utils.py#L682-L707]", nodes: ["m-cp"] },
+        { code: "if mpu.get_context_parallel_world_size() > 1:", nodes: ["m-cp"] },
+        { code: "    batch[k] = split_cp_inputs(val, cu, -1)", nodes: ["m-cp", "h-tpl"] },
+        { code: "# [dpo_trainer.py#L48-L75]", nodes: ["m-cp"] },
+        { code: "dist.all_reduce(nll_loss, group=cp_group)", nodes: ["m-cp"] },
+        { code: "cp = mpu.get_context_parallel_world_size()", nodes: ["m-cp"] },
+        { code: "loss = loss / cp  # fix megatron-lm bug", nodes: ["m-cp"] },
+      ],
+    },
+    hf_gcd: {
+      label: "swift/sequence_parallel/ulysses.py",
+      links: [
+        { text: "ulysses.py#L419-L423", url: URLS.gqaHeads },
+        { text: "ulysses.py#L719-L748", url: URLS.gcdMesh },
+      ],
+      lines: [
+        { code: "# [ulysses.py#L419-L423]: GQA 优先读 KV 头", nodes: ["h-gcd"] },
+        { code: "num_heads = getattr(cfg, 'num_key_value_heads',", nodes: ["h-gcd"] },
+        { code: "    cfg.num_attention_heads)", nodes: ["h-gcd"] },
+        { code: "# [ulysses.py#L719-L748]", nodes: ["h-gcd"] },
+        { code: "sp_size = math.gcd(num_heads, world_size)", nodes: ["h-gcd", "h-sparg"] },
+        { code: "rp_size = world_size // sp_size", nodes: ["h-gcd"] },
+        { code: "mesh_shape = (dp, rp_size, sp_size)", nodes: ["h-gcd"] },
+      ],
+    },
+    hf_attn: {
+      label: "ulysses.py & sequence_parallel/utils.py",
+      links: [
+        { text: "ulysses.py#L118-L155", url: URLS.distAttn },
+        { text: "utils.py#L31-L63", url: URLS.gatherLoss },
+      ],
+      lines: [
+        { code: "# [ulysses.py#L118-L155]", nodes: ["h-attn"] },
+        { code: "if sp_world_size > 1:", nodes: ["h-attn", "h-gcd"] },
+        { code: "    q = _SeqAllToAll.apply(sp_grp, q, 2, 1)", nodes: ["h-attn"] },
+        { code: "    k = _SeqAllToAll.apply(sp_grp, k, 2, 1)", nodes: ["h-attn"] },
+        { code: "    v = _SeqAllToAll.apply(sp_grp, v, 2, 1)", nodes: ["h-attn"] },
+        { code: "ctx = self.local_attn(q, k, v, mask, ...)", nodes: ["h-attn", "h-hook"] },
+        { code: "if sp_world_size > 1:", nodes: ["h-attn"] },
+        { code: "    out = _SeqAllToAll.apply(sp_grp, ctx, 1, 2)", nodes: ["h-attn", "h-loss"] },
+        { code: "# [utils.py#L31-L63]: GatherLoss 拼回全序列", nodes: ["h-loss"] },
+      ],
+    },
+    mesh_code: {
+      label: "megatron_args.py & parallel_state.py & utils.py",
+      links: [
+        { text: "megatron_args.py#L799-L815", url: URLS.dpCalc },
+        { text: "parallel_state.py#L869-L895", url: URLS.mcoreEdp },
+        { text: "utils.py#L208-L223", url: URLS.padTo },
+      ],
+      lines: [
+        { code: "# [megatron_args.py#L799-L815]", nodes: ["mesh-dense"] },
+        { code: "dp = world_size // (tp * pp * cp)", nodes: ["mesh-dense"] },
+        { code: "# [Megatron-LM parallel_state.py#L869-L895]", nodes: ["mesh-expert"] },
+        { code: "edp = world_size // (etp * ep * pp)  # 无CP轴", nodes: ["mesh-expert"] },
+        { code: "# [megatron/utils/utils.py#L208-L223]", nodes: ["pad-align"] },
+        { code: "pad = (tp if tp_sp else 1) * cp", nodes: ["pad-align"] },
+        { code: "if fp8_blockwise: pad *= 128", nodes: ["pad-align"] },
+        { code: "if attn_backend == 'fused': pad = max(pad, 64)", nodes: ["pad-align"] },
+      ],
+    },
+    ring_code: {
+      label: "ulysses.py & zigzag_ring_attn.py",
+      links: [
+        { text: "ulysses.py#L558-L574", url: URLS.splitPacked },
+        { text: "zigzag_ring_attn.py#L86-L99", url: URLS.lseMerge },
+        { text: "utils.py#L175-L225", url: URLS.ringComm },
+      ],
+      lines: [
+        { code: "# [ulysses.py#L558-L574]: Zigzag 首尾配对", nodes: ["ring-zigzag"] },
+        { code: "chunks = sub.chunk(2 * rp, dim=dim)", nodes: ["ring-zigzag", "ring-gcd"] },
+        { code: "pair = [chunks[r], chunks[2 * rp - 1 - r]]", nodes: ["ring-zigzag"] },
+        { code: "# [zigzag_ring_attn.py#L86-L99]: LSE 合并", nodes: ["ring-lse"] },
+        { code: "diff = block_lse - lse", nodes: ["ring-lse"] },
+        { code: "sig = torch.sigmoid(diff)", nodes: ["ring-lse"] },
+        { code: "out = out - sig * (out - block_out)", nodes: ["ring-lse", "ring-local"] },
+        { code: "lse = lse - F.logsigmoid(lse - block_lse)", nodes: ["ring-lse"] },
+      ],
+    },
+  };
+
+  const FAULTS = [
+    { cat: "hard_error", combo: "tp_comm_overlap 无 sequence_parallel", target: ["m-tp", "m-args"], url: URLS.tpSpCheck, file: "megatron_args.py#L790-L794", reason: "Megatron 路径的 TP 通信重叠强依赖 TP-SP；未开 --sequence_parallel 直接报错。", fix: "开启 --sequence_parallel true 且确保 TP > 1。" },
+    { cat: "hard_error", combo: "0 < freeze_parameters_ratio < 1 + PP>1", target: ["m-pp", "m-args"], url: URLS.freezePp, file: "megatron_args.py#L414-L416", reason: "MegatronArguments.__post_init__ 明确拒绝按比例冻结与 PP>1 混用。", fix: "改为全量冻结/全参训练，或改用显式层名冻结/关闭 PP。" },
+    { cat: "hard_error", combo: "decoder_first/last_layers 但 PP==1", target: ["m-cfg", "m-pp"], url: URLS.firstLastPp, file: "megatron_args.py#L737-L740", reason: "首尾 stage 非均匀层数配置要求 pipeline_model_parallel_size > 1。", fix: "移除首尾层数参数，或调大 PP >= 2。" },
+    { cat: "hard_error", combo: "GBS 不能被 mbs × DP 整除", target: ["m-mpu", "m-args"], url: URLS.dpCalc, file: "megatron_args.py#L799-L815", reason: "DP = W//(TP×PP×CP) 不含 EP；若误按含 EP 估算 GBS，触发微批整除报错。", fix: "按 DP = W//(TP×PP×CP) 对齐 global_batch_size。" },
+    { cat: "hard_error", combo: "Megatron GRPO 开启 VPP", target: ["m-pp", "m-exp"], url: URLS.grpoVpp, file: "grpo_trainer.py#L969-L972", reason: "GRPO 计算 reference model logprob 断言 len(ref_models) == 1，当前不支持 VPP。", fix: "GRPO 任务关闭 virtual_pipeline_model_parallel_size。" },
+    { cat: "hard_error", combo: "HF 路径 rp>1 且 padding_free=False", target: ["h-gcd", "h-hook", "h-tpl"], url: URLS.ringPadReq, file: "ulysses.py#L449-L451", reason: "Zigzag _split_packed 要求 cu_seqlens 每段整除 2×rp，关 padding_free 抛 NotImplementedError。", fix: "开启 --padding_free true 并使用 FlashAttention varlen。" },
+    { cat: "hard_error", combo: "HF 路径 rp>1 使用 SDPA", target: ["h-attn", "h-gcd"], url: URLS.sdpaErr, file: "ulysses.py#L328-L347", reason: "local_sdpa_attn 在 rp_world_size > 1 时直接抛出 SDPA does not support Ring attention。", fix: "切换 --attn_impl flash_attn，或将 N 降至整除 num_kv_heads。" },
+    { cat: "hard_error", combo: "Qwen3.5 linear attention + rp>1", target: ["h-attn", "h-gcd"], url: URLS.qwenLinear, file: "models/qwen.py#L1389-L1397", reason: "Qwen3.5 线性注意力不支持派生出的 Ring 维度，源码直接抛错提示降 N。", fix: "将 --sequence_parallel_size 降为 sp_world_size（使 rp=1）。" },
+    { cat: "silent_shift", combo: "sequence_parallel=True 但 TP<=1", target: ["m-tp", "m-args"], url: URLS.tpSpCheck, file: "megatron_args.py#L790-L794", reason: "TP<=1 时源码静默把 Megatron 的 sequence_parallel 置为 False，不抛异常。", fix: "如需层内 TP-SP 须设 TP >= 2；若想走长序列切分改用 CP 或 HF SP。" },
+    { cat: "silent_shift", combo: "未开 VPP 时 overlap_p2p_comm 被关", target: ["m-pp", "m-mpu"], url: URLS.ppLayout, file: "megatron_args.py#L849-L867", reason: "无 VPP 时 ms-swift 统一关闭 overlap_p2p_comm 与 align_param_gather。", fix: "配置 VPP 或 pipeline_model_parallel_layout 后再启 P2P 重叠。" },
+    { cat: "silent_shift", combo: "Dense 模型 EP/ETP 强置 1 · CP 同步模板", target: ["m-cfg", "m-args", "h-tpl"], url: URLS.nonMoeEp, file: "model/utils.py#L64-L68", reason: "num_moe_experts is None 时 EP/ETP 被静默设为 1；CP 同步 sp_size 仅作用于模板。", fix: "确认模型为 MoE 后再配 EP；切勿将 Megatron CP 与 HF SP 混为一谈。" },
+    { cat: "boundary", combo: "mcore-bridge 独立包与纯 CPU 算术核对", target: ["m-bridge", "m-load", "m-exp"], url: URLS.patchBridge, file: "swift/megatron/init.py#L123-L130", reason: "权重融合/词表裁剪在独立包 mcore-bridge>=1.3.0；本文仅做纯 CPU 算术复算，未做 GPU 吞吐实测。", fix: "实测吞吐与显存须在安装 mcore-bridge/megatron-core 的多卡环境验证。" },
+  ];
+
+  const MESH_PRESETS = {
+    gkd_dense: {
+      label: "GKD Dense 8卡 (实仓脚本)",
+      tag: "gkd/dense.sh",
+      url: URLS.gkdEx,
+      worldSize: 8, tp: 2, pp: 2, cp: 2, ep: 1, etp: 1,
+      synthetic: false,
+    },
+    grpo_moe: {
+      label: "GRPO MoE 8卡 (实仓脚本)",
+      tag: "grpo/moe_colocate_lora.sh",
+      url: URLS.grpoMoeEx,
+      worldSize: 8, tp: 2, pp: 2, cp: 2, ep: 4, etp: 1,
+      synthetic: false,
+    },
+    moe_16: {
+      label: "MoE 16卡 (示意数据)",
+      tag: "示意数据 · DP=2, EDP=2",
+      url: URLS.mcoreEdp,
+      worldSize: 16, tp: 2, pp: 2, cp: 2, ep: 4, etp: 1,
+      synthetic: true,
+    },
+  };
+
+  function gcd(a, b) {
+    let x = Math.abs(Math.trunc(a));
+    let y = Math.abs(Math.trunc(b));
+    while (y !== 0) {
+      const t = x % y;
+      x = y;
+      y = t;
+    }
+    return x || 1;
+  }
+
+  function computeMegatronGrids(worldSize, tp, pp, cp, ep, etp) {
+    const denseDenom = tp * pp * cp;
+    const expertDenom = etp * ep * pp;
+    const naiveDenom = tp * pp * cp * ep;
+    const dpValid = worldSize % denseDenom === 0;
+    const edpValid = worldSize % expertDenom === 0;
+    const dp = dpValid ? worldSize / denseDenom : 0;
+    const edp = edpValid ? worldSize / expertDenom : 0;
+    const naiveDp = worldSize / naiveDenom;
+
+    const ranks = [];
+    for (let r = 0; r < worldSize; r++) {
+      const tpIdx = r % tp;
+      const cpIdx = Math.floor(r / tp) % cp;
+      const dpIdx = Math.floor(r / (tp * cp)) % Math.max(1, dp);
+      const ppIdx = Math.floor(r / (tp * cp * Math.max(1, dp))) % pp;
+
+      const etpIdx = r % etp;
+      const epIdx = Math.floor(r / etp) % ep;
+      const edpIdx = Math.floor(r / (etp * ep)) % Math.max(1, edp);
+      const eppIdx = Math.floor(r / (etp * ep * Math.max(1, edp))) % pp;
+
+      ranks.push({
+        rank: r,
+        tpIdx, cpIdx, dpIdx, ppIdx,
+        etpIdx, epIdx, edpIdx, eppIdx,
+      });
+    }
+
+    for (const rk of ranks) {
+      rk.tpGroup = ranks.filter((o) => o.ppIdx === rk.ppIdx && o.dpIdx === rk.dpIdx && o.cpIdx === rk.cpIdx).map((o) => o.rank);
+      rk.cpGroup = ranks.filter((o) => o.ppIdx === rk.ppIdx && o.dpIdx === rk.dpIdx && o.tpIdx === rk.tpIdx).map((o) => o.rank);
+      rk.ppGroup = ranks.filter((o) => o.dpIdx === rk.dpIdx && o.cpIdx === rk.cpIdx && o.tpIdx === rk.tpIdx).map((o) => o.rank);
+      rk.epGroup = ranks.filter((o) => o.eppIdx === rk.eppIdx && o.edpIdx === rk.edpIdx && o.etpIdx === rk.etpIdx).map((o) => o.rank);
+    }
+
+    return { worldSize, tp, pp, cp, ep, etp, dp, edp, dpValid, edpValid, naiveDp, ranks };
+  }
+
+  function computeMegatronPaddingTo(tp, tpSp, cp, precMode, attnBackend) {
+    let pad = (tpSp ? tp : 1) * cp;
+    if (precMode === "fp8_blockwise") pad *= 128;
+    else if (precMode === "fp8_fp4") pad *= 16;
+    if (attnBackend === "fused" && pad < 64) pad = 64;
+    return pad;
+  }
+
+  function computeGcdSplit(numQHeads, numKvHeads, spSize) {
+    const sp = gcd(numKvHeads, spSize);
+    const rp = Math.floor(spSize / sp);
+    const padMultiple = rp > 1 ? spSize * 2 : sp;
+    const zigzagChunks = rp > 1 ? 2 * rp : 1;
+    const spNaiveQ = gcd(numQHeads, spSize);
+    const rpNaiveQ = Math.floor(spSize / spNaiveQ);
+    const a2aPerLayer = sp > 1 ? 4 : 0;
+    const ringRounds = Math.max(0, rp - 1);
+    const axolotlRingRounds = Math.max(0, spSize - 1);
+    return {
+      numQHeads, numKvHeads, spSize,
+      sp, rp, padMultiple, zigzagChunks,
+      spNaiveQ, rpNaiveQ,
+      gqaShifted: sp !== spNaiveQ,
+      a2aPerLayer, ringRounds, axolotlRingRounds,
+    };
+  }
+
+  function computeZigzagPlan(rp) {
+    const assignment = [];
+    const schedule = [];
+    for (let r = 0; r < rp; r++) {
+      assignment.push(rp > 1 ? [r, 2 * rp - 1 - r] : [0]);
+      const ops = [];
+      for (let step = 0; step < rp; step++) {
+        if (step === 0) ops.push({ kind: "causal", label: "Q×KV_loc", full: "q_all × kv_local (causal)" });
+        else if (step <= r) ops.push({ kind: "front", label: "Q×KV_前半", full: "q_all × kv_front (noncausal)" });
+        else ops.push({ kind: "tail", label: "Q_后半×KV", full: "q_tail × kv_all (noncausal)" });
+      }
+      schedule.push(ops);
+    }
+    const naiveImbalance = rp > 1 ? (2 * rp) / (rp + 1) : 1;
+    return { rp, assignment, schedule, naiveImbalance };
+  }
+
+  const ARTICLE_SPEC = {
+    title: "ms-swift MCore Bridge 与多维并行",
+    commit: "637e8daff7fa787fed005c00e3bd8446758eea77",
+    views: ["dual", "mesh", "ring", "guard"],
+    URLS,
+    DUAL_NODES,
+    STEPS,
+    SNIPPETS,
+    FAULTS,
+    MESH_PRESETS,
+  };
+
+  globalThis.__VISUAL_MODEL__ = {
+    ARTICLE_SPEC,
+    VIEWS: ARTICLE_SPEC.views,
+    URLS,
+    DUAL_NODES,
+    STEPS,
+    SNIPPETS,
+    FAULTS,
+    MESH_PRESETS,
+    gcd,
+    computeMegatronGrids,
+    computeMegatronPaddingTo,
+    computeGcdSplit,
+    computeZigzagPlan,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "dual",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    preset: "grpo_moe",
+    rank: 0,
+    tpSp: true,
+    prec: "bf16",
+    attnBackend: "flash",
+    rawLen: 4101,
+    numQ: 32,
+    numKv: 2,
+    spN: 8,
+    faultIdx: 0,
+    tips: new Map(),
+    drawerMap: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (ARTICLE_SPEC.views.includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (Object.prototype.hasOwnProperty.call(MESH_PRESETS, q.get("preset"))) state.preset = q.get("preset");
+    if (q.has("rank")) state.rank = Math.max(0, Number(q.get("rank")) || 0);
+    if (q.has("tpsp")) state.tpSp = q.get("tpsp") !== "0";
+    if (["bf16", "fp8_fp4", "fp8_blockwise"].includes(q.get("prec"))) state.prec = q.get("prec");
+    if (["flash", "fused"].includes(q.get("attn"))) state.attnBackend = q.get("attn");
+    if ([32, 4, 2].includes(Number(q.get("kv")))) state.numKv = Number(q.get("kv"));
+    if ([7, 8, 12, 16, 24, 32, 48].includes(Number(q.get("n")))) state.spN = Number(q.get("n"));
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* offline file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function regDrawer(id, payload) {
+    state.drawerMap.set(id, payload);
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "跳转对应视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>建议：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2400);
+    render();
+  }
+
+  function renderCodeBox(sn, hlList) {
+    const hlSet = new Set(hlList || []);
+    const linkHtml = (sn.links || []).map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.text)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>${esc(sn.label)}</span>
+          <span class="code-links">${linkHtml}</span>
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderDualSvg(activeList, contextList, edgeList, faultMode) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edges = [
+      { id: "e-args-patch", d: "M 182 74 L 198 74" },
+      { id: "e-patch-cfg", d: "M 350 74 L 366 74" },
+      { id: "e-cfg-mpu", d: "M 518 74 L 534 74" },
+      { id: "e-mpu-bridge", d: "M 686 74 L 702 74" },
+      { id: "e-bridge-load", d: "M 780 102 L 780 140 L 108 140 L 108 166" },
+      { id: "e-mpu-tp", d: "M 672 102 L 672 154 L 276 154 L 276 166" },
+      { id: "e-load-tp", d: "M 182 203 L 198 203" },
+      { id: "e-tp-pp", d: "M 350 203 L 366 203" },
+      { id: "e-pp-cp", d: "M 518 203 L 534 203" },
+      { id: "e-cp-exp", d: "M 686 203 L 702 203" },
+      { id: "e-sparg-gcd", d: "M 182 363 L 198 363" },
+      { id: "e-gcd-hook", d: "M 350 363 L 366 363" },
+      { id: "e-hook-attn", d: "M 518 363 L 534 363" },
+      { id: "e-attn-loss", d: "M 686 363 L 702 363" },
+      { id: "e-args-tpl", d: "M 34 74 L 20 74 L 20 461 L 30 461" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? (faultMode ? "#91381E" : "#B5765C") : "#849D87";
+      const mId = on ? (faultMode ? "arr-rust" : "arr-on") : "arr-dim";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 1.8}" opacity="${on ? 1 : (faultMode ? 0.18 : 0.34)}" class="${on ? "flow-line" : ""}" marker-end="url(#${mId})"/>`;
+    }).join("");
+
+    const badBugs = (state.bad && !faultMode) ? [
+      { x: 34, y: 108, w: 148, txt: "仅同步模板·非HF SP" },
+      { x: 538, y: 108, w: 120, txt: "DP分母不含EP" },
+      { x: 538, y: 242, w: 148, txt: "漏CP归约致梯度失真" },
+      { x: 202, y: 406, w: 148, txt: "按Q头算高估GQA sp" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="18" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 12.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = DUAL_NODES.map((n) => {
+      const col = (faultMode && activeSet.has(n.id)) ? PAL.rust : PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet) + (faultMode && activeSet.has(n.id) ? " fault-pulse" : "");
+      const tkey = regTip(`dn_${n.id}`, n.label, [["归属", n.path], ["实现边界", n.impl], ["源码", n.file]]);
+      regDrawer(n.id, {
+        title: n.label,
+        kv: [["路径归属", n.path], ["实现状态", n.impl], ["核心符号", n.micro], ["定位", n.file]],
+        text: n.detail,
+        url: n.url,
+        file: n.file,
+        drillView: n.drillView,
+        drillLabel: n.drillLabel,
+      });
+      const y1 = n.h <= 48 ? n.y + 19 : (n.h <= 58 ? n.y + 23 : n.y + 27);
+      const y2 = n.h <= 48 ? n.y + 35 : (n.h <= 58 ? n.y + 41 : n.y + 47);
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.5 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${y1}" text-anchor="middle" font-size="11.4" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${y2}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 508" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-rust" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="264" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="34" y="30" font-size="11.5" font-weight="700" fill="#172B1C">Megatron 路径 · megatron sft / rlhf / export（控制面胶水 → 外部 mcore-bridge / Megatron-Core）</text>
+
+        <rect x="10" y="288" width="860" height="210" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="34" y="308" font-size="11.5" font-weight="700" fill="#0C1E11">HF 路径 · swift sft / rlhf（swift/sequence_parallel 自研 Ulysses + Zigzag Ring）</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBugs}
+      </svg>
+    `;
+  }
+
+  function renderDualView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust mute-hide">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderDualSvg(st.active, st.context, st.edges, false);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-text").textContent = st.summary;
+    document.getElementById("summary-chip").textContent = st.chip;
+
+    const sn = SNIPPETS[st.snippet];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>双轨分步剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10.2px;font-weight:400">悬停联亮节点</span>
+        </div>
+        <div class="rc-body">${renderCodeBox(sn, st.hl)}</div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderMeshView() {
+    const pre = MESH_PRESETS[state.preset];
+    const g = computeMegatronGrids(pre.worldSize, pre.tp, pre.pp, pre.cp, pre.ep, pre.etp);
+    const sel = g.ranks[Math.min(state.rank, g.ranks.length - 1)];
+    const padTo = computeMegatronPaddingTo(pre.tp, state.tpSp, pre.cp, state.prec, state.attnBackend);
+    const paddedLen = Math.ceil(state.rawLen / padTo) * padTo;
+    const padOverhead = paddedLen - state.rawLen;
+
+    document.getElementById("canvas-l0").textContent = "密集 DP 不含 EP，专家 EDP 独立且不含 CP";
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">DP=${g.dp} (TP·PP·CP=${pre.tp * pre.pp * pre.cp})</span>`,
+      `<span class="badge terra">EDP=${g.edp} (ETP·EP·PP=${pre.etp * pre.ep * pre.pp})</span>`,
+      `<span class="badge slate">pad_to=${padTo}</span>`,
+      pre.synthetic ? `<span class="badge lavender">示意数据</span>` : `<span class="badge">${esc(pre.tag)}</span>`,
+    ].join("");
+    document.getElementById("summary-text").textContent = `结论：${pre.label} 下 DP=${g.dp}、EDP=${g.edp} 均合法；按当前对齐规则 pad_to=${padTo}，序列 ${state.rawLen} 补齐到 ${paddedLen}（+${padOverhead}）。`;
+    document.getElementById("summary-chip").textContent = `DP=${g.dp} | EDP=${g.edp} | pad_to=${padTo}`;
+
+    regDrawer("mesh-dense", {
+      title: "密集并行网格（DP = W // (TP×PP×CP)）",
+      kv: [["配置", `W=${pre.worldSize}, TP=${pre.tp}, PP=${pre.pp}, CP=${pre.cp}`], ["焦点 Rank", `R${sel.rank}`], ["TP 组", `[${sel.tpGroup.join(",")}]`], ["CP 组", `[${sel.cpGroup.join(",")}]`], ["来源", pre.tag]],
+      text: "MegatronArguments._init_distributed 按 W // (TP × PP × CP) 计算 data_parallel_size，EP 不参与除法；随后据此校验 global_batch_size 整除与 num_microbatches。",
+      url: URLS.dpCalc,
+      file: "megatron_args.py#L799-L815",
+    });
+    regDrawer("mesh-expert", {
+      title: "专家并行网格（EDP = W // (ETP×EP×PP)）",
+      kv: [["配置", `W=${pre.worldSize}, ETP=${pre.etp}, EP=${pre.ep}, PP=${pre.pp}`], ["焦点 Rank", `R${sel.rank}`], ["EP 组", `[${sel.epGroup.join(",")}]`], ["EDP 大小", `${g.edp}`]],
+      text: "Megatron-Core 为 MoE 专家层独立构建专家网格，不含 CP 轴。因此在 grpo/moe_colocate_lora.sh 中 W=8, TP=2, PP=2, CP=2, EP=4 是完全合法的（DP=1, EDP=1）。",
+      url: URLS.mcoreEdp,
+      file: "Megatron-LM parallel_state.py#L869-L895",
+    });
+    regDrawer("bridge-qkv", {
+      title: "MCore Bridge · QKV / MLP 权重融合",
+      kv: [["实现归属", "独立包 mcore-bridge>=1.3.0"], ["Attention", "q/k/v_proj → linear_qkv (Col)"], ["MLP", "gate/up → linear_fc1; down → fc2 (Row)"]],
+      text: "HF 权重按分离投影存储，mcore-bridge 在加载时融合为 Megatron-Core 布局并按 TP 切分，保存时反向拆分回 HF 名称。",
+      url: URLS.bridgeDoc,
+      file: "Mcore-Bridge.md#L1-L16",
+    });
+    regDrawer("bridge-moe", {
+      title: "MCore Bridge · MoE 专家聚合与非 MoE 兜底",
+      kv: [["HF 布局", "experts.{i}.gate_proj 分散"], ["MCore 布局", "按专家维聚合 + EP/ETP 切分"], ["Dense 兜底", "num_moe_experts is None → EP=ETP=1"]],
+      text: "ms-swift 在 get_mcore_model_config 中对 Dense 模型强置 EP=1、ETP=1；MoE 模型的专家聚合与分组切分由 mcore-bridge 执行。",
+      url: URLS.nonMoeEp,
+      file: "megatron/model/utils.py#L64-L68",
+    });
+    regDrawer("bridge-vocab", {
+      title: "MCore Bridge · 词表对齐与 LoRA",
+      kv: [["词表对齐", "TP × make_vocab_size_divisible_by"], ["保存裁剪", "裁回 true_vocab_size"], ["LoRA 入口", "peft_format=True / LoraParallelLinear"]],
+      text: "Megatron 要求词表可被 TP 整除，加载补齐、保存裁回；LoRA A/B 增量权重在 TP/EP 下与全量切法不同，由 mcore-bridge 统一转换。",
+      url: URLS.prepModel,
+      file: "megatron/trainers/base.py#L184-L201",
+    });
+    regDrawer("pad-align", {
+      title: "序列长度对齐 · get_padding_to()",
+      kv: [["当前倍数", `pad_to = ${padTo}`], ["公式", "(TP-SP?TP:1)×CP×精度因子"], ["fused 兜底", "attention_backend=='fused' 时 >=64"]],
+      text: "改动 TP-SP、CP、FP8/FP4 或 attention_backend 都会联动改变批次 padding 倍数，避免内核对齐失败。",
+      url: URLS.padTo,
+      file: "megatron/utils/utils.py#L208-L223",
+    });
+
+    const cols = 4;
+    const rows = Math.ceil(g.worldSize / cols);
+    const cw = 92, ch = rows <= 2 ? 52 : 30, gx = 8, gy = rows <= 2 ? 10 : 6;
+    const denseCells = g.ranks.map((rk) => {
+      const x = 24 + (rk.rank % cols) * (cw + gx);
+      const y = 44 + Math.floor(rk.rank / cols) * (ch + gy);
+      const isSel = rk.rank === sel.rank;
+      const inTp = sel.tpGroup.includes(rk.rank);
+      const inCp = sel.cpGroup.includes(rk.rank);
+      const inPp = sel.ppGroup.includes(rk.rank);
+      let fill = "#EBECE4", stroke = "#D9DFD2", tc = "#172B1C", sc = "#4D6552";
+      if (isSel) { fill = "#B5765C"; stroke = "#7A4C3A"; tc = "#FFFFFF"; sc = "#F8ECE6"; }
+      else if (inTp) { fill = "#768C98"; stroke = "#5C717D"; tc = "#FFFFFF"; sc = "#EAF0F2"; }
+      else if (inCp) { fill = "#E8D5CB"; stroke = "#B5765C"; tc = "#172B1C"; sc = "#7D4B37"; }
+      else if (inPp) { fill = "#778F7A"; stroke = "#617764"; tc = "#FFFFFF"; sc = "#EDF2EE"; }
+      const tag = [inTp ? "TP" : "", inCp ? "CP" : "", inPp ? "PP" : ""].filter(Boolean).join("·");
+      const tk = regTip(`md_${rk.rank}`, `Dense R${rk.rank}`, [["PP/DP/CP/TP", `${rk.ppIdx}/${rk.dpIdx}/${rk.cpIdx}/${rk.tpIdx}`], ["TP组", `[${rk.tpGroup.join(",")}]`], ["CP组", `[${rk.cpGroup.join(",")}]`]]);
+      return `
+        <g class="fx-node fx-active" data-rank="${rk.rank}" data-tip="${tk}">
+          <rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.4 : 1.3}"/>
+          <text x="${x + 7}" y="${y + (rows <= 2 ? 17 : 13)}" font-size="${rows <= 2 ? 11 : 9.6}" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">R${rk.rank}</text>
+          <text x="${x + cw - 6}" y="${y + (rows <= 2 ? 17 : 13)}" text-anchor="end" font-size="8.5" font-family="ui-monospace, monospace" fill="${sc}">p${rk.ppIdx}c${rk.cpIdx}t${rk.tpIdx}</text>
+          <text x="${x + 7}" y="${y + ch - (rows <= 2 ? 8 : 5)}" font-size="8.8" font-weight="700" fill="${sc}">${tag || `DP${rk.dpIdx}`}</text>
+        </g>
+      `;
+    }).join("");
+
+    const expertCells = g.ranks.map((rk) => {
+      const x = 462 + (rk.rank % cols) * (cw + gx);
+      const y = 44 + Math.floor(rk.rank / cols) * (ch + gy);
+      const isSel = rk.rank === sel.rank;
+      const inEp = sel.epGroup.includes(rk.rank);
+      let fill = "#EBECE4", stroke = "#D9DFD2", tc = "#172B1C", sc = "#4D6552";
+      if (isSel) { fill = "#B5765C"; stroke = "#7A4C3A"; tc = "#FFFFFF"; sc = "#F8ECE6"; }
+      else if (inEp) { fill = "#778F7A"; stroke = "#617764"; tc = "#FFFFFF"; sc = "#EDF2EE"; }
+      const tk = regTip(`me_${rk.rank}`, `Expert R${rk.rank}`, [["PP/EDP/EP/ETP", `${rk.eppIdx}/${rk.edpIdx}/${rk.epIdx}/${rk.etpIdx}`], ["EP组", `[${rk.epGroup.join(",")}]`], ["CP轴", "不含"]]);
+      return `
+        <g class="fx-node fx-active" data-rank="${rk.rank}" data-tip="${tk}">
+          <rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.4 : 1.3}"/>
+          <text x="${x + 7}" y="${y + (rows <= 2 ? 17 : 13)}" font-size="${rows <= 2 ? 11 : 9.6}" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">R${rk.rank}</text>
+          <text x="${x + cw - 6}" y="${y + (rows <= 2 ? 17 : 13)}" text-anchor="end" font-size="8.5" font-family="ui-monospace, monospace" fill="${sc}">p${rk.eppIdx}e${rk.epIdx}</text>
+          <text x="${x + 7}" y="${y + ch - (rows <= 2 ? 8 : 5)}" font-size="8.8" font-weight="700" fill="${sc}">${isSel ? "焦点·EP" : (inEp ? "同EP组" : `EDP${rk.edpIdx}`)}</text>
+        </g>
+      `;
+    }).join("");
+
+    const badMeshBanner = state.bad ? `
+      <g class="fault-pulse">
+        <rect x="24" y="196" width="832" height="24" rx="5" fill="#91381E"/>
+        <text x="440" y="212" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">误算对照：若把 EP 乘进 DP 分母 → W/(TP×PP×CP×EP) = ${pre.worldSize}/${pre.tp * pre.pp * pre.cp * pre.ep} = ${g.naiveDp.toFixed(2)}（${g.naiveDp < 1 ? "误判非法，实仓 GRPO 8卡实际合法运行" : "低估真实 DP"}）</text>
+      </g>
+    ` : "";
+
+    const rawRatio = Math.min(1, state.rawLen / paddedLen);
+    const barW = 282;
+    const padBarW = padOverhead > 0 ? Math.max(4, barW - Math.max(24, Math.round(barW * rawRatio))) : 0;
+    const rawBarW = Math.max(24, barW - padBarW);
+
+    const svg = `
+      <svg viewBox="0 0 880 478" xmlns="http://www.w3.org/2000/svg">
+        <g class="fx-node fx-active" data-node-id="mesh-dense" data-tip="${regTip("box_d", "密集并行网格", [["公式", "W // (TP×PP×CP)"], ["当前 DP", String(g.dp)], ["点击", "查看源码抽屉"]])}">
+          <rect x="10" y="10" width="424" height="220" rx="10" fill="#E7EAE1" stroke="#829C84" stroke-width="1.5"/>
+          <text x="24" y="30" font-size="11.5" font-weight="700" fill="#172B1C">密集网格 · DP = ${pre.worldSize}/(${pre.tp}×${pre.pp}×${pre.cp}) = ${g.dp}（点击卡号切焦点）</text>
+        </g>
+        ${denseCells}
+
+        <g class="fx-node fx-active" data-node-id="mesh-expert" data-tip="${regTip("box_e", "专家并行网格", [["公式", "W // (ETP×EP×PP)"], ["当前 EDP", String(g.edp)], ["关键差异", "不含 CP 轴"]])}">
+          <rect x="446" y="10" width="424" height="220" rx="10" fill="#E5E7DE" stroke="#B5765C" stroke-width="1.5"/>
+          <text x="462" y="30" font-size="11.5" font-weight="700" fill="#0C1E11">专家网格 · EDP = ${pre.worldSize}/(${pre.etp}×${pre.ep}×${pre.pp}) = ${g.edp}（独立建组·无CP）</text>
+        </g>
+        ${expertCells}
+        ${badMeshBanner}
+
+        <rect x="10" y="244" width="528" height="224" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="266" font-size="11.5" font-weight="700" fill="#172B1C">MCore Bridge 权重布局映射（独立包 mcore-bridge>=1.3.0）</text>
+
+        <g class="fx-node fx-active" data-node-id="bridge-qkv" data-tip="${regTip("bq", "QKV / MLP 融合", [["Attn", "q/k/v → linear_qkv"], ["MLP", "gate/up → fc1; down → fc2"]])}">
+          <rect x="24" y="280" width="500" height="52" rx="7" fill="#EBECE4" stroke="#768C98" stroke-width="1.4"/>
+          <text x="36" y="300" font-size="11" font-weight="700" fill="#172B1C">Attention / MLP 融合</text>
+          <text x="36" y="318" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">q/k/v_proj → linear_qkv (Col)  |  gate/up → linear_fc1 (Col)</text>
+          <rect x="448" y="293" width="66" height="24" rx="5" fill="#768C98"/>
+          <text x="481" y="309" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">TP=${pre.tp}</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="bridge-moe" data-tip="${regTip("bm", "MoE 专家聚合", [["EP/ETP", `EP=${pre.ep}, ETP=${pre.etp}`], ["Dense兜底", "无MoE强置1"]])}">
+          <rect x="24" y="342" width="500" height="52" rx="7" fill="#EBECE4" stroke="#778F7A" stroke-width="1.4"/>
+          <text x="36" y="362" font-size="11" font-weight="700" fill="#172B1C">MoE 专家维聚合</text>
+          <text x="36" y="380" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">experts.{i}.* → 专家维聚合 (非MoE强置 EP=ETP=1)</text>
+          <rect x="448" y="355" width="66" height="24" rx="5" fill="#778F7A"/>
+          <text x="481" y="371" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">EP=${pre.ep}</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="bridge-vocab" data-tip="${regTip("bv", "词表与 LoRA", [["词表", "对齐 TP×divisible_by"], ["LoRA", "peft_format=True"]])}">
+          <rect x="24" y="404" width="500" height="52" rx="7" fill="#EBECE4" stroke="#9489A6" stroke-width="1.4" stroke-dasharray="4 3"/>
+          <text x="36" y="424" font-size="11" font-weight="700" fill="#2A2433">词表对齐 &amp; LoRA / PP 分段</text>
+          <text x="36" y="442" font-size="9.8" font-family="ui-monospace, monospace" fill="#5E556B">true_vocab ↔ TP×div_by · decoder_first/last · LoraParallelLinear</text>
+          <rect x="448" y="417" width="66" height="24" rx="5" fill="#9489A6"/>
+          <text x="481" y="433" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">PP=${pre.pp}</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="pad-align" data-tip="${regTip("pa", "get_padding_to", [["当前倍数", String(padTo)], ["原始→对齐", `${state.rawLen} → ${paddedLen}`]])}">
+          <rect x="552" y="244" width="318" height="224" rx="10" fill="#E4E8DE" stroke="#B5765C" stroke-width="1.5"/>
+          <text x="568" y="266" font-size="11.5" font-weight="700" fill="#0C1E11">序列对齐 · get_padding_to()</text>
+          <text x="568" y="294" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">TP-SP(${state.tpSp ? pre.tp : 1}) × CP(${pre.cp}) × 精度(${state.prec === "fp8_blockwise" ? 128 : (state.prec === "fp8_fp4" ? 16 : 1)})</text>
+          <text x="568" y="314" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">attn=${state.attnBackend} ${state.attnBackend === "fused" ? "→ min 64" : ""}</text>
+
+          <rect x="568" y="330" width="286" height="36" rx="7" fill="#B5765C"/>
+          <text x="711" y="353" text-anchor="middle" font-size="13.5" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">padding_to = ${padTo}</text>
+
+          <text x="568" y="392" font-size="10.5" font-weight="700" fill="#172B1C">示意长度 S_raw=${state.rawLen} → S_pad=${paddedLen} (+${padOverhead})</text>
+          <rect x="568" y="402" width="${barW}" height="22" rx="5" fill="#D9DFD2"/>
+          <rect x="568" y="402" width="${rawBarW}" height="22" rx="5" fill="#778F7A"/>
+          ${padBarW > 0 ? `<rect x="${568 + rawBarW}" y="402" width="${padBarW}" height="22" rx="${padBarW <= 6 ? 2 : 4}" fill="#91381E"/>` : ""}
+          <text x="576" y="417" font-size="9.5" font-weight="700" fill="#FFFFFF">有效 ${state.rawLen}</text>
+          <text x="568" y="446" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">焦点 R${sel.rank}: TP=[${sel.tpGroup.join(",")}] CP=[${sel.cpGroup.join(",")}] EP=[${sel.epGroup.join(",")}]</text>
+        </g>
+      </svg>
+    `;
+
+    document.getElementById("canvas-stage").innerHTML = svg;
+    document.getElementById("canvas-extra").innerHTML = "";
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>并行拓扑预设</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            ${Object.entries(MESH_PRESETS).map(([k, v]) => `<button class="mini-btn slate ${state.preset === k ? "active" : ""}" data-pre="${k}">${esc(v.label)}</button>`).join("")}
+          </div>
+          <div class="stat-strip mute-hide">
+            <span>实仓来源：<a href="${esc(pre.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--rust);font-weight:700">${esc(pre.tag)} ↗</a></span>
+            <span class="stat-kv">DP=${g.dp} · EDP=${g.edp}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>序列对齐联动器 (get_padding_to)</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>TP-SP (--sequence_parallel) <span>${state.tpSp ? "ON" : "OFF"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.tpSp ? "active" : ""}" data-tpsp="1">开启 TP-SP</button>
+              <button class="mini-btn ${!state.tpSp ? "active" : ""}" data-tpsp="0">关闭 TP-SP</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>精度模式 <span>${state.prec}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.prec === "bf16" ? "active" : ""}" data-prec="bf16">BF16 (×1)</button>
+              <button class="mini-btn terra ${state.prec === "fp8_fp4" ? "active" : ""}" data-prec="fp8_fp4">FP8/FP4 (×16)</button>
+              <button class="mini-btn rust ${state.prec === "fp8_blockwise" ? "active" : ""}" data-prec="fp8_blockwise">BlockFP8 (×128)</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>Attention Backend <span>${state.attnBackend}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.attnBackend === "flash" ? "active" : ""}" data-attn="flash">flash</button>
+              <button class="mini-btn terra ${state.attnBackend === "fused" ? "active" : ""}" data-attn="fused">fused (min 64)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <div class="rc-header sage"><span>双网格与对齐源码</span></div>
+        <div class="rc-body">${renderCodeBox(SNIPPETS.mesh_code, [2, 4, 6])}</div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-rank]").forEach((el) => el.addEventListener("click", (ev) => { ev.stopPropagation(); state.rank = Number(el.getAttribute("data-rank")); render(); }));
+    document.querySelectorAll("[data-pre]").forEach((b) => b.addEventListener("click", () => { state.preset = b.getAttribute("data-pre"); state.rank = 0; render(); }));
+    document.querySelectorAll("[data-tpsp]").forEach((b) => b.addEventListener("click", () => { state.tpSp = b.getAttribute("data-tpsp") === "1"; render(); }));
+    document.querySelectorAll("[data-prec]").forEach((b) => b.addEventListener("click", () => { state.prec = b.getAttribute("data-prec"); render(); }));
+    document.querySelectorAll("[data-attn]").forEach((b) => b.addEventListener("click", () => { state.attnBackend = b.getAttribute("data-attn"); render(); }));
+  }
+
+  function renderRingView() {
+    const spm = computeGcdSplit(state.numQ, state.numKv, state.spN);
+    const zp = computeZigzagPlan(spm.rp);
+
+    document.getElementById("canvas-l0").textContent = `N=${spm.spSize}, num_kv=${spm.numKvHeads} → sp=${spm.sp} (Ulysses), rp=${spm.rp} (Ring)`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge terra">sp=${spm.sp} / rp=${spm.rp}</span>`,
+      `<span class="badge sage">pad_to=${spm.padMultiple}</span>`,
+      `<span class="badge slate">A2A=${spm.a2aPerLayer}/层 · Ring=${spm.ringRounds}轮</span>`,
+      spm.gqaShifted ? `<span class="badge rust">GQA压低sp (${spm.spNaiveQ}→${spm.sp})</span>` : "",
+    ].join("");
+    document.getElementById("summary-text").textContent = `结论：GQA 优先读 num_kv_heads=${spm.numKvHeads}，N=${spm.spSize} 拆出 sp=${spm.sp}、rp=${spm.rp}；每层 ${spm.a2aPerLayer} 次 All-to-All + ${spm.ringRounds} 轮 Ring P2P（纯 Ring 为 ${spm.axolotlRingRounds} 轮）。`;
+    document.getElementById("summary-chip").textContent = `sp=${spm.sp} · rp=${spm.rp} · A2A=${spm.a2aPerLayer} · Ring=${spm.ringRounds} vs ${spm.axolotlRingRounds}`;
+
+    regDrawer("ring-gcd", {
+      title: "GCD 分解 · 优先读 num_key_value_heads",
+      kv: [["num_q / num_kv", `${spm.numQHeads} / ${spm.numKvHeads}`], ["sp_size (N)", `${spm.spSize}`], ["真实 sp / rp", `${spm.sp} / ${spm.rp}`], ["按Q头误算", `${spm.spNaiveQ} / ${spm.rpNaiveQ}`], ["pad_multiple", `${spm.padMultiple}`]],
+      text: "SequenceParallel.prepare 优先读取 num_key_value_heads，使 sp = gcd(num_kv, N) 保证 KV 头整除，余因子 rp = N//sp 交给 Ring；本地 codes/gcd_split_check.py 已纯 CPU 复算。",
+      url: URLS.gqaHeads,
+      file: "sequence_parallel/ulysses.py#L419-L423",
+    });
+    regDrawer("ring-local", {
+      title: "DistributedAttention · 先 Ulysses 后 Ring",
+      kv: [["输入形状", `[B, S/${spm.spSize}, ${spm.numQHeads}, D]`], ["Ulysses后", `[B, S/${spm.rp}, ${spm.numQHeads / spm.sp}, D]`], ["All-to-All", `每层 ${spm.a2aPerLayer} 次`], ["Ring 轮转", `${spm.ringRounds} 轮 P2P`]],
+      text: "Q/K/V 各做一次 _SeqAllToAll (scatter=2, gather=1) 换维，执行本地/Ring FlashAttention 后再对输出做一次反向 All-to-All。",
+      url: URLS.distAttn,
+      file: "sequence_parallel/ulysses.py#L118-L155",
+    });
+    regDrawer("ring-zigzag", {
+      title: "Zigzag 2×rp 首尾配对与因果调度",
+      kv: [["rp 维度", `${spm.rp}`], ["切块数", `${spm.zigzagChunks} 块`], ["R0 持有", `[${zp.assignment[0].join(",")}]`], ["连续切不均率", `2*rp/(rp+1) = ${zp.naiveImbalance.toFixed(2)}× (max/mean 示意)`], ["硬约束", "rp>1 必须 padding_free=True"]],
+      text: "每个 packed 子序列切 2×rp 份，rank r 取 [r, 2*rp-1-r]。Step 0 做 causal，step <= rank 算 q_all × kv_front，step > rank 算 q_tail × kv_all，消除连续切片的因果气泡（无 zigzag 时 max/mean 示意不均率为 2*rp/(rp+1)）。",
+      url: URLS.ringFwd,
+      file: "zigzag_ring_attn.py#L305-L385",
+    });
+    regDrawer("ring-lse", {
+      title: "数值稳定 LSE 合并与 RingComm",
+      kv: [["合并公式", "sig = sigmoid(block_lse - lse)"], ["LSE 更新", "lse - logsigmoid(lse - block_lse)"], ["通信原语", "batch_isend_irecv (K/V 批处理)"], ["连续切示意", `max/mean = 2*rp/(rp+1) = ${zp.naiveImbalance.toFixed(2)}×`]],
+      text: "不同 KV 块的 softmax 必须按 logsumexp 重归一化；源码用 sigmoid/logsigmoid 避免 exp 溢出。反向需两轮重算与另一组 RingComm 轮转 dK/dV。",
+      url: URLS.lseMerge,
+      file: "zigzag_ring_attn.py#L86-L99",
+    });
+    regDrawer("cmp-swift", {
+      title: "ms-swift HF 路径：Ulysses + Ring 混合",
+      kv: [["sp / rp", `${spm.sp} / ${spm.rp}`], ["通信轮次", `${spm.a2aPerLayer}×A2A + ${spm.ringRounds}×P2P`], ["均衡策略", "2×rp Zigzag + 分 step causal"], ["口径说明", "机制拓扑对照，非实测吞吐"]],
+      text: "当 num_kv_heads 与 N 有较大公因子时压低 Ring 轮数；若互质则自动退化为纯 Ring（sp=1, rp=N）。",
+      url: URLS.gcdMesh,
+      file: "sequence_parallel/ulysses.py#L719-L748",
+    });
+    regDrawer("cmp-axolotl", {
+      title: "对照：Axolotl 纯 Ring CP 机制",
+      kv: [["并行度", `CP = ${spm.spSize}`], ["通信轮次", `0×A2A + ${spm.axolotlRingRounds}×P2P`], ["头数约束", "无 KV 头整除约束"], ["口径说明", "机制拓扑对照，非实测吞吐"]],
+      text: "Axolotl 直接按 CP 切序列，通过 hook 挂载纯 Ring；大 CP 下 P2P 轮次随 N 线性增长，但集成路径更单一且不受 KV 头数整除约束。",
+      url: URLS.ringComm,
+      file: "sequence_parallel/utils.py#L175-L225",
+    });
+
+    const showRows = Math.min(spm.rp, 4);
+    const showSteps = Math.min(spm.rp, 4);
+    const cellW = spm.rp === 1 ? 392 : Math.floor((392 - 6 * (showSteps - 1)) / showSteps);
+    const cellH = showRows <= 2 ? 32 : 24;
+    const isNaiveBad = state.bad && spm.rp > 1;
+    const ganttRows = [];
+    for (let i = 0; i < showRows; i++) {
+      const r = (spm.rp > 4 && i === 3) ? spm.rp - 1 : i;
+      const y = 210 + i * (cellH + 6);
+      const pairTxt = isNaiveBad ? `[段${r}]` : (spm.rp > 1 ? `[${zp.assignment[r].join(",")}]` : "[全]");
+      ganttRows.push(`<text x="114" y="${y + cellH / 2 + 4}" text-anchor="end" font-size="9.8" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">R${r} ${pairTxt}</text>`);
+      for (let j = 0; j < showSteps; j++) {
+        const s = (spm.rp > 4 && j === 3) ? spm.rp - 1 : j;
+        const op = zp.schedule[r][s];
+        const x = 124 + j * (cellW + 6);
+        const naiveBubble = isNaiveBad && s > r;
+        let fill = op.kind === "causal" ? "#778F7A" : (op.kind === "front" ? "#768C98" : "#B5765C");
+        let stroke = op.kind === "causal" ? "#617764" : (op.kind === "front" ? "#5C717D" : "#996048");
+        let tc = "#FFFFFF";
+        let lbl = op.label;
+        if (naiveBubble) {
+          fill = "#EBECE4"; stroke = "#91381E"; tc = "#91381E"; lbl = "连续切气泡";
+        } else if (isNaiveBad && s > 0) {
+          lbl = "Q×KV_段";
+        }
+        const tipRows = isNaiveBad
+          ? [["配对", naiveBubble ? "因果空等 (跳过未来KV)" : (s === 0 ? "q_seg × kv_local (causal)" : "q_seg × kv_prev (noncausal)")], ["连续切块", pairTxt], ["对照", naiveBubble ? "无zigzag时因果空等" : "连续切有效计算"]]
+          : [["配对", op.full], ["Zigzag块", pairTxt], ["对照", "有效计算"]];
+        const tk = regTip(`gt_${r}_${s}`, `Ring R${r} · Step ${s}`, tipRows);
+        ganttRows.push(`
+          <g class="fx-node fx-active" data-tip="${tk}">
+            <rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${naiveBubble ? 1.8 : 1.2}" stroke-dasharray="${naiveBubble ? "4 2" : "none"}"/>
+            <text x="${x + cellW / 2}" y="${y + cellH / 2 + 3.5}" text-anchor="middle" font-size="9.2" font-weight="700" fill="${tc}">${esc(lbl)}</text>
+          </g>
+        `);
+      }
+    }
+
+    const svg = `
+      <svg viewBox="0 0 880 510" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="rarr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="860" height="126" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.5" font-weight="700" fill="#172B1C">Ulysses → Ring 张量形状管道（N=${spm.spSize} = sp ${spm.sp} × rp ${spm.rp}）</text>
+
+        <g class="fx-node fx-active" data-node-id="ring-gcd" data-tip="${regTip("rg", "GCD 切分", [["sp", `gcd(${spm.numKvHeads},${spm.spSize})=${spm.sp}`], ["rp", `${spm.rp}`]])}">
+          <rect x="24" y="44" width="182" height="60" rx="8" fill="#EBECE4" stroke="#829C84" stroke-width="1.6"/>
+          <text x="115" y="66" text-anchor="middle" font-size="11" font-weight="700" fill="#172B1C">输入切片 (pad×${spm.padMultiple})</text>
+          <text x="115" y="86" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">[B, S/${spm.spSize}, H=${spm.numQHeads}, D]</text>
+        </g>
+
+        <path d="M 206 74 L 234 74" stroke="#849D87" stroke-width="2.4" class="flow-line" marker-end="url(#rarr)"/>
+        <g class="fx-node fx-active" data-node-id="ring-local" data-tip="${regTip("ra1", "Ulysses 前向 A2A", [["次数", spm.sp > 1 ? "Q/K/V 3次" : "0次(sp=1)"]])}">
+          <rect x="238" y="44" width="144" height="60" rx="8" fill="${spm.sp > 1 ? "#B5765C" : "#E8E6EC"}" stroke="${spm.sp > 1 ? "#996048" : "#9489A6"}" stroke-width="1.6" stroke-dasharray="${spm.sp > 1 ? "none" : "4 3"}"/>
+          <text x="310" y="66" text-anchor="middle" font-size="10.8" font-weight="700" fill="${spm.sp > 1 ? "#FFFFFF" : "#2A2433"}">${spm.sp > 1 ? "3× _SeqAllToAll" : "跳过 Ulysses"}</text>
+          <text x="310" y="86" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="${spm.sp > 1 ? "#F8ECE6" : "#5E556B"}">sp=${spm.sp} (2→1)</text>
+        </g>
+
+        <path d="M 382 74 L 410 74" stroke="#849D87" stroke-width="2.4" class="flow-line" marker-end="url(#rarr)"/>
+        <g class="fx-node fx-active" data-node-id="ring-local" data-tip="${regTip("rl", "Attention 核", [["形状", `[B, S/${spm.rp}, H/${spm.sp}, D]`], ["模式", spm.rp > 1 ? "Zigzag Ring varlen" : "本地 FlashAttn"]])}">
+          <rect x="414" y="44" width="222" height="60" rx="8" fill="#778F7A" stroke="#617764" stroke-width="1.6"/>
+          <text x="525" y="66" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">${spm.rp > 1 ? `Zigzag Ring (${spm.ringRounds}轮 P2P)` : "本地 FlashAttention"}</text>
+          <text x="525" y="86" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EDF2EE">[B, S/${spm.rp}, H=${spm.numQHeads / spm.sp}, D]</text>
+        </g>
+
+        <path d="M 636 74 L 664 74" stroke="#849D87" stroke-width="2.4" class="flow-line" marker-end="url(#rarr)"/>
+        <g class="fx-node fx-active" data-node-id="ring-local" data-tip="${regTip("ra2", "Ulysses 输出 A2A", [["次数", spm.sp > 1 ? "输出 1次" : "0次"]])}">
+          <rect x="668" y="44" width="186" height="60" rx="8" fill="#768C98" stroke="#5C717D" stroke-width="1.6"/>
+          <text x="761" y="66" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">${spm.sp > 1 ? "1× 反向 All-to-All" : "直接输出"}</text>
+          <text x="761" y="86" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EAF0F2">[B, S/${spm.spSize}, H=${spm.numQHeads}, D]</text>
+        </g>
+
+        ${(state.bad && spm.gqaShifted) ? `
+          <g class="fault-pulse">
+            <rect x="24" y="110" width="440" height="20" rx="4" fill="#91381E"/>
+            <text x="244" y="124" text-anchor="middle" font-size="9.8" font-weight="700" fill="#FFFFFF">GQA 口径误判：按 Q=${spm.numQHeads} 算得 sp=${spm.spNaiveQ}/rp=${spm.rpNaiveQ}，源码实按 KV=${spm.numKvHeads} 得 sp=${spm.sp}/rp=${spm.rp}</text>
+          </g>
+        ` : ""}
+
+        <g class="fx-node fx-active" data-node-id="ring-zigzag" data-tip="${regTip("rz", "Zigzag 甘特调度", [["rp", String(spm.rp)], ["状态", state.bad ? "坏状态：连续切对照气泡" : "Zigzag 首尾均衡"], ["连续切不均率", `2*rp/(rp+1)=${zp.naiveImbalance.toFixed(2)}×`]])}">
+          <rect x="10" y="150" width="540" height="202" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="24" y="170" font-size="11.5" font-weight="700" fill="#0C1E11">Zigzag Ring 调度轨（rp=${spm.rp}${spm.rp > 4 ? " · 展首3末1" : ""}）${state.bad && spm.rp > 1 ? " · 对比连续切气泡" : ""}</text>
+        </g>
+        <text x="114" y="194" text-anchor="end" font-size="9.5" font-weight="700" fill="#4D6552">KV P2P</text>
+        <rect x="124" y="182" width="392" height="18" rx="4" fill="#B5765C"/>
+        <text x="320" y="194.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">${spm.rp > 1 ? `RingComm.send_recv_kv · batch_isend_irecv (${spm.ringRounds} 轮异步重叠)` : "rp=1 纯 Ulysses · 无需 Ring P2P"}</text>
+        ${ganttRows.join("")}
+
+        <g class="fx-node fx-active" data-node-id="ring-lse" data-tip="${regTip("rlse", "LSE 数值稳定合并", [["防溢出", "sigmoid + logsigmoid"], ["反向", "双 RingComm 轮转 dK/dV"], ["连续切不均率", `max/mean=2*rp/(rp+1)=${zp.naiveImbalance.toFixed(2)}×`]])}">
+          <rect x="566" y="150" width="304" height="202" rx="10" fill="#E7EAE1" stroke="${state.bad ? "#91381E" : "#829C84"}" stroke-width="1.6"/>
+          <text x="582" y="172" font-size="11.5" font-weight="700" fill="${state.bad ? "#91381E" : "#172B1C"}">LSE 合并与反向代价</text>
+          <text x="582" y="198" font-size="10.2" font-family="ui-monospace, monospace" fill="#172B1C">diff = block_lse - lse</text>
+          <text x="582" y="218" font-size="10.2" font-family="ui-monospace, monospace" fill="#172B1C">sig  = sigmoid(diff)</text>
+          <text x="582" y="238" font-size="10.2" font-family="ui-monospace, monospace" fill="#172B1C">out -= sig * (out - blk)</text>
+          <text x="582" y="258" font-size="10.2" font-family="ui-monospace, monospace" fill="#172B1C">lse -= logsigmoid(-diff)</text>
+          <rect x="582" y="274" width="272" height="62" rx="6" fill="${state.bad ? "#91381E" : "#EBECE4"}" stroke="${state.bad ? "#732914" : "#D9DFD2"}"/>
+          <text x="594" y="295" font-size="10.2" font-weight="700" fill="${state.bad ? "#FFFFFF" : "#91381E"}">${state.bad ? "坏状态：直接 exp(lse) 易上溢 NaN" : "反向：重算 out/lse + 双环 dK/dV"}</text>
+          <text x="594" y="317" font-size="9.6" font-family="ui-monospace, monospace" fill="${state.bad ? "#FBEAE4" : "#4D6552"}">${state.bad ? `示意不均率(max/mean) ${zp.naiveImbalance.toFixed(2)}×` : "要求 padding_free=True + FlashAttn"}</text>
+        </g>
+
+        <line x1="18" y1="366" x2="862" y2="366" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="386" font-size="11.5" font-weight="700" fill="#0C1E11">同步分屏对照（N=${spm.spSize}, num_kv=${spm.numKvHeads}）：机制拓扑轮次比较 · 非实测吞吐</text>
+
+        <g class="fx-node fx-active" data-node-id="cmp-swift" data-tip="${regTip("cs", "ms-swift HF 路径", [["拆分", `sp=${spm.sp}, rp=${spm.rp}`], ["通信", `${spm.a2aPerLayer} A2A + ${spm.ringRounds} P2P`]])}">
+          <rect x="10" y="396" width="422" height="102" rx="9" fill="#E7EAE1" stroke="#778F7A" stroke-width="1.8"/>
+          <rect x="10" y="396" width="422" height="24" rx="8" fill="#778F7A"/>
+          <text x="24" y="412" font-size="11" font-weight="700" fill="#FFFFFF">ms-swift HF 路径 · Ulysses + Ring (GCD)</text>
+          <text x="24" y="440" font-size="10.5" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">sp=${spm.sp}, rp=${spm.rp} · 每层 ${spm.a2aPerLayer}×A2A + ${spm.ringRounds} 轮 P2P</text>
+          <text x="24" y="462" font-size="10.2" fill="#4D6552">负载均衡：2×rp Zigzag 首尾配对 + 分 step 因果掩码</text>
+          <text x="24" y="484" font-size="10.2" fill="#7D4B37">约束：sp 受 num_kv_heads 整除；rp&gt;1 须 padding_free</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="cmp-axolotl" data-tip="${regTip("ca", "Axolotl 纯 Ring CP", [["并行", `CP=${spm.spSize}`], ["通信", `0 A2A + ${spm.axolotlRingRounds} P2P`]])}">
+          <rect x="448" y="396" width="422" height="102" rx="9" fill="#E5E7DE" stroke="#768C98" stroke-width="1.8"/>
+          <rect x="448" y="396" width="422" height="24" rx="8" fill="#768C98"/>
+          <text x="462" y="412" font-size="11" font-weight="700" fill="#FFFFFF">Axolotl · 纯 Ring CP 机制</text>
+          <text x="462" y="440" font-size="10.5" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">CP=${spm.spSize} · 每层 0×A2A + ${spm.axolotlRingRounds} 轮 P2P</text>
+          <text x="462" y="462" font-size="10.2" fill="#4D6552">负载均衡：取决于所选 Ring 策略（连续切或 zigzag）</text>
+          <text x="462" y="484" font-size="10.2" fill="#4D6552">特点：无 KV 头数整除约束；大 CP 时 P2P 轮次线性增长</text>
+        </g>
+      </svg>
+    `;
+
+    document.getElementById("canvas-stage").innerHTML = svg;
+    document.getElementById("canvas-extra").innerHTML = "";
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>GQA 与并行度微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>模型 KV 头口径 (num_q=32) <span>num_kv=${state.numKv}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.numKv === 32 ? "active" : ""}" data-kv="32">MHA (32)</button>
+              <button class="mini-btn terra ${state.numKv === 4 ? "active" : ""}" data-kv="4">GQA 8:1 (4)</button>
+              <button class="mini-btn rust ${state.numKv === 2 ? "active" : ""}" data-kv="2">GQA 16:1 (2)</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>--sequence_parallel_size N <span>N=${state.spN}</span></label>
+            <div class="btn-row">
+              ${[7, 8, 12, 16, 24, 32, 48].map((n) => `<button class="mini-btn ${state.spN === n ? "active" : ""}" data-spn="${n}">${n}</button>`).join("")}
+            </div>
+          </div>
+          <div class="stat-strip mute-hide">
+            <span>纯 CPU 算术复算 (gcd_split_check.py)</span>
+            <span class="stat-kv">sp=${spm.sp} · rp=${spm.rp}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>Zigzag 与 LSE 骨架源码</span></div>
+        <div class="rc-body">${renderCodeBox(SNIPPETS.ring_code, [2, 3, 6, 8])}</div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-kv]").forEach((b) => b.addEventListener("click", () => { state.numKv = Number(b.getAttribute("data-kv")); render(); }));
+    document.querySelectorAll("[data-spn]").forEach((b) => b.addEventListener("click", () => { state.spN = Number(b.getAttribute("data-spn")); render(); }));
+  }
+
+  function renderGuardView() {
+    const f = FAULTS[state.faultIdx];
+    const catName = { hard_error: "硬报错", silent_shift: "静默改写", boundary: "架构边界" };
+    const badgeCls = { hard_error: "rust", silent_shift: "terra", boundary: "lavender" };
+
+    document.getElementById("canvas-l0").textContent = `${catName[f.cat]}：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${badgeCls[f.cat]}">${catName[f.cat]}</span>`,
+      `<span class="badge sage">条目 ${state.faultIdx + 1} / ${FAULTS.length}</span>`,
+    ].join("");
+    document.getElementById("summary-text").textContent = `排查：${f.combo} —— ${f.fix}`;
+    document.getElementById("summary-chip").textContent = `${catName[f.cat]} · ${f.target.join("+")}`;
+
+    document.getElementById("canvas-stage").innerHTML = renderDualSvg(f.target, [], [], true);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="stat-strip warn mute-hide">
+        <span><b style="color:var(--rust)">原因：</b>${esc(f.reason)}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.file)} ↗</a>
+      </div>
+    `;
+
+    const groups = ["hard_error", "silent_shift", "boundary"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>点击注入真实校验 / 边界（${FAULTS.length} 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : ""}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>路径快速选型</span></div>
+        <div class="rc-body">
+          <div class="quick-picks">
+            <div class="q-pick"><b>大 MoE 3D+EP</b><code>megatron sft</code></div>
+            <div class="q-pick"><b>Megatron 长序列</b><code>--context_parallel_size</code></div>
+            <div class="q-pick"><b>HF 长序列</b><code>--sequence_parallel_size</code></div>
+            <div class="q-pick"><b>GQA 低 KV 头</b><code>确认 sp/rp 比例</code></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({
+          title: sel.combo,
+          kv: [["分类", catName[sel.cat]], ["命中节点", sel.target.join(", ")], ["源码位置", sel.file]],
+          text: sel.reason,
+          fix: sel.fix,
+          url: sel.url,
+          file: sel.file,
+        });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const item = state.drawerMap.get(id);
+        if (!item) return;
+        openDrawer(item);
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+      el.addEventListener("click", () => {
+        const first = state.drawerMap.get(ids[0]);
+        if (first) openDrawer(first);
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    state.drawerMap.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "dual") renderDualView();
+    else if (state.view === "mesh") renderMeshView();
+    else if (state.view === "ring") renderRingView();
+    else renderGuardView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "dual" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "dual" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "dual" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

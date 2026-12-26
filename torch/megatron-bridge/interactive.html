@@ -1,0 +1,2130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Megatron Bridge · 莫兰迪交互式视觉导读</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.48;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.4px solid var(--sage-entry);
+    background: var(--node-light);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover { background: var(--plate); border-color: var(--sage-solid); }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    flex-shrink: 1;
+  }
+  .tab-btn {
+    padding: 5px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.88fr) minmax(320px, 1fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 13px 16px 10px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 62px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 7px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lavender { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 11.5px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 4px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 23px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 3px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 5px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .fault-group-title {
+    font-size: 10.6px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 1px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_fault { border-left-color: var(--rust); }
+  .fault-item.silent_risk { border-left-color: var(--terra); }
+  .fault-item.status_gap { border-left-color: var(--lavender); }
+  .fault-item.active {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_risk.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.status_gap.active {
+    background: #EAE7F0;
+    border-color: var(--lavender);
+    color: #3E344D;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    opacity: 0.56;
+    transition: opacity 0.2s ease;
+  }
+  .fault-item:hover .fault-pill,
+  .fault-item.active .fault-pill {
+    opacity: 1;
+  }
+  .fault-pill.hard_fault { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_risk { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.status_gap { background: var(--lavender); color: #FFFFFF; }
+
+  .ci-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ci-card {
+    border: 1.2px solid var(--sage-entry);
+    background: var(--node-light);
+    border-radius: 7px;
+    padding: 6px 8px;
+    font-size: 10.8px;
+  }
+  .ci-card b { display: block; color: var(--ink); }
+  .ci-card code { font-family: var(--font-mono); font-size: 9.8px; color: var(--sage-solid); font-weight: 700; }
+
+  .ledger-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+  }
+  .ledger-row {
+    display: grid;
+    grid-template-columns: 206px 124px minmax(0, 1fr) 74px;
+    gap: 8px;
+    align-items: center;
+    font-size: 11px;
+  }
+  .ledger-track {
+    height: 14px;
+    border-radius: 4px;
+    background: var(--plate);
+    overflow: hidden;
+  }
+  .ledger-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.25s ease;
+  }
+
+  .dim-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .dim-cell {
+    padding: 6px 7px;
+    border-radius: 7px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    font-size: 10.5px;
+    text-align: center;
+  }
+  .dim-cell.cp-noop {
+    border-style: dashed;
+    border-color: var(--lavender);
+    background: #EAE8EE;
+  }
+  .dim-cell b { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--ink-deep); }
+  .dim-cell span { display: block; color: var(--ink-sub); font-size: 10px; margin-top: 2px; }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 9px 16px;
+    text-align: center;
+    font-size: 13.2px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3.2px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.4; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 404px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 12px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14.2px; font-weight: 700; }
+  .drawer-body {
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1100px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">Megatron-Bridge · 80490218</span>
+    <h1>权重转换源码图解</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="arch">桥接剧场</button>
+    <button class="tab-btn" data-view="tensor">张量分片网格</button>
+    <button class="tab-btn" data-view="flow">双向通信对照</button>
+    <button class="tab-btn" data-view="boundary">边界状态沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="在同画布暴露真实源码痛点与死锁/错切">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验看图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">Bridge 读目标拓扑，把完整 HF 权重翻成分片视图</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>规划/算子</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>分片/存储</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>核心通信/映射</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>死锁/错切/风险</span>
+      <span class="lg"><i class="sw dash"></i>边界/TODO/无分支</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：Megatron Bridge 用全局任务表与格式/分布正交映射，在 HF 完整视图与 Megatron 分片视图间完成双向转换。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const MIB = 1024 ** 2;
+  const LLAMA_1B = {
+    name: "Llama-3.2-1B",
+    hiddenSize: 2048,
+    numAttentionHeads: 32,
+    numQueryGroups: 8,
+    headDim: 64,
+    intermediateSize: 8192,
+    vocabSize: 128256,
+    dtypeBytes: 2,
+  };
+
+  const URLS = {
+    mergeQkv: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L2720-L2777",
+    splitQkv: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L2835-L2946",
+    gatedMlp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L2302-L2354",
+    rowMap: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L991-L1076",
+    fromHf: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/auto_bridge.py#L291-L361",
+    suppArch: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/auto_bridge.py#L60-L67",
+    lazyState: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/hf_pretrained/state.py#L583-L644",
+    regDec: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L1898-L1962",
+    llamaReg: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/llama/llama_bridge.py#L34-L45",
+    ministralDyn: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/ministral3/ministral3_bridge.py#L226-L228",
+    initMp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/model_provider.py#L254-L281",
+    multiGpuEx: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/examples/conversion/convert_checkpoints_multi_gpu.py#L127-L146",
+    preWrapReg: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/auto_bridge.py#L1343-L1354",
+    getModel: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/model_provider.py#L580-L645",
+    vppCreate: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/model_provider.py#L650-L702",
+    depWarn: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/model_provider.py#L189-L193",
+    globalNames: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L779-L805",
+    localToGlobal: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L258-L318",
+    sortKey: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/utils.py#L266-L289",
+    placeholder: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L1573-L1643",
+    skipWarn: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L1589-L1591",
+    pgInstall: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L239-L255",
+    etpRoute: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L153-L207",
+    autoMap: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L1196-L1339",
+    wildcard: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/mapping_registry.py#L124-L148",
+    scatterTp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L556-L594",
+    bcastPp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L328-L411",
+    gatherEp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L705-L793",
+    groupedExp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L887-L951",
+    loadLoop: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L1032-L1094",
+    tiedLoad: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L1473-L1509",
+    streamExp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L1175-L1351",
+    colExp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L937-L962",
+    saveGen: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/hf_pretrained/state.py#L689-L760",
+    cfgOnlyExp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/auto_bridge.py#L839-L878",
+    tiedExp: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/model_bridge.py#L1330-L1348",
+    importCkpt: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/auto_bridge.py#L1065-L1086",
+    exportCkpt: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/auto_bridge.py#L1134-L1151",
+    shardSpec: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/src/megatron/bridge/models/conversion/param_mapping.py#L511-L554",
+    testMulti: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/tests/functional_tests/test_groups/converter/test_multi_gpu_conversion.py#L26-L33",
+    roundtrip: "https://github.com/PraMamba/Megatron-Bridge/blob/804902182cb397e0a3d80d9ad3ef299a54b44915/examples/conversion/hf_megatron_roundtrip_multi_gpu.py#L174-L237",
+  };
+
+  const ARCH_NODES = [
+    { id: "from_hf", plane: "cpu", x: 24, y: 42, w: 186, h: 54, kind: "entry", label: "AutoBridge.from_hf", micro: "SafeTensors 惰性读", url: URLS.fromHf, file: "auto_bridge.py#L291-L361", status: "当前实现", detail: "先读 config 并做 6 项架构白名单校验，构造惰性 PreTrainedCausalLM；真正取张量时落到 SafeTensorsStateSource 按 key 读取，无需把 70B 整模先载入 CPU。" },
+    { id: "registry", plane: "cpu", x: 236, y: 42, w: 186, h: 54, kind: "slate", label: "Bridge 自注册表", micro: "45 装饰 + 1 动态", url: URLS.regDec, file: "model_bridge.py#L1898-L1962", status: "当前实现", detail: "44 个 *_bridge.py 含 45 处 @register_bridge 与 ministral3 1 处动态注册；按 auto_map -> 别名 -> transformers 类 -> 字符串键解析到对应 dispatch 实现。" },
+    { id: "provider", plane: "cpu", x: 448, y: 42, w: 186, h: 54, kind: "terra", label: "Provider 拓扑", micro: "TP/PP/VPP/EP/ETP", url: URLS.initMp, file: "model_provider.py#L254-L281", status: "当前实现（入口迁居中）", detail: "并行度由 ModelProviderMixin 持有，先 finalize() 与 initialize_model_parallel() 建立进程组；provide_distributed_model 当前发 DeprecationWarning 提示迁至 ModelConfig+ModelBuilder。" },
+    { id: "prewrap", plane: "cpu", x: 660, y: 42, w: 194, h: 54, kind: "terra", label: "pre-wrap Hook", micro: "perform_init=False", url: URLS.preWrapReg, file: "auto_bridge.py#L1343-L1354", status: "当前实现", detail: "to_megatron_provider(load_weights=True) 关闭随机初始化并注册 pre-wrap hook，在 get_model 搬上 GPU、套混合精度/DDP 之前覆盖 HF 权重。" },
+
+    { id: "tasks", plane: "cpu", x: 24, y: 148, w: 186, h: 54, kind: "slate", label: "全局任务表规划", micro: "PP all_gather + 占位", url: URLS.globalNames, file: "model_bridge.py#L779-L805", status: "当前实现", detail: "先还原全局层号与全局 expert 号，跨 PP all_gather_object 后按 extract_sort_key 确定性排序，再为非本地参数补 megatron_module=None 占位任务。" },
+    { id: "mapping", plane: "cpu", x: 236, y: 148, w: 186, h: 54, kind: "terra", label: "Mapping 通配表", micro: "*(数字) / **(路径)", url: URLS.wildcard, file: "mapping_registry.py#L124-L148", status: "当前实现", detail: "MegatronMappingRegistry 支持 * 匹配层号数字与 ** 匹配嵌套路径；先精确匹配再预编译正则，命中后 resolve(captures) 返回具体层 mapping。" },
+    { id: "etp_route", plane: "cpu", x: 448, y: 148, w: 186, h: 54, kind: "sage", label: "AutoMapping / ETP", micro: "is_expert -> etp", url: URLS.etpRoute, file: "param_mapping.py#L153-L207", status: "当前实现（命名敏感）", detail: "AutoMapping 运行时检测模块类型委托 Column/Row/Replicated；tp_group 对命中 .mlp.experts.linear_fc 或 .local_experts. 的参数透明切到 ETP group。" },
+    { id: "entry_io", plane: "cpu", x: 660, y: 148, w: 194, h: 54, kind: "lavender", label: "单/多卡双轨入口", micro: "import / export_ckpt", url: URLS.exportCkpt, file: "auto_bridge.py#L1134-L1151", status: "入口不对称", detail: "Megatron torch_dist 与 HF safetensors 双轨独立（训练不自动导 HF）；export_ckpt 无条件包 temporary_distributed_context('gloo')，import_ckpt 走隐式初始化。" },
+
+    { id: "skeleton", plane: "gpu", x: 24, y: 298, w: 186, h: 54, kind: "entry", label: "空骨架实例化", micro: "list[vp_stage]", url: URLS.vppCreate, file: "model_provider.py#L650-L702", status: "当前实现", detail: "先按目标拓扑实例化分片参数骨架（跳过随机 init）；VPP>1 且 PP>1 时 _create_model 为每个 vp_stage 调一次 provide()，组成 list[Module]。" },
+    { id: "qkv_mlp", plane: "gpu", x: 236, y: 298, w: 186, h: 54, kind: "terra", label: "QKV / MLP 重排", micro: "交错 / 配对切分", url: URLS.mergeQkv, file: "param_mapping.py#L2720-L2777", status: "当前实现", detail: "QKV 按 query group 交错 [q_g, (z_g), k_g, v_g]；GatedMLP 分别 chunk(gate)/chunk(up) 再按 rank 拼 [gate_i; up_i]，避免 R0 全 gate。" , drillView: "tensor", drillLabel: "打开张量分片网格" },
+    { id: "tp_scatter", plane: "gpu", x: 448, y: 298, w: 186, h: 54, kind: "sage", label: "TP / ETP 分发", micro: "scatter + copy_", url: URLS.loadLoop, file: "model_bridge.py#L1032-L1094", status: "当前实现", detail: "加载循环跳过 megatron_module=None 占位，仅在 owner PP rank 的 TP/ETP 组内 scatter（rank 0 持完整单张量源）并 shape 校验后 copy_。", drillView: "flow", drillLabel: "打开双向通信对照" },
+    { id: "tied_bcast", plane: "gpu", x: 660, y: 298, w: 194, h: 54, kind: "lavender", label: "共享词表广播", micro: "PP>1 (VPP TODO)", url: URLS.tiedLoad, file: "model_bridge.py#L1473-L1509", status: "含 VPP TODO", detail: "加载收尾对 share_embeddings_and_output_weights=True 且 PP>1 在 embedding group 广播；源码显式留有 TODO(yuya): Fix for VPP。" },
+
+    { id: "pp_bcast", plane: "gpu", x: 24, y: 404, w: 186, h: 54, kind: "terra", label: "导出：PP 广播", micro: "最低编号 owner", url: URLS.bcastPp, file: "param_mapping.py#L328-L411", status: "当前实现", detail: "所有 PP rank（含占位任务）先 all_gather_object 元数据，选最低编号 owner 作为 broadcast 源，确定性兼容 MTP 与 tied weight。", drillView: "flow", drillLabel: "打开导出泳道对照" },
+    { id: "tp_gather", plane: "gpu", x: 236, y: 404, w: 186, h: 54, kind: "slate", label: "导出：TP/ETP 聚合", micro: "all_gather + 反解", url: URLS.colExp, file: "param_mapping.py#L937-L962", status: "当前实现", detail: "沿 dim0（Column/GatedMLP）或 dim1（Row）执行 all_gather + torch.cat，再经 split_qkv_weights 或解配对还原 HF 独立张量。", drillView: "tensor", drillLabel: "查看反解与布局" },
+    { id: "ep_gather", plane: "gpu", x: 448, y: 404, w: 186, h: 54, kind: "sage", label: "导出：EP 聚合堆叠", micro: "ep_gather + stack", url: URLS.gatherEp, file: "param_mapping.py#L705-L793", status: "当前实现", detail: "expert 在 TP/ETP gather 后再跨 ep_group all_gather 并重映射全局 expert 号；fused expert 经 _accumulate_grouped_export 收齐后 torch.stack。", drillView: "flow", drillLabel: "调节 EP / Fused 拓扑" },
+    { id: "export_io", plane: "gpu", x: 660, y: 404, w: 194, h: 54, kind: "terra", label: "流式生成器落盘", micro: "rank0 写 · 余耗尽", url: URLS.saveGen, file: "state.py#L689-L760", status: "当前实现（硬编码风险）", detail: "save_generator 让非 rank0 执行 for _ in generator: pass 走完集合通信，rank0 按分片写 safetensors；tied lm_head 硬编码检查 model.embed_tokens.weight。" },
+  ];
+
+  const STEPS = [
+    {
+      id: "s0", title: "惰性解析 HF 架构并自注册", sym: "AutoBridge.from_hf_pretrained",
+      active: ["from_hf", "registry"], context: ["provider", "mapping"], edges: ["e-hf-reg"],
+      snippet: "from_hf", hl: [2, 3, 6], badNote: "架构须命中 6 项白名单",
+      summary: "结论：from_hf_pretrained 先校验架构并惰性包装 SafeTensorsStateSource，45+1 个注册 Bridge 按需分派。",
+    },
+    {
+      id: "s1", title: "Provider 建拓扑，Hook 跳初始化", sym: "to_megatron_provider / get_model",
+      active: ["provider", "prewrap", "skeleton"], context: ["registry", "entry_io"], edges: ["e-reg-prov", "e-prov-hook", "e-hook-skel"],
+      snippet: "provider", hl: [4, 7, 10], badNote: "入口已发 DeprecationWarning",
+      summary: "结论：并行布局由 Provider 拥有，Bridge 用 perform_initialization=False + pre-wrap hook 在搬卡前灌入权重。",
+    },
+    {
+      id: "s2", title: "跨 PP 收集全局名并补占位任务", sym: "build_conversion_tasks()",
+      active: ["provider", "tasks"], context: ["skeleton", "mapping", "pp_bcast"], edges: ["e-prov-tasks"],
+      snippet: "tasks", hl: [5, 7, 10], badNote: "乱序/缺占位 → PP 死锁",
+      summary: "结论：所有 PP rank 先 all_gather_object 全局名并确定性排序，再补 megatron_module=None 占位对齐通信。",
+    },
+    {
+      id: "s3", title: "通配符解层号，自动路由 ETP", sym: "MegatronMappingRegistry / tp_group",
+      active: ["tasks", "mapping", "etp_route"], context: ["registry", "qkv_mlp"], edges: ["e-tasks-map", "e-map-etp", "e-reg-map"],
+      snippet: "etp", hl: [3, 4, 8], badNote: "新 MoE 名 → 错落 TP 组",
+      summary: "结论：通配符与 AutoMapping 把格式和分布解耦，is_expert 让专家参数透明改走 ETP 进程组。",
+    },
+    {
+      id: "s4", title: "加载重排：QKV 交错、MLP 配对切", sym: "merge_qkv / GatedMLPMapping",
+      active: ["etp_route", "skeleton", "qkv_mlp"], context: ["mapping", "tp_scatter"], edges: ["e-etp-qkv", "e-skel-qkv"],
+      snippet: "qkv_mlp", hl: [4, 9, 10], badNote: "先 cat 再 chunk → R0 全 gate",
+      summary: "结论：QKV 按 query group 交错防切裂 group，GatedMLP 须先各自切分 gate/up 再按 rank 拼接。",
+    },
+    {
+      id: "s5", title: "加载分发：TP 组内 scatter 与共享词表", sym: "load_weights_hf_to_megatron",
+      active: ["qkv_mlp", "tp_scatter", "tied_bcast"], context: ["etp_route", "tasks"], edges: ["e-qkv-tp", "e-etp-tp", "e-tp-tied"],
+      snippet: "load", hl: [3, 5, 9], badNote: "VPP+tied 含 TODO 未完",
+      summary: "结论：加载循环跳过占位任务，仅在 owner PP rank 内做 TP/ETP scatter 覆写，末尾广播 tied embedding。",
+    },
+    {
+      id: "s6", title: "导出聚合：PP 广播 → TP/ETP → EP", sym: "stream_weights_megatron_to_hf",
+      active: ["tasks", "pp_bcast", "tp_gather", "ep_gather"], context: ["skeleton", "export_io"], edges: ["e-tasks-pp", "e-skel-pp", "e-pp-tpg", "e-tpg-ep"],
+      snippet: "export", hl: [3, 5, 7], badNote: "缺占位/乱序 → PP 死锁",
+      summary: "结论：导出先选最低编号 PP owner 广播，再跨 TP/ETP 与 EP 聚合还原 HF 张量，通信路径长于加载。",
+    },
+    {
+      id: "s7", title: "全 Rank 耗尽生成器与双轨入口", sym: "save_generator / export_ckpt",
+      active: ["ep_gather", "export_io", "entry_io"], context: ["prewrap", "pp_bcast"], edges: ["e-ep-exp", "e-hook-entry"],
+      snippet: "save_io", hl: [2, 5, 9], badNote: "非 rank0 break → 永久挂死",
+      summary: "结论：save_generator 令非 rank0 空转耗尽集合通信、rank0 写盘；Megatron 与 HF checkpoint 保持双轨独立。",
+    },
+  ];
+
+  const SNIPPETS = {
+    from_hf: {
+      links: [
+        { label: "auto_bridge.py", url: URLS.fromHf },
+        { label: "llama_bridge.py", url: URLS.llamaReg },
+      ],
+      lines: [
+        { code: "# [auto_bridge.py#L291-L361]", nodes: ["from_hf"] },
+        { code: "cfg = safe_load_config_with_retry(path)", nodes: ["from_hf"] },
+        { code: "cls._validate_config(cfg, str(path))", nodes: ["from_hf", "registry"] },
+        { code: "hf = PreTrainedCausalLM.from_pretrained(path)", nodes: ["from_hf"] },
+        { code: "# [llama_bridge.py#L34-L45]", nodes: ["registry"] },
+        { code: "@MegatronModelBridge.register_bridge(", nodes: ["registry"] },
+        { code: "    source=LlamaForCausalLM, target=GPTModel)", nodes: ["registry"] },
+      ],
+    },
+    provider: {
+      links: [
+        { label: "multi_gpu.py", url: URLS.multiGpuEx },
+        { label: "auto_bridge.py", url: URLS.preWrapReg },
+        { label: "model_provider.py", url: URLS.getModel },
+      ],
+      lines: [
+        { code: "# [convert_checkpoints_multi_gpu.py#L127-L146]", nodes: ["provider"] },
+        { code: "mp = bridge.to_megatron_provider(True)", nodes: ["provider", "prewrap"] },
+        { code: "mp.tensor_model_parallel_size = tp", nodes: ["provider"] },
+        { code: "mp.finalize(); mp.initialize_model_parallel()", nodes: ["provider"] },
+        { code: "# [auto_bridge.py#L1343-L1354]", nodes: ["prewrap"] },
+        { code: "mp.perform_initialization = False", nodes: ["prewrap", "skeleton"] },
+        { code: "mp.register_pre_wrap_hook(load_hf_to_mcore)", nodes: ["prewrap"] },
+        { code: "# [model_provider.py#L580-L645]", nodes: ["skeleton"] },
+        { code: "model = _create_model(mp)  # list[vp_stage]", nodes: ["skeleton"] },
+        { code: "model = pre_wrap_hook(model)  # before .cuda", nodes: ["prewrap", "skeleton"] },
+      ],
+    },
+    tasks: {
+      links: [
+        { label: "model_bridge.py(收集)", url: URLS.globalNames },
+        { label: "model_bridge.py(占位)", url: URLS.placeholder },
+      ],
+      lines: [
+        { code: "# [model_bridge.py#L779-L805]", nodes: ["tasks"] },
+        { code: "for vp, m in enumerate(models_list):", nodes: ["tasks", "skeleton"] },
+        { code: "    gname = _megatron_local_name_to_global(n)", nodes: ["tasks"] },
+        { code: "    local_names.append(gname)", nodes: ["tasks"] },
+        { code: "dist.all_gather_object(gathered, local_names)", nodes: ["tasks", "provider"] },
+        { code: "# order matters: casually re-order hangs", nodes: ["tasks"] },
+        { code: "names = sorted(flat, key=extract_sort_key)", nodes: ["tasks"] },
+        { code: "# [model_bridge.py#L1573-L1643]", nodes: ["tasks"] },
+        { code: "if tasks[idx] is None:", nodes: ["tasks"] },
+        { code: "    tasks[idx] = WeightConversionTask(None)", nodes: ["tasks", "pp_bcast"] },
+      ],
+    },
+    etp: {
+      links: [
+        { label: "mapping_registry.py", url: URLS.wildcard },
+        { label: "param_mapping.py", url: URLS.etpRoute },
+      ],
+      lines: [
+        { code: "# [mapping_registry.py#L124-L148]", nodes: ["mapping"] },
+        { code: "m = registry.megatron_to_hf_lookup(gname)", nodes: ["tasks", "mapping"] },
+        { code: "# [param_mapping.py#L153-L207]", nodes: ["etp_route"] },
+        { code: "@property", nodes: ["etp_route"] },
+        { code: "def tp_group(self):", nodes: ["etp_route"] },
+        { code: "    return self._etp_group if self.is_expert \\", nodes: ["etp_route"] },
+        { code: "        else self._tp_group", nodes: ["etp_route"] },
+        { code: "is_exp = '.mlp.experts.linear_fc' in name", nodes: ["etp_route", "mapping"] },
+      ],
+    },
+    qkv_mlp: {
+      links: [
+        { label: "merge_qkv", url: URLS.mergeQkv },
+        { label: "GatedMLP", url: URLS.gatedMlp },
+      ],
+      lines: [
+        { code: "# [param_mapping.py#L2720-L2777]", nodes: ["qkv_mlp"] },
+        { code: "for i in range(num_query_groups):", nodes: ["qkv_mlp"] },
+        { code: "    qg = q_r[i * hpg : (i + 1) * hpg]", nodes: ["qkv_mlp"] },
+        { code: "    qkv_w.extend([qg, kg, vg])  # +z if gate", nodes: ["qkv_mlp"] },
+        { code: "qkv = torch.cat(qkv_w, dim=0)", nodes: ["qkv_mlp"] },
+        { code: "# [param_mapping.py#L2302-L2354]", nodes: ["qkv_mlp"] },
+        { code: "g_sp = torch.chunk(gate, tp_size, dim=0)", nodes: ["qkv_mlp"] },
+        { code: "u_sp = torch.chunk(up, tp_size, dim=0)", nodes: ["qkv_mlp"] },
+        { code: "splits = [torch.cat([g_sp[i], u_sp[i]], 0)", nodes: ["qkv_mlp", "tp_scatter"] },
+        { code: "          for i in range(tp_size)]", nodes: ["qkv_mlp"] },
+        { code: "return self.scatter_to_tp_ranks(splits, ...)", nodes: ["qkv_mlp", "tp_scatter"] },
+      ],
+    },
+    load: {
+      links: [
+        { label: "load_weights", url: URLS.loadLoop },
+        { label: "tied_bcast", url: URLS.tiedLoad },
+      ],
+      lines: [
+        { code: "# [model_bridge.py#L1032-L1094]", nodes: ["tp_scatter"] },
+        { code: "for task in hf_to_megatron_tasks:", nodes: ["tasks", "tp_scatter"] },
+        { code: "    if task.megatron_module is None:", nodes: ["tasks", "tp_scatter"] },
+        { code: "        continue  # non-owner PP placeholder", nodes: ["tp_scatter"] },
+        { code: "    w = task.mapping.hf_to_megatron(hf_w, m)", nodes: ["qkv_mlp", "tp_scatter"] },
+        { code: "    with torch.no_grad():", nodes: ["tp_scatter"] },
+        { code: "        task.param_weight.copy_(w)", nodes: ["tp_scatter"] },
+        { code: "# [model_bridge.py#L1473-L1509] VPP TODO", nodes: ["tied_bcast"] },
+        { code: "self._broadcast_shared_embeddings(model)", nodes: ["tied_bcast"] },
+      ],
+    },
+    export: {
+      links: [
+        { label: "col_export", url: URLS.colExp },
+        { label: "pp_bcast", url: URLS.bcastPp },
+        { label: "ep_gather", url: URLS.gatherEp },
+      ],
+      lines: [
+        { code: "# [param_mapping.py#L937-L962]", nodes: ["tp_gather"] },
+        { code: "for task in sorted_global_tasks:", nodes: ["tasks", "pp_bcast"] },
+        { code: "    w = self.broadcast_from_pp_rank(w) # min", nodes: ["pp_bcast"] },
+        { code: "    shards = self.gather_from_tp_ranks(w)", nodes: ["tp_gather"] },
+        { code: "    full = torch.cat(shards, dim=0)", nodes: ["tp_gather"] },
+        { code: "    if self.is_expert:", nodes: ["ep_gather"] },
+        { code: "        out = self.gather_from_ep_ranks(full)", nodes: ["ep_gather"] },
+        { code: "    # fused: _accumulate_grouped_export()", nodes: ["ep_gather", "export_io"] },
+      ],
+    },
+    save_io: {
+      links: [
+        { label: "save_generator", url: URLS.saveGen },
+        { label: "export_ckpt", url: URLS.exportCkpt },
+      ],
+      lines: [
+        { code: "# [hf_pretrained/state.py#L689-L760]", nodes: ["export_io"] },
+        { code: "if dist.get_rank() != 0:", nodes: ["export_io"] },
+        { code: "    for _ in generator:", nodes: ["export_io"] },
+        { code: "        pass  # must drain collectives!", nodes: ["export_io", "pp_bcast"] },
+        { code: "else: write_safetensors_shards(generator)", nodes: ["export_io"] },
+        { code: "# [auto_bridge.py#L1134-L1151]", nodes: ["entry_io"] },
+        { code: "with temporary_distributed_context('gloo'):", nodes: ["entry_io"] },
+        { code: "    m = self.load_megatron_model(ckpt_path)", nodes: ["entry_io"] },
+        { code: "    self.save_hf_pretrained(m, hf_out_dir)", nodes: ["entry_io", "export_io"] },
+      ],
+    },
+  };
+
+  const FAULTS = [
+    { cat: "hard_fault", status: "现行必踩", combo: "GatedMLP 先 cat 再 chunk", target: ["qkv_mlp", "tp_scatter"], url: URLS.gatedMlp, file: "param_mapping.py#L2302-L2354", reason: "把 gate/up 拼成 [16384,2048] 后直接 chunk(2)，导致 R0 全是 gate、R1 全是 up，SwiGLU 语义彻底错乱。", fix: "分别 torch.chunk(gate/up, tp, dim=0)，再按 rank 拼 [gate_i; up_i] 后 scatter。" },
+    { cat: "hard_fault", status: "现行必踩", combo: "导出生成器非 rank0 提前 break", target: ["export_io", "pp_bcast"], url: URLS.saveGen, file: "state.py#L689-L760", reason: "导出每个参数都触发 PP broadcast 与 TP/EP all_gather；非 rank0 若提前退出，其余 rank 永远卡在 NCCL 集合通信。", fix: "所有 rank 完整耗尽生成器（save_generator 在非 rank0 执行 for _ in gen: pass）。" },
+    { cat: "hard_fault", status: "现行必踩", combo: "全局参数名乱序或缺占位任务", target: ["tasks", "pp_bcast"], url: URLS.globalNames, file: "model_bridge.py#L779-L805", reason: "不同 PP stage 若按本地遍历顺序调用集合通信，或非 owner stage 不补占位任务，跨 PP broadcast 必然死锁。", fix: "先跨 PP all_gather_object 后用 extract_sort_key 排序，再补 megatron_module=None 占位。" },
+    { cat: "hard_fault", status: "未接入路径", combo: "QKV: num_query_groups % tp != 0", target: ["qkv_mlp", "etp_route"], url: URLS.shardSpec, file: "param_mapping.py#L511-L554", reason: "Llama-3.2-1B 有 8 个 query group，TP=16 会切进 group 内部；_get_shard_spec 存在但仅 Minimax 使用，QKVMapping 未调用。", fix: "保证 num_query_groups % tp_size == 0（如 G=8 时取 TP=1/2/4/8），勿只检查 head 数。" },
+
+    { cat: "silent_risk", status: "静默偏移", combo: "新 MoE 改换 expert 命名", target: ["etp_route", "ep_gather"], url: URLS.etpRoute, file: "param_mapping.py#L153-L207", reason: "is_expert 仅靠字符串匹配 .mlp.experts.linear_fc 或 .mlp.experts.local_experts.，改名会静默走普通 TP 组。", fix: "新增 MoE 架构时核对模块路径或覆写 is_expert / tp_group 路由。" },
+    { cat: "silent_risk", status: "静默跳过", combo: "新参数漏注册 mapping 或缺 HF key", target: ["tasks", "mapping"], url: URLS.skipWarn, file: "model_bridge.py#L1589-L1591", reason: "查不到 mapping 或 hf_param 不在 hf_keys 中时，主循环仅打印 warning 并 continue，不会抛错中断。", fix: "检查日志 warning；fused expert 等豁免场景显式设 allow_hf_name_mismatch。" },
+    { cat: "silent_risk", status: "含 TODO", combo: "非 Llama 命名的 tied embedding 导出", target: ["export_io", "tied_bcast"], url: URLS.tiedExp, file: "model_bridge.py#L1330-L1348", reason: "stream_weights_megatron_to_hf 硬编码判断 hf_name == 'model.embed_tokens.weight'（源码标注 TODO(yuya)）。", fix: "非标准命名模型导出后单独校验 lm_head.weight 是否产出且对齐。" },
+    { cat: "silent_risk", status: "内存瓶颈", combo: "超大模型 rank0 合并 / config-only 导出", target: ["qkv_mlp", "export_io"], url: URLS.cfgOnlyExp, file: "auto_bridge.py#L839-L878", reason: "单张量合并/切分须在 rank0 持有完整张量；config-only 导出还会把全部权重收进 CPU 字典，70B+ 主机内存飙升。", fix: "导出尽量挂载原 SafeTensorsStateSource，超大规模结合外部低内存转换方案。" },
+    { cat: "silent_risk", status: "初始化陷阱", combo: "mpu 未初始化即构造 Mapping", target: ["provider", "etp_route"], url: URLS.pgInstall, file: "model_bridge.py#L239-L255", reason: "registry 先于 mpu 初始化构造 mapping 时，tp_size 会退化成 world_size 导致 shard 形状算错。", fix: "确保走 _install_pg_collection_on_mappings 注入模型上的 pg_collection。" },
+
+    { cat: "status_gap", status: "含 TODO", combo: "VPP + tied embeddings 组合", target: ["skeleton", "tied_bcast"], url: URLS.tiedLoad, file: "model_bridge.py#L1473-L1509", reason: "_broadcast_shared_embeddings 明确写有 TODO(yuya): Fix for VPP，且转换功能测试未显式传入 VPP 参数。", fix: "使用 VPP + tied embeddings 时必须做独立数值核验，勿凭 TP/PP 测试外推。" },
+    { cat: "status_gap", status: "边界之外", combo: "跨 Megatron 拓扑重分片 (TP2→TP4)", target: ["provider", "entry_io"], url: URLS.importCkpt, file: "auto_bridge.py#L1065-L1086", reason: "Bridge 只负责 HF 完整视图与目标 Megatron 拓扑的互转，输入端要求完整张量可见，不替代同格式重分片。", fix: "Megatron→Megatron 跨拓扑恢复交由 Megatron-Core dist_checkpointing。" },
+    { cat: "status_gap", status: "当前未实现", combo: "期待训练结束自动落盘 HF 权重", target: ["entry_io", "export_io"], url: URLS.exportCkpt, file: "auto_bridge.py#L1134-L1151", reason: "训练侧仅维护 torch_dist（含 optimizer/数据状态），当前 training 路径无自动调用 save_hf_pretrained 的逻辑。", fix: "训练后显式执行 save_hf_pretrained 或 export_ckpt 完成双轨导出。" },
+    { cat: "status_gap", status: "迁移中", combo: "provide_distributed_model 入口弃用", target: ["provider", "prewrap"], url: URLS.depWarn, file: "model_provider.py#L189-L193", reason: "该入口当前发出 DeprecationWarning 提示迁往 ModelConfig + ModelBuilder，但多 GPU 脚本与 recipe 仍走此路径。", fix: "运行期看到警告属正常迁移期行为，新集成关注 ModelBuilder 接口演进。" },
+    { cat: "status_gap", status: "接口不对称", combo: "import_ckpt vs export_ckpt 分布式上下文", target: ["entry_io", "provider"], url: URLS.exportCkpt, file: "auto_bridge.py#L1134-L1151", reason: "export_ckpt 无条件包 temporary_distributed_context('gloo')；import_ckpt 未包，依赖 provide_distributed_model 隐式建 NCCL。", fix: "单卡无 GPU 环境勿直接假设 import_ckpt 自动切到 gloo。" },
+  ];
+
+  // Pure domain computation functions (exported on globalThis.__VISUAL_MODEL__)
+  function computeQkvLayout(tp, withGate) {
+    const H = LLAMA_1B.hiddenSize;
+    const nHeads = LLAMA_1B.numAttentionHeads;
+    const nGroups = LLAMA_1B.numQueryGroups;
+    const hpg = nHeads / nGroups; // 4
+    const headDim = LLAMA_1B.headDim; // 64
+    const segmentsPerGroup = withGate ? ["q", "z", "k", "v"] : ["q", "k", "v"];
+    const rowsPerGroup = (withGate ? (hpg + hpg + 1 + 1) : (hpg + 1 + 1)) * headDim;
+    const totalRows = nGroups * rowsPerGroup;
+    const aligned = (nGroups % tp) === 0;
+    const groupsPerRank = nGroups / tp;
+    const localRows = totalRows / tp;
+    const fullMiB = (totalRows * H * LLAMA_1B.dtypeBytes) / MIB;
+    const localMiB = fullMiB / tp;
+    return {
+      tp,
+      withGate: Boolean(withGate),
+      hiddenSize: H,
+      numHeads: nHeads,
+      numQueryGroups: nGroups,
+      headsPerGroup: hpg,
+      headDim,
+      segmentsPerGroup,
+      rowsPerGroup,
+      totalRows,
+      aligned,
+      groupsPerRank,
+      localRows,
+      fullShape: `[${totalRows}, ${H}]`,
+      localShape: aligned ? `[${localRows}, ${H}]` : `裂组 (${groupsPerRank.toFixed(2)} grp/r)`,
+      fullMiB,
+      localMiB,
+    };
+  }
+
+  function computeGatedMlpLayout(tp, badNaive) {
+    const H = LLAMA_1B.hiddenSize;
+    const inter = LLAMA_1B.intermediateSize;
+    const totalRows = inter * 2;
+    const localRows = totalRows / tp;
+    const gatePerRank = inter / tp;
+    const upPerRank = inter / tp;
+    const ranks = [];
+    for (let r = 0; r < tp; r++) {
+      if (badNaive && tp >= 2) {
+        const half = tp / 2;
+        const isGateHalf = r < half;
+        ranks.push({
+          rank: r,
+          gateRows: isGateHalf ? localRows : 0,
+          upRows: isGateHalf ? 0 : localRows,
+          valid: false,
+          tag: isGateHalf ? "100% gate / 0% up" : "0% gate / 100% up",
+        });
+      } else {
+        ranks.push({
+          rank: r,
+          gateRows: gatePerRank,
+          upRows: upPerRank,
+          valid: true,
+          tag: `gate[${gatePerRank}] + up[${upPerRank}]`,
+        });
+      }
+    }
+    return {
+      tp,
+      badNaive: Boolean(badNaive),
+      hiddenSize: H,
+      intermediateSize: inter,
+      totalRows,
+      localRows,
+      localShape: `[${localRows}, ${H}]`,
+      fullMiB: (totalRows * H * LLAMA_1B.dtypeBytes) / MIB,
+      localMiB: ((localRows * H * LLAMA_1B.dtypeBytes) / MIB),
+      ranks,
+    };
+  }
+
+  function computeLayerLedger(tp, withGate) {
+    const qkv = computeQkvLayout(tp, withGate);
+    const mlp = computeGatedMlpLayout(tp, false);
+    const H = LLAMA_1B.hiddenSize;
+    const inter = LLAMA_1B.intermediateSize;
+    const vocab = LLAMA_1B.vocabSize;
+    const B = LLAMA_1B.dtypeBytes;
+    const embLocal = Math.ceil(vocab / tp);
+    return [
+      {
+        key: "linear_qkv",
+        hfKey: "q_proj/k_proj/v_proj → linear_qkv",
+        hf: withGate ? `q/z[2048,2048] k/v[512,2048]` : `q[2048,2048] k/v[512,2048]`,
+        mc: qkv.localShape,
+        axis: qkv.aligned ? "dim0 交错" : "违反 G%TP==0",
+        fullMiB: qkv.fullMiB,
+        localMiB: qkv.localMiB,
+        ok: qkv.aligned,
+      },
+      {
+        key: "linear_fc1",
+        hfKey: "gate_proj/up_proj → linear_fc1",
+        hf: `gate/up 各[8192,2048]`,
+        mc: mlp.localShape,
+        axis: "dim0 配对切",
+        fullMiB: mlp.fullMiB,
+        localMiB: mlp.localMiB,
+        ok: (inter % tp) === 0,
+      },
+      {
+        key: "down_proj",
+        hfKey: "down_proj (dim1 行切)",
+        hf: `[2048, 8192]`,
+        mc: `[${H}, ${inter / tp}]`,
+        axis: "dim1 行切",
+        fullMiB: (H * inter * B) / MIB,
+        localMiB: (H * (inter / tp) * B) / MIB,
+        ok: (inter % tp) === 0,
+      },
+      {
+        key: "embedding",
+        hfKey: "model.embed_tokens.weight",
+        hf: `[128256, 2048]`,
+        mc: `[${embLocal}, ${H}]`,
+        axis: "dim0 词表切",
+        fullMiB: (vocab * H * B) / MIB,
+        localMiB: (embLocal * H * B) / MIB,
+        ok: true,
+      },
+      {
+        key: "RMSNorm",
+        hfKey: "RMSNorm (Replicated)",
+        hf: `[2048]`,
+        mc: `[${H}]`,
+        axis: "Replicated",
+        fullMiB: (H * B) / MIB,
+        localMiB: (H * B) / MIB,
+        ok: true,
+      },
+    ];
+  }
+
+  function computeCollectivePlan(pp, tp, ep, etp, vpp, paramKind, tiedEmb) {
+    const isExpert = paramKind === "moe_expert" || paramKind === "fused_expert";
+    const isFused = paramKind === "fused_expert";
+    const activeTp = isExpert ? etp : tp;
+    const tpGroupLabel = isExpert ? `ETP(${etp})` : `TP(${tp})`;
+    const loadSteps = [
+      { id: "load_read", label: "惰性读 HF 张量", group: "Rank 0 (owner PP)", active: true, kind: "entry" },
+      { id: "load_fmt", label: isFused ? "按 expert_idx 切片" : "格式重排/配对", group: `owner PP 局部`, active: true, kind: "terra" },
+      { id: "load_scat", label: activeTp > 1 ? `scatter(${tpGroupLabel})` : "本地直拷贝", group: tpGroupLabel, active: activeTp > 1, kind: "sage" },
+      { id: "load_copy", label: "shape 校验 + copy_", group: "owner PP 本地", active: true, kind: "slate" },
+    ];
+    const ppCollectiveDetail = pp > 1 ? "PP(2次)=元数据all_gather_object+张量broadcast" : "单PP直取(0次)";
+    const exportSteps = [
+      { id: "exp_pp", label: pp > 1 ? `PP 广播(最低 owner)` : "单 PP 直取", group: `PP(${pp})`, active: pp > 1, kind: "terra", detail: ppCollectiveDetail },
+      { id: "exp_tp", label: activeTp > 1 ? `all_gather(${tpGroupLabel})` : "无需 TP 聚", group: tpGroupLabel, active: activeTp > 1, kind: "slate" },
+      { id: "exp_ep", label: (isExpert && ep > 1) ? `EP all_gather(${ep})` : "无 EP 聚", group: `EP(${ep})`, active: isExpert && ep > 1, kind: "sage" },
+      { id: "exp_io", label: isFused ? "stack + rank0 写盘" : "rank0 写 · 余耗尽", group: "All Ranks", active: true, kind: "terra" },
+    ];
+    const loadPerParamCollectives = activeTp > 1 ? 1 : 0;
+    const exportPerParamCollectives = (pp > 1 ? 2 : 0) + (activeTp > 1 ? 1 : 0) + (isExpert && ep > 1 ? 1 : 0);
+    const vppTiedWarning = Boolean(tiedEmb && pp > 1 && vpp > 1);
+    const worldSize = pp * Math.max(tp, ep * etp);
+    return {
+      pp, tp, ep, etp, vpp, paramKind, tiedEmb: Boolean(tiedEmb),
+      isExpert, isFused, activeTp, tpGroupLabel,
+      loadSteps, exportSteps,
+      loadPerParamCollectives,
+      exportPerParamCollectives,
+      ppCollectiveDetail,
+      asymmetryDelta: exportPerParamCollectives - loadPerParamCollectives,
+      vppTiedWarning,
+      worldSizeHint: worldSize,
+    };
+  }
+
+  globalThis.__VISUAL_MODEL__ = {
+    VIEWS: ["arch", "tensor", "flow", "boundary"],
+    LLAMA_1B,
+    ARCH_NODES,
+    STEPS,
+    SNIPPETS,
+    FAULTS,
+    URLS,
+    computeQkvLayout,
+    computeGatedMlpLayout,
+    computeLayerLedger,
+    computeCollectivePlan,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "arch",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    tp: 2,
+    withGate: false,
+    tensorFocus: "both",
+    pp: 2,
+    flowTp: 2,
+    ep: 2,
+    etp: 2,
+    vpp: 1,
+    paramKind: "moe_expert",
+    tiedEmb: true,
+    faultIdx: 0,
+    tips: new Map(),
+    drawers: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (["arch", "tensor", "flow", "boundary"].includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if ([1, 2, 4, 8, 16].includes(Number(q.get("tp")))) state.tp = Number(q.get("tp"));
+    if (q.get("gate") === "1") state.withGate = true;
+    if ([1, 2, 4].includes(Number(q.get("pp")))) state.pp = Number(q.get("pp"));
+    if ([1, 2, 4].includes(Number(q.get("ftp")))) state.flowTp = Number(q.get("ftp"));
+    if ([1, 2, 4].includes(Number(q.get("ep")))) state.ep = Number(q.get("ep"));
+    if ([1, 2].includes(Number(q.get("etp")))) state.etp = Number(q.get("etp"));
+    if ([1, 2].includes(Number(q.get("vpp")))) state.vpp = Number(q.get("vpp"));
+    if (["dense_col", "moe_expert", "fused_expert"].includes(q.get("pk"))) state.paramKind = q.get("pk");
+    if (q.has("tied")) state.tiedEmb = q.get("tied") !== "0";
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function regDrawer(id, payload) {
+    state.drawers.set(id, payload);
+    return id;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视角")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>对策：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2200);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderCodeWindow(title, links, lines, hlSet) {
+    const linkHtml = links.map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.label)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>${esc(title)}</span>
+          <span class="code-links">${linkHtml}</span>
+        </div>
+        ${lines.map((item, i) => `
+          <div class="code-line ${hlSet && hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}">
+            <span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  function renderArchSvg(activeList, contextList, edgeList, faultMode) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edges = [
+      { id: "e-hf-reg", d: "M 210 69 L 236 69" },
+      { id: "e-reg-prov", d: "M 422 69 L 448 69" },
+      { id: "e-prov-hook", d: "M 634 69 L 660 69" },
+      { id: "e-reg-map", d: "M 329 96 L 329 148" },
+      { id: "e-prov-tasks", d: "M 541 96 L 541 120 L 117 120 L 117 148" },
+      { id: "e-hook-entry", d: "M 757 96 L 757 148" },
+      { id: "e-tasks-map", d: "M 210 175 L 236 175" },
+      { id: "e-map-etp", d: "M 422 175 L 448 175" },
+      { id: "e-hook-skel", d: "M 720 96 L 720 134 L 642 134 L 642 253 L 220 253 L 220 315 L 210 315" },
+      { id: "e-etp-qkv", d: "M 448 188 L 435 188 L 435 314 L 422 314" },
+      { id: "e-etp-tp", d: "M 634 188 L 653 188 L 653 314 L 634 314" },
+      { id: "e-tasks-pp", d: "M 210 188 L 226 188 L 226 392 L 152 392 L 152 404" },
+      { id: "e-skel-qkv", d: "M 210 325 L 236 325" },
+      { id: "e-qkv-tp", d: "M 422 325 L 448 325" },
+      { id: "e-tp-tied", d: "M 634 325 L 660 325" },
+      { id: "e-skel-pp", d: "M 102 352 L 102 404" },
+      { id: "e-pp-tpg", d: "M 210 431 L 236 431" },
+      { id: "e-tpg-ep", d: "M 422 431 L 448 431" },
+      { id: "e-ep-exp", d: "M 634 431 L 660 431" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? (faultMode ? "#91381E" : "#B5765C") : "#849D87";
+      const mk = on ? (faultMode ? "bad" : "on") : "dim";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 1.8}" opacity="${on ? 1 : (faultMode ? 0.18 : 0.30)}" class="${on ? "flow-line" : ""}" marker-end="url(#arr-${mk})"/>`;
+    }).join("");
+
+    const badBugs = (state.bad && !faultMode) ? [
+      { x: 24, y: 210, w: 186, txt: "缺占位/乱序 → PP 死锁" },
+      { x: 448, y: 210, w: 186, txt: "新 MoE 名 → 错落 TP 组" },
+      { x: 236, y: 360, w: 186, txt: "先 cat 再 chunk → 全 gate" },
+      { x: 660, y: 360, w: 194, txt: "VPP+tied 含 TODO 未完" },
+      { x: 660, y: 468, w: 194, txt: "非 rank0 break → 挂死" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="19" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 13}" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = ARCH_NODES.map((n) => {
+      const isBadEscalated = (faultMode && activeSet.has(n.id)) || (state.bad && !faultMode && n.id === "export_io");
+      const col = isBadEscalated ? PAL.rust : PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet) + (isBadEscalated ? " fault-pulse" : "");
+      const tkey = regTip(`n_${n.id}`, n.label, [["状态", n.status], ["符号", n.micro], ["源码", n.file]]);
+      regDrawer(n.id, {
+        title: n.label,
+        kv: [["平面", n.plane === "cpu" ? "控制与规划面" : "分布式张量面"], ["实装状态", n.status], ["定位", n.file]],
+        text: n.detail,
+        url: n.url,
+        file: n.file,
+        drillView: n.drillView,
+        drillLabel: n.drillLabel,
+      });
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 23}" text-anchor="middle" font-size="11.6" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 40}" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 510" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          <marker id="arr-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="860" height="232" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="29" font-size="11.2" font-weight="700" fill="#172B1C">控制与规划面 · 架构解析 / Provider / 任务表 / Mapping</text>
+
+        <rect x="10" y="264" width="860" height="236" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="283" font-size="11.2" font-weight="700" fill="#0C1E11">分布式张量面 · 加载(上) 与 导出(下)</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBugs}
+      </svg>
+    `;
+  }
+
+  function renderArchView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderArchSvg(st.active, st.context, st.edges, false);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const sn = SNIPPETS[st.snippet];
+    const hlSet = new Set(st.hl);
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>桥接剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow("PraMamba/Megatron-Bridge", sn.links, sn.lines, hlSet)}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderTensorView() {
+    const qkv = computeQkvLayout(state.tp, state.withGate);
+    const mlp = computeGatedMlpLayout(state.tp, state.bad);
+    const ledger = computeLayerLedger(state.tp, state.withGate);
+
+    document.getElementById("canvas-l0").textContent = qkv.aligned
+      ? `Llama-3.2-1B · TP=${state.tp}：QKV ${qkv.localShape}，MLP ${mlp.localShape}`
+      : `TP=${state.tp} 违反 GQA 约束：num_query_groups=8 无法整除`;
+
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">G=8 · H=2048 · d=64</span>`,
+      `<span class="badge ${qkv.aligned ? "sage" : "rust"}">${qkv.aligned ? `QKV ${qkv.groupsPerRank} grp/rank` : "QKV 裂组报错"}</span>`,
+      `<span class="badge ${state.bad ? "rust" : "terra"}">${state.bad ? "坏状态：先 cat 再 chunk" : "GatedMLP 配对切分"}</span>`,
+      state.withGate ? `<span class="badge lavender">含 z_group</span>` : "",
+    ].join("");
+
+    document.getElementById("summary-bar").textContent = qkv.aligned
+      ? (state.bad
+          ? `结论：先 cat([gate,up]) 再 chunk(${state.tp}) 会让前半 rank 全拿 gate、后半全拿 up；正确做法是先分别切分再按 rank 拼回。`
+          : `结论：Llama-3.2-1B 在 TP=${state.tp} 下每卡分得 ${qkv.groupsPerRank} 个完整 query group（${qkv.localShape}）与配对 [gate_i; up_i]（${mlp.localShape}）。`)
+      : `结论：QKV 交错切分要求 num_query_groups % tp_size == 0；8 组配 TP=16 会切裂 group，_get_shard_spec 未接入 QKVMapping。`;
+
+    // Build QKV 8-group physical grid
+    const gStartX = 24, gY = 46, gW = 99, gGap = 6, gH = 74;
+    const qkvGroupsSvg = Array.from({ length: 8 }).map((_, gi) => {
+      const x = gStartX + gi * (gW + gGap);
+      const ownerRank = qkv.aligned ? Math.floor(gi / qkv.groupsPerRank) : -1;
+      const evenRank = ownerRank >= 0 && (ownerRank % 2 === 0);
+      const borderCol = !qkv.aligned ? "#91381E" : (evenRank ? "#768C98" : "#778F7A");
+      const headBg = !qkv.aligned ? "#91381E" : (evenRank ? "#768C98" : "#778F7A");
+      const segs = state.withGate
+        ? [{ t: "Q4", w: 30, c: "#768C98" }, { t: "Z4", w: 30, c: "#9489A6" }, { t: "K", w: 14, c: "#B5765C" }, { t: "V", w: 14, c: "#778F7A" }]
+        : [{ t: "Q×4", w: 50, c: "#768C98" }, { t: "K", w: 21, c: "#B5765C" }, { t: "V", w: 21, c: "#778F7A" }];
+      let sx = state.withGate ? x + 4 : x + 3;
+      const segRects = segs.map((sg) => {
+        const r = `<rect x="${sx}" y="${gY + 24}" width="${sg.w}" height="28" rx="3" fill="${sg.c}"/>
+                   <text x="${sx + sg.w / 2}" y="${gY + 41}" text-anchor="middle" font-size="8.8" font-weight="700" fill="#FFFFFF">${sg.t}</text>`;
+        sx += sg.w + 1;
+        return r;
+      }).join("");
+      const splitLine = !qkv.aligned
+        ? `<line x1="${x + gW / 2}" y1="${gY + 20}" x2="${x + gW / 2}" y2="${gY + gH - 2}" stroke="#91381E" stroke-width="2.2" stroke-dasharray="3 2" class="fault-pulse"/>`
+        : "";
+      const nid = `qkv_g${gi}`;
+      const tk = regTip(`tq_${gi}`, `Query Group ${gi}`, [["HF→MC", "q_proj/k_proj/v_proj → linear_qkv"], ["行数", `${qkv.rowsPerGroup} × 2048`], ["归属", qkv.aligned ? `TP Rank ${ownerRank}` : "切裂(非法)"], ["段序", qkv.segmentsPerGroup.join(",")]]);
+      regDrawer(nid, {
+        title: `QKV Query Group ${gi}`,
+        kv: [["HF→MC 键", "q_proj / k_proj / v_proj → linear_qkv"], ["HF 键示例", "model.layers.0.self_attn.q_proj.weight"], ["单组行数", `${qkv.rowsPerGroup} (d=64)`], ["总交错形状", qkv.fullShape], ["TP 归属", qkv.aligned ? `Rank ${ownerRank}` : "TP=16 切进 group 内"]],
+        text: "merge_qkv_weights 按 query group 依次拼入 q_group、可选 z_group、k_group、v_group；TP 沿 dim0 切分必须满足 num_query_groups % tp_size == 0，且源码仅在 split 后做 shape 校验。",
+        url: qkv.aligned ? URLS.mergeQkv : URLS.shardSpec,
+        file: qkv.aligned ? "param_mapping.py#L2720-L2777" : "param_mapping.py#L511-L554",
+      });
+      return `
+        <g class="fx-node fx-active" data-node-id="${nid}" data-tip="${tk}">
+          <rect x="${x}" y="${gY}" width="${gW}" height="${gH}" rx="6" fill="#EBECE4" stroke="${borderCol}" stroke-width="1.6"/>
+          <rect x="${x}" y="${gY}" width="${gW}" height="19" rx="5" fill="${headBg}"/>
+          <text x="${x + gW / 2}" y="${gY + 13}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">G${gi} · ${qkv.aligned ? `R${ownerRank}` : "裂"}</text>
+          ${segRects}
+          ${splitLine}
+          <text x="${x + gW / 2}" y="${gY + 67}" text-anchor="middle" font-size="8.6" font-family="ui-monospace, monospace" fill="#4D6552">${qkv.rowsPerGroup}行</text>
+        </g>
+      `;
+    }).join("");
+
+    // TP boundary dividers between groups when aligned
+    const tpDivs = (qkv.aligned && state.tp > 1 && state.tp <= 8)
+      ? Array.from({ length: state.tp - 1 }).map((_, bi) => {
+          const gi = (bi + 1) * qkv.groupsPerRank;
+          const bx = gStartX + gi * (gW + gGap) - gGap / 2;
+          return `<line x1="${bx}" y1="${gY - 6}" x2="${bx}" y2="${gY + gH + 8}" stroke="#B5765C" stroke-width="2.2" stroke-dasharray="4 3"/>`;
+        }).join("")
+      : "";
+
+    // Build GatedMLP paired vs bad-naive grid
+    const showRanks = Math.min(state.tp, 8);
+    const mStartX = 24, mY = 180, mGap = 8;
+    const mW = (832 - mGap * (showRanks - 1)) / showRanks;
+    const mH = 92;
+    const mlpSvg = mlp.ranks.slice(0, showRanks).map((rk, i) => {
+      const x = mStartX + i * (mW + mGap);
+      const nid = `mlp_r${rk.rank}`;
+      const isBad = !rk.valid;
+      const gFrac = rk.gateRows / mlp.localRows;
+      const uFrac = rk.upRows / mlp.localRows;
+      const barW = mW - 16;
+      const tk = regTip(`tm_${rk.rank}`, `linear_fc1 · TP Rank ${rk.rank}`, [["HF→MC", "gate_proj/up_proj → linear_fc1"], ["本地形状", mlp.localShape], ["组成", rk.tag], ["SwiGLU", isBad ? "错乱(缺半边)" : "gate/up 对齐"]]);
+      regDrawer(nid, {
+        title: `GatedMLP · TP Rank ${rk.rank}`,
+        kv: [["HF→MC 键", "gate_proj / up_proj → linear_fc1"], ["HF 原始", "gate/up 各 [8192, 2048]"], ["单卡形状", mlp.localShape], ["当前切法", isBad ? "先 cat 再 chunk（错误）" : "先各自 chunk 再拼接（正确）"]],
+        text: "GatedMLPMapping 自己调用 scatter_to_tp_ranks 而不委托 ColumnParallelMapping：必须先分别切分 gate 和 up，再按 rank 拼成 [gate_shard_i; up_shard_i]，SwiGLU 才能在本地成对计算。",
+        fix: isBad ? "关闭坏状态对照，或按源码 param_mapping.py:2302-2354 分别 chunk 后再 cat。" : "",
+        url: URLS.gatedMlp,
+        file: "param_mapping.py#L2302-L2354",
+      });
+      return `
+        <g class="fx-node fx-active ${isBad ? "fault-pulse" : ""}" data-node-id="${nid}" data-tip="${tk}">
+          <rect x="${x}" y="${mY}" width="${mW}" height="${mH}" rx="7" fill="#EBECE4" stroke="${isBad ? "#91381E" : "#778F7A"}" stroke-width="${isBad ? 2.2 : 1.5}"/>
+          <text x="${x + mW / 2}" y="${mY + 18}" text-anchor="middle" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace" fill="${isBad ? "#91381E" : "#172B1C"}">R${rk.rank} ${mlp.localShape}</text>
+          ${gFrac > 0 ? `<rect x="${x + 8}" y="${mY + 26}" width="${barW * gFrac - (uFrac > 0 ? 2 : 0)}" height="28" rx="4" fill="${isBad ? "#91381E" : "#768C98"}"/>
+            <text x="${x + 8 + (barW * gFrac) / 2}" y="${mY + 44}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">${showRanks <= 4 ? `gate[${rk.gateRows}]` : "G"}</text>` : ""}
+          ${uFrac > 0 ? `<rect x="${x + 8 + barW * gFrac + (gFrac > 0 ? 2 : 0)}" y="${mY + 26}" width="${barW * uFrac - (gFrac > 0 ? 2 : 0)}" height="28" rx="4" fill="${isBad ? "#B5765C" : "#778F7A"}"/>
+            <text x="${x + 8 + barW * gFrac + (barW * uFrac) / 2}" y="${mY + 44}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">${showRanks <= 4 ? `up[${rk.upRows}]` : "U"}</text>` : ""}
+          <text x="${x + mW / 2}" y="${mY + 75}" text-anchor="middle" font-size="9" font-weight="700" fill="${isBad ? "#91381E" : "#4D6552"}">${showRanks <= 4 ? rk.tag : (isBad ? (gFrac > 0 ? "全gate" : "全up") : "配对OK")}</text>
+        </g>
+      `;
+    }).join("");
+
+    // Rank 0 staging vs shard node
+    const tkStage = regTip("t_stage", "Rank 0 临时完整张量", [["QKV 整张量", `${qkv.fullMiB.toFixed(1)} MiB`], ["GatedMLP 整张量", `${mlp.fullMiB.toFixed(1)} MiB`], ["假设", "BF16 (2B) 推算"]]);
+    regDrawer("t_stage", {
+      title: "Rank 0 合并暂存与 scatter",
+      kv: [["HF→MC 键", "q/k/v_proj → linear_qkv · gate/up_proj → linear_fc1"], ["QKV 完整张量", `${qkv.fullShape} · ${qkv.fullMiB.toFixed(1)} MiB`], ["MLP 完整张量", `[16384, 2048] · ${mlp.fullMiB.toFixed(1)} MiB`], ["单卡分片", `QKV ${qkv.localMiB.toFixed(1)} MiB / MLP ${mlp.localMiB.toFixed(1)} MiB`]],
+      text: "尽管 SafeTensorsStateSource 按 key 惰性读取，但 QKV 合并与 GatedMLP 切分仍需在 rank 0 侧暂存当前参数的完整张量，再 scatter_to_tp_ranks。数字按 Llama-3.2-1B BF16(2B) 推算。",
+      url: URLS.scatterTp,
+      file: "param_mapping.py#L556-L594",
+    });
+
+    const svg = `
+      <svg viewBox="0 0 880 342" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="10" width="860" height="126" rx="9" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.4"/>
+        <text x="24" y="30" font-size="11.2" font-weight="700" fill="#172B1C">A. q_proj/k_proj/v_proj → linear_qkv · 8 Groups (${qkv.fullShape} → ${qkv.localShape})</text>
+        <text x="856" y="30" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" font-weight="700" fill="${qkv.aligned ? "#4D6552" : "#91381E"}">num_query_groups % tp == ${8 % state.tp}</text>
+        ${qkvGroupsSvg}
+        ${tpDivs}
+
+        <rect x="10" y="148" width="860" height="136" rx="9" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.4"/>
+        <text x="24" y="168" font-size="11.2" font-weight="700" fill="#0C1E11">B. gate_proj/up_proj → linear_fc1 · ${state.bad ? "错：先 cat([gate,up]) 再 chunk" : "对：先分 chunk 再按 rank 配对"}${state.tp > 8 ? "（前 8 Rank）" : ""}</text>
+        ${mlpSvg}
+
+        <g class="fx-node fx-active" data-node-id="t_stage" data-tip="${tkStage}">
+          <rect x="10" y="294" width="860" height="38" rx="8" fill="${qkv.aligned ? "#E7EAE1" : "#F3E5E0"}" stroke="${qkv.aligned ? "#829C84" : "#91381E"}" stroke-width="1.4"/>
+          <text x="24" y="317" font-size="11" font-weight="700" fill="#172B1C">Rank 0 源端完整张量（BF16 2B 推算）</text>
+          <text x="856" y="317" text-anchor="end" font-size="10.5" font-family="ui-monospace, monospace" font-weight="700" fill="${qkv.aligned ? "#4D6552" : "#91381E"}">QKV ${qkv.fullMiB.toFixed(1)}->${qkv.localMiB.toFixed(1)} MiB · MLP ${mlp.fullMiB.toFixed(1)}->${mlp.localMiB.toFixed(1)} MiB</text>
+        </g>
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    const maxMiB = Math.max(...ledger.map((r) => r.fullMiB), 1);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="ledger-box">
+        ${ledger.map((row) => `
+          <div class="ledger-row">
+            <b style="font-family:var(--font-mono);font-size:9.8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${row.ok ? "#172B1C" : "#91381E"}" title="${esc(row.hfKey)}">${esc(row.hfKey)}</b>
+            <span style="font-family:var(--font-mono);font-size:10px;color:#4D6552">${esc(row.mc)}</span>
+            <div class="ledger-track"><div class="ledger-fill" style="width:${Math.max(2, (row.localMiB / maxMiB) * 100)}%;background:${row.ok ? (row.key === "RMSNorm" ? "#9489A6" : "#778F7A") : "#91381E"}"></div></div>
+            <span style="font-family:var(--font-mono);font-size:10.2px;font-weight:700;text-align:right;color:${row.ok ? "#172B1C" : "#91381E"}">${row.localMiB < 0.1 ? (row.localMiB * 1024).toFixed(0) + " KiB" : row.localMiB.toFixed(1) + " MiB"}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    const tensorCodeLines = [
+      { code: "# [param_mapping.py#L2720-L2777]", nodes: ["qkv_g0", "qkv_g1"] },
+      { code: "for i in range(num_query_groups):  # 8", nodes: ["qkv_g0", "qkv_g1", "qkv_g2", "qkv_g3"] },
+      { code: "    qkv_w.extend([q_g, z_g, k_g, v_g])" , nodes: ["qkv_g4", "qkv_g5", "qkv_g6", "qkv_g7"] },
+      { code: "# [param_mapping.py#L2302-L2354]", nodes: ["mlp_r0"] },
+      { code: "g_sp = torch.chunk(gate, tp_size, dim=0)", nodes: ["mlp_r0"] },
+      { code: "u_sp = torch.chunk(up, tp_size, dim=0)", nodes: state.tp >= 2 ? ["mlp_r0", "mlp_r1"] : ["mlp_r0"] },
+      { code: "splits = [cat(p, 0) for p in zip(g_sp, u_sp)]", nodes: state.tp >= 2 ? ["mlp_r0", "mlp_r1"] : ["mlp_r0"] },
+      { code: "self.scatter_to_tp_ranks(splits, ...)", nodes: ["t_stage"] },
+    ];
+    if (!state.withGate) {
+      tensorCodeLines[2].code = "    qkv_w.extend([q_group, k_group, v_group])";
+    }
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header sage"><span>Llama-3.2-1B 分片微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>TP Size <span>TP=${state.tp}${qkv.aligned ? "" : " (裂组!)"}</span></label>
+            <div class="btn-row">
+              ${[1, 2, 4, 8, 16].map((v) => `<button class="mini-btn ${v === 16 ? "rust" : "slate"} ${state.tp === v ? "active" : ""}" data-tp="${v}">TP=${v}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>attention_output_gate <span>${state.withGate ? "ON (+z_group)" : "OFF (标准 GQA)"}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${!state.withGate ? "active" : ""}" data-gate="0">标准 Q/K/V</button>
+              <button class="mini-btn terra ${state.withGate ? "active" : ""}" data-gate="1">Qwen3-Next +Z</button>
+            </div>
+          </div>
+          <div class="mute-hide" style="font-size:10.5px;color:var(--ink-sub)">形状源自源码公式；MiB 按 BF16(2B) 推算，非 GPU 实测显存。</div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>${state.bad ? "正确配对实现对照" : "QKV / GatedMLP 骨架源码"}</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow("param_mapping.py", [
+            { label: "merge_qkv", url: URLS.mergeQkv },
+            { label: "GatedMLP", url: URLS.gatedMlp },
+            { label: "RowMap", url: URLS.rowMap },
+          ], tensorCodeLines, new Set(state.bad ? [5, 6, 7] : (qkv.aligned ? [2, 3, 7] : [2, 3])))}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-tp]").forEach((b) => b.addEventListener("click", () => { state.tp = Number(b.getAttribute("data-tp")); render(); }));
+    document.querySelectorAll("[data-gate]").forEach((b) => b.addEventListener("click", () => { state.withGate = b.getAttribute("data-gate") === "1"; render(); }));
+  }
+
+  function renderFlowView() {
+    const plan = computeCollectivePlan(state.pp, state.flowTp, state.ep, state.etp, state.vpp, state.paramKind, state.tiedEmb);
+
+    document.getElementById("canvas-l0").textContent = `加载组内 ${plan.loadPerParamCollectives} 次 vs 导出跨组 ${plan.exportPerParamCollectives} 次集合通信`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">PP=${plan.pp} VPP=${plan.vpp} TP=${plan.tp} EP=${plan.ep} ETP=${plan.etp}</span>`,
+      `<span class="badge terra">组路由：${plan.tpGroupLabel}</span>`,
+      `<span class="badge ${plan.asymmetryDelta > 0 ? "rust" : "sage"}">导出多 +${plan.asymmetryDelta} 跳</span>`,
+      plan.vppTiedWarning ? `<span class="badge rust">VPP+tied 含 TODO</span>` : "",
+    ].join("");
+
+    document.getElementById("summary-bar").textContent = state.bad
+      ? `结论：非 owner PP rank 缺占位或非 rank0 提前退出生成器时，PP broadcast / all_gather 立刻进入永久等待死锁。`
+      : `结论：加载端完整张量已在源端，仅需组内 ${plan.loadPerParamCollectives} 次集合；导出需跨 PP→${plan.tpGroupLabel}${plan.isExpert && plan.ep > 1 ? `→EP(${plan.ep})` : ""} 逐级聚合（共 ${plan.exportPerParamCollectives} 次）。`;
+
+    // Left panel: Load swimlane (x=18..430); Right panel: Export swimlane (x=450..862)
+    const renderLaneBoxes = (steps, baseX, startY, width, side) => {
+      return steps.map((st, idx) => {
+        const y = startY + idx * 54;
+        const pal = st.active ? PAL[st.kind] : { fill: "#EBECE4", stroke: "#D9DFD2", text: "#7B877E", sub: "#8D9990" };
+        const isDeadlock = state.bad && side === "export" && (st.id === "exp_pp" || st.id === "exp_io");
+        const fill = isDeadlock ? "#91381E" : pal.fill;
+        const stroke = isDeadlock ? "#732914" : pal.stroke;
+        const tc = isDeadlock ? "#FFFFFF" : pal.text;
+        const sc = isDeadlock ? "#FBEAE4" : pal.sub;
+        const tipRows = [["方向", side === "load" ? "HF -> Megatron" : "Megatron -> HF"], ["通信组", st.group], ["激活", st.active ? "是" : "跳过(规模=1)"]];
+        if (st.id === "exp_pp") tipRows.push(["PP 计数", plan.ppCollectiveDetail]);
+        const tk = regTip(`fl_${st.id}`, st.label, tipRows);
+        const drawerKv = [["目标组", st.group], ["参数类", plan.paramKind], ["状态", isDeadlock ? "坏状态：死锁触发点" : (st.active ? "当前拓扑触发" : "当前规模=1 跳过")]];
+        if (st.id === "exp_pp") drawerKv.push(["PP 计数", plan.ppCollectiveDetail]);
+        regDrawer(st.id, {
+          title: `${side === "load" ? "加载" : "导出"} · ${st.label}`,
+          kv: drawerKv,
+          text: side === "load"
+            ? "加载循环遇到非本地参数的 megatron_module=None 占位任务直接 continue；仅 owner PP rank 在 TP/ETP 组内做 scatter 并 copy_。"
+            : "导出生成器要求全部 rank 参与：先 PP broadcast（最低编号 owner 为源），再跨 TP/ETP all_gather，若为 expert 再跨 EP all_gather，最后由 rank 0 写盘。",
+          url: side === "load" ? URLS.loadLoop : (st.id === "exp_pp" ? URLS.bcastPp : (st.id === "exp_ep" ? URLS.gatherEp : URLS.saveGen)),
+          file: side === "load" ? "model_bridge.py#L1032-L1094" : "param_mapping.py / state.py",
+        });
+        const arrow = idx < steps.length - 1
+          ? `<path d="M ${baseX + width / 2} ${y + 38} L ${baseX + width / 2} ${y + 52}" stroke="${isDeadlock ? "#91381E" : "#849D87"}" stroke-width="2.2" class="${st.active ? "flow-line" : ""}" marker-end="url(#farr-${isDeadlock ? "bad" : "on"})"/>`
+          : "";
+        return `
+          <g class="fx-node fx-active ${isDeadlock ? "fault-pulse" : ""}" data-node-id="${st.id}" data-tip="${tk}">
+            <rect x="${baseX}" y="${y}" width="${width}" height="38" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${st.active ? 1.8 : 1.2}" stroke-dasharray="${st.active ? "none" : "4 3"}"/>
+            <text x="${baseX + 12}" y="${y + 23}" font-size="11.2" font-weight="700" fill="${tc}">${esc(st.label)}</text>
+            <text x="${baseX + width - 10}" y="${y + 23}" text-anchor="end" font-size="9.5" font-family="ui-monospace, monospace" fill="${sc}">${esc(st.group)}</text>
+          </g>
+          ${arrow}
+        `;
+      }).join("");
+    };
+
+    // Multi-track Gantt timeline (conceptual sequence slots, explicitly tagged 示意时序)
+    const ganttTracks = [
+      { id: "gt_r0", label: "PP0 · R0 (owner/写盘)", slots: [
+        { x: 168, w: 132, t: "all_gather_obj", c: "#768C98" },
+        { x: 306, w: 120, t: plan.pp > 1 ? "PP bcast(src)" : "local read", c: "#B5765C" },
+        { x: 432, w: 120, t: `AG(${plan.tpGroupLabel})`, c: "#778F7A" },
+        { x: 558, w: 120, t: (plan.isExpert && plan.ep > 1) ? `EP AG(${plan.ep})` : "format 反解", c: "#768C98" },
+        { x: 684, w: 166, t: state.bad ? "WAIT NCCL (死锁!)" : "write safetensors", c: state.bad ? "#91381E" : "#778F7A", bad: state.bad },
+      ]},
+      { id: "gt_r1", label: "PP1 · 非 owner Rank", slots: [
+        { x: 168, w: 132, t: "all_gather_obj", c: "#768C98" },
+        { x: 306, w: 120, t: state.bad ? "缺占位跳过!" : (plan.pp > 1 ? "PP bcast(recv)" : "N/A"), c: state.bad ? "#91381E" : "#B5765C", dash: !state.bad && plan.pp === 1, bad: state.bad },
+        { x: 432, w: 120, t: state.bad ? "提前 break" : `AG(${plan.tpGroupLabel})`, c: state.bad ? "#91381E" : "#778F7A", bad: state.bad },
+        { x: 558, w: 120, t: state.bad ? "脱队退出" : ((plan.isExpert && plan.ep > 1) ? `EP AG(${plan.ep})` : "占位 pass"), c: (!state.bad && plan.isExpert && plan.ep > 1) ? "#768C98" : "#EBECE4", dash: state.bad || !(plan.isExpert && plan.ep > 1) },
+        { x: 684, w: 166, t: state.bad ? "已退出 → R0 挂死" : "for _ in gen: pass", c: state.bad ? "#91381E" : "#EBECE4", dash: !state.bad, bad: state.bad },
+      ]},
+    ];
+
+    const ganttSvg = ganttTracks.map((tr, ti) => {
+      const y = 310 + ti * 38;
+      const tk = regTip(`gt_${ti}`, tr.label, [["时序属性", "逻辑阶段示意（非 GPU 耗时）"], ["PP 计数", plan.ppCollectiveDetail], ["导出约束", "所有 rank 同步耗尽生成器"]]);
+      regDrawer(tr.id, {
+        title: `导出时序轨 · ${tr.label}`,
+        kv: [["拓扑", `PP=${plan.pp}, TP=${plan.tp}, EP=${plan.ep}, ETP=${plan.etp}`], ["说明", "示意阶段序（非实测耗时）"]],
+        text: "导出生成器逐参数执行跨 PP/TP/EP 集合通信；save_generator 在非 rank0 分支通过 for _ in generator: pass 保持与 rank0 步调一致。",
+        url: URLS.saveGen,
+        file: "hf_pretrained/state.py#L689-L760",
+      });
+      return `
+        <g class="fx-node fx-active" data-node-id="${tr.id}" data-tip="${tk}">
+          <text x="158" y="${y + 18}" text-anchor="end" font-size="10.2" font-weight="700" fill="#172B1C">${esc(tr.label)}</text>
+          ${tr.slots.map((sl) => `
+            <rect x="${sl.x}" y="${y}" width="${sl.w}" height="26" rx="5" fill="${sl.c}" stroke="${sl.dash ? "#9489A6" : (sl.bad ? "#732914" : "none")}" stroke-width="${sl.dash || sl.bad ? 1.5 : 0}" stroke-dasharray="${sl.dash ? "4 3" : "none"}" class="${sl.bad ? "fault-pulse" : ""}"/>
+            <text x="${sl.x + sl.w / 2}" y="${y + 16.5}" text-anchor="middle" font-size="9.2" font-weight="700" fill="${sl.c === "#EBECE4" ? "#4D6552" : "#FFFFFF"}">${esc(sl.t)}</text>
+          `).join("")}
+        </g>
+      `;
+    }).join("");
+
+    const svg = `
+      <svg viewBox="0 0 880 400" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="farr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          <marker id="farr-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+        </defs>
+
+        <rect x="10" y="10" width="424" height="252" rx="9" fill="#E7EAE1" stroke="#829C84" stroke-width="1.4"/>
+        <text x="24" y="30" font-size="11.5" font-weight="700" fill="#172B1C">左屏 · 加载 HF → Megatron（仅 owner 组内分发）</text>
+        ${renderLaneBoxes(plan.loadSteps, 24, 44, 396, "load")}
+
+        <rect x="446" y="10" width="424" height="252" rx="9" fill="#E4E8DE" stroke="${state.bad ? "#91381E" : "#B5765C"}" stroke-width="1.4"/>
+        <text x="460" y="30" font-size="11.5" font-weight="700" fill="${state.bad ? "#91381E" : "#0C1E11"}">右屏 · 导出 Megatron → HF（跨 PP/TP/EP 聚合）</text>
+        ${renderLaneBoxes(plan.exportSteps, 460, 44, 396, "export")}
+
+        <rect x="10" y="274" width="860" height="118" rx="9" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.4"/>
+        <text x="24" y="294" font-size="11.2" font-weight="700" fill="#0C1E11">导出多轨集合时序（示意阶段序，非 GPU 耗时）</text>
+        ${ganttSvg}
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    // 6-dimension parallelism matrix strip
+    const dims = [
+      { k: `TP=${plan.tp}`, v: "dim0/dim1 切" },
+      { k: `PP=${plan.pp}`, v: "全局表+广播" },
+      { k: `VPP=${plan.vpp}`, v: "list[stage]" },
+      { k: "CP", v: "无权重分支", cp: true },
+      { k: `EP=${plan.ep}`, v: "本地↔全局号" },
+      { k: `ETP=${plan.etp}`, v: "is_expert 路由" },
+    ];
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="dim-strip">
+        ${dims.map((d) => `<div class="dim-cell ${d.cp ? "cp-noop" : ""}"><b>${d.k}</b><span>${d.v}</span></div>`).join("")}
+      </div>
+    `;
+
+    const flowCodeLines = [
+      { code: "# [model_bridge.py#L1032-L1035] Load", nodes: ["load_read", "load_scat"] },
+      { code: "if task.megatron_module is None: continue", nodes: ["load_copy"] },
+      { code: "# [param_mapping.py#L937-L962] Export", nodes: ["exp_pp"] },
+      { code: "w = self.broadcast_from_pp_rank(w)  # min", nodes: ["exp_pp", "gt_r0", "gt_r1"] },
+      { code: "w = self.gather_from_tp_ranks(w)", nodes: ["exp_tp", "gt_r0"] },
+      { code: "if self.is_expert:", nodes: ["exp_ep"] },
+      { code: "    w = self.gather_from_ep_ranks(w)", nodes: ["exp_ep", "gt_r0"] },
+      { code: "# [state.py#L729-L738] Non-rank0 drain", nodes: ["exp_io", "gt_r1"] },
+      { code: "if dist.get_rank() != 0:", nodes: ["exp_io", "gt_r1"] },
+      { code: "    for _ in generator: pass", nodes: ["exp_io", "gt_r1"] },
+    ];
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header sage"><span>并行拓扑微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>PP / TP <span>PP=${state.pp}, TP=${state.flowTp}</span></label>
+            <div class="btn-row">
+              ${[1, 2, 4].map((v) => `<button class="mini-btn slate ${state.pp === v ? "active" : ""}" data-pp="${v}">PP=${v}</button>`).join("")}
+              ${[1, 2, 4].map((v) => `<button class="mini-btn ${state.flowTp === v ? "active" : ""}" data-ftp="${v}">TP=${v}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>EP / ETP / VPP <span>EP=${state.ep}, ETP=${state.etp}, VPP=${state.vpp}</span></label>
+            <div class="btn-row">
+              ${[1, 2, 4].map((v) => `<button class="mini-btn slate ${state.ep === v ? "active" : ""}" data-ep="${v}">EP=${v}</button>`).join("")}
+              ${[1, 2].map((v) => `<button class="mini-btn terra ${state.etp === v ? "active" : ""}" data-etp="${v}">ETP=${v}</button>`).join("")}
+              ${[1, 2].map((v) => `<button class="mini-btn ${state.vpp === v ? "active" : ""}" data-vpp="${v}">VPP=${v}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>参数类型与共享词表 <span>${state.paramKind}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.paramKind === "dense_col" ? "active" : ""}" data-pk="dense_col">Dense</button>
+              <button class="mini-btn terra ${state.paramKind === "moe_expert" ? "active" : ""}" data-pk="moe_expert">MoE Expert</button>
+              <button class="mini-btn slate ${state.paramKind === "fused_expert" ? "active" : ""}" data-pk="fused_expert">Fused Expert</button>
+              <button class="mini-btn ${state.tiedEmb ? (plan.vppTiedWarning ? "rust active" : "terra active") : ""}" id="f-tied">Tied:${state.tiedEmb ? "ON" : "OFF"}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>不对称通信骨架</span></div>
+        <div class="rc-body">
+          ${renderCodeWindow("model_bridge / param_mapping", [
+            { label: "pp_bcast", url: URLS.bcastPp },
+            { label: "ep_gather", url: URLS.gatherEp },
+            { label: "save_gen", url: URLS.saveGen },
+          ], flowCodeLines, new Set(state.bad ? [4, 9, 10] : [4, 5, 7]))}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-pp]").forEach((b) => b.addEventListener("click", () => { state.pp = Number(b.getAttribute("data-pp")); render(); }));
+    document.querySelectorAll("[data-ftp]").forEach((b) => b.addEventListener("click", () => { state.flowTp = Number(b.getAttribute("data-ftp")); render(); }));
+    document.querySelectorAll("[data-ep]").forEach((b) => b.addEventListener("click", () => { state.ep = Number(b.getAttribute("data-ep")); render(); }));
+    document.querySelectorAll("[data-etp]").forEach((b) => b.addEventListener("click", () => { state.etp = Number(b.getAttribute("data-etp")); render(); }));
+    document.querySelectorAll("[data-vpp]").forEach((b) => b.addEventListener("click", () => { state.vpp = Number(b.getAttribute("data-vpp")); render(); }));
+    document.querySelectorAll("[data-pk]").forEach((b) => b.addEventListener("click", () => { state.paramKind = b.getAttribute("data-pk"); render(); }));
+    document.getElementById("f-tied").addEventListener("click", () => { state.tiedEmb = !state.tiedEmb; render(); });
+  }
+
+  function renderBoundaryView() {
+    const f = FAULTS[state.faultIdx];
+    const catName = { hard_fault: "硬故障/死锁", silent_risk: "静默偏移/内存", status_gap: "边界/TODO/迁移" };
+    const badgeCls = f.cat === "hard_fault" ? "rust" : (f.cat === "silent_risk" ? "terra" : "lavender");
+
+    document.getElementById("canvas-l0").textContent = `${catName[f.cat]}：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${badgeCls}">${esc(f.status)}</span>`,
+      `<span class="badge sage">条目 ${state.faultIdx + 1} / ${FAULTS.length}</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `对策：${f.combo} —— ${f.fix}`.replace("——", "，");
+
+    document.getElementById("canvas-stage").innerHTML = renderArchSvg(f.target, [], [], true);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="mute-hide" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:8px;background:#EBECE4;border:1.5px solid #91381E;font-size:11.8px;color:#172B1C">
+        <span><b style="color:#91381E">机制：</b>${esc(f.reason)}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">真源码 ↗</a>
+      </div>
+    `;
+
+    const groups = ["hard_fault", "silent_risk", "status_gap"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>边界与实装状态沙盒（${FAULTS.length} 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : ""}" data-fi="${idx}" data-code-nodes="${it.target.join(",")}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${esc(it.status)}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>仓库功能测试覆盖边界</span></div>
+        <div class="rc-body">
+          <div class="ci-grid">
+            <div class="ci-card"><b>TP=2 / PP=2</b><code>退出码+落盘(无逐参误差)</code></div>
+            <div class="ci-card"><b>ETP=2</b><code>Gemma4/Qwen3-VL 用例</code></div>
+            <div class="ci-card"><b>Roundtrip 精度</b><code>atol=1e-1 (跳过 FP8)</code></div>
+            <div class="ci-card"><b>VPP / CP</b><code>VPP 未传参 · CP 无分支</code></div>
+          </div>
+          <div class="btn-row">
+            <a class="drawer-link" href="${URLS.testMulti}" target="_blank" rel="noopener noreferrer">multi_gpu 测试 ↗</a>
+            <a class="drawer-link" href="${URLS.roundtrip}" target="_blank" rel="noopener noreferrer">roundtrip 脚本 ↗</a>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({
+          title: sel.combo,
+          kv: [["分类", catName[sel.cat]], ["实装状态", sel.status], ["命中节点", sel.target.join(", ")], ["定位", sel.file]],
+          text: sel.reason,
+          fix: sel.fix,
+          url: sel.url,
+          file: sel.file,
+        });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const d = state.drawers.get(id);
+        if (d) openDrawer(d);
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    state.drawers.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "arch") renderArchView();
+    else if (state.view === "tensor") renderTensorView();
+    else if (state.view === "flow") renderFlowView();
+    else renderBoundaryView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "arch" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "arch" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "arch" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

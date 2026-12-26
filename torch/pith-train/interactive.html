@@ -1,0 +1,2334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>pith-train 算子契约与 DualPipeV 执行 · 莫兰迪交互式视觉导读</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.48;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .tb-home:hover {
+    border-color: var(--sage-entry);
+    color: var(--ink);
+  }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-family: var(--font-mono);
+    font-size: 11.2px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    padding: 5px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.92fr) minmax(320px, 1fr);
+    gap: 13px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 13px 16px 10px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 62px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 14.8px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.2px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px 13px;
+    font-size: 11.2px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 3.5px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 11.8px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.6px;
+    line-height: 1.5;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .code-head a {
+    color: var(--ink-sub);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { color: var(--ink-deep); text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 6px 0 4px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.8px;
+    text-align: right;
+    padding-right: 6px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.4px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--terra);
+    cursor: pointer;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .metric-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+  }
+  .mbar-row {
+    display: grid;
+    grid-template-columns: 128px minmax(0, 1fr) 98px;
+    gap: 8px;
+    align-items: center;
+    font-size: 11.2px;
+  }
+  .mbar-track {
+    height: 15px;
+    border-radius: 4px;
+    background: var(--plate);
+    overflow: hidden;
+  }
+  .mbar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.25s ease;
+  }
+
+  .fault-group-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 1px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4.5px 7px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.verified { border-left-color: var(--sage-solid); }
+  .fault-item.comment_only { border-left-color: var(--lavender); }
+  .fault-item.limit_bug { border-left-color: var(--rust); }
+  .fault-item.active.verified {
+    background: #E2EAE2;
+    border-color: var(--sage-solid);
+    color: var(--ink-deep);
+  }
+  .fault-item.active.comment_only {
+    background: #ECEAEF;
+    border-color: var(--lavender);
+    color: #2A2433;
+  }
+  .fault-item.active.limit_bug {
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    opacity: 0.42;
+    transition: opacity 0.25s ease;
+  }
+  .fault-item.active .fault-pill { opacity: 1; }
+  .fault-pill.verified { background: var(--sage-solid); color: #FFFFFF; }
+  .fault-pill.comment_only { background: var(--lavender); color: #FFFFFF; }
+  .fault-pill.limit_bug { background: var(--rust); color: #FFFFFF; }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--ink-deep) !important;
+    stroke-width: 3px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.45; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 400px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 12px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+  .drawer-body {
+    padding: 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1140px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">pith-train · f62378ea</span>
+    <h1>算子契约与 DualPipeV</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="arch">五阶段契约剧场</button>
+    <button class="tab-btn" data-view="overlap">双流交错时序</button>
+    <button class="tab-btn" data-view="ops">算子压缩与对齐</button>
+    <button class="tab-btn" data-view="mesh">双3D网格与核验</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="暴露源码真实边界、串行排队与隐含假设">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本与底栏结论，检验纯图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">算子守住固定契约，五阶段流水才能双向交错</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>计算流/模型阶段</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>专家/分片/实证</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>通信流/交错核心</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>坏状态/限制警告</span>
+      <span class="lg"><i class="sw dash"></i>气泡/注释待测</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：pith-train 将 MoE 层按通信边界切为五段，用 RoutingInfo、ExecutionCtx 与双粒度 WeightGradStore 实现双向流重叠。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const BASE = "https://github.com/mlc-ai/pith-train/blob/f62378ea3d9fab4533b90a2a3dfbe65e77495e08";
+
+  const URLS = {
+    layerProto: `${BASE}/pithtrain/models/interface.py#L26-L82`,
+    routingAbi: `${BASE}/pithtrain/models/interface.py#L6-L17`,
+    modelProto: `${BASE}/pithtrain/models/interface.py#L26-L116`,
+    setupModel: `${BASE}/pithtrain/modules/training.py#L395-L474`,
+    fp8Bind: `${BASE}/pithtrain/modules/training.py#L399-L401`,
+    fp8Cache: `${BASE}/pithtrain/operators/fp8_weight_cache.py#L1-L19`,
+    fp8Step: `${BASE}/pithtrain/pipeline/dualpipev.py#L576-L578`,
+    fp8Get: `${BASE}/pithtrain/operators/linear.py#L183-L194`,
+    fp8Clear: `${BASE}/pithtrain/pipeline/dualpipev.py#L664-L665`,
+    e8m0: `${BASE}/pithtrain/operators/deepgemm_quantize.py#L48-L73`,
+    groupedBwd: `${BASE}/pithtrain/operators/grouped_linear.py#L170-L237`,
+    groupedAbi: `${BASE}/pithtrain/operators/grouped_linear.py#L89-L102`,
+    groupIdx: `${BASE}/pithtrain/operators/token_scatter.py#L370-L384`,
+    gptOss: `${BASE}/pithtrain/models/gpt_oss.py#L95-L157`,
+    qwenAttn: `${BASE}/pithtrain/models/qwen3_moe.py#L169-L174`,
+    ringLoop: `${BASE}/pithtrain/operators/ring_attention.py#L162-L187`,
+    mlaRing: `${BASE}/pithtrain/operators/ring_attention.py#L403-L457`,
+    dsConfig: `${BASE}/examples/pretrain_lm/deepseek-v2-lite/config.json#L13-L35`,
+    mlaBwd: `${BASE}/pithtrain/operators/ring_attention.py#L633-L661`,
+    ringOp: `${BASE}/pithtrain/operators/ring_attention.py#L283-L362`,
+    gdrOp: `${BASE}/pithtrain/operators/gated_delta_rule.py#L1-L58`,
+    qwen35: `${BASE}/pithtrain/models/qwen35_moe.py#L297-L308`,
+    qwenStages: `${BASE}/pithtrain/models/qwen3_moe.py#L204-L227`,
+    epDispatch: `${BASE}/pithtrain/operators/ep_dispatch.py#L608-L627`,
+    epLimit: `${BASE}/pithtrain/operators/ep_dispatch.py#L308-L310`,
+    epSync: `${BASE}/pithtrain/operators/ep_dispatch.py#L629-L646`,
+    epDoc: `${BASE}/pithtrain/operators/ep_dispatch.py#L1-L26`,
+    scatter: `${BASE}/pithtrain/operators/token_scatter.py#L156-L284`,
+    scatterBuf: `${BASE}/pithtrain/operators/token_scatter.py#L10-L23`,
+    biasAdd: `${BASE}/pithtrain/operators/indexed_bias_add.py#L1-L13`,
+    ceBwd: `${BASE}/pithtrain/operators/cross_entropy.py#L117-L125`,
+    lossScale: `${BASE}/pithtrain/tasks/pretrain_lm.py#L415-L423`,
+    lossPacked: `${BASE}/pithtrain/tasks/pretrain_lm.py#L415-L420`,
+    directA2A: `${BASE}/pithtrain/operators/all_to_all.py#L35-L47`,
+    sched8: `${BASE}/pithtrain/pipeline/dualpipev.py#L590-L656`,
+    sched34: `${BASE}/pithtrain/pipeline/dualpipev.py#L604-L627`,
+    p2pSync: `${BASE}/pithtrain/pipeline/dualpipev.py#L439-L525`,
+    fsdpHookOff: `${BASE}/pithtrain/pipeline/dualpipev.py#L555-L567`,
+    fsdpPost: `${BASE}/pithtrain/pipeline/dualpipev.py#L667-L690`,
+    execCtx: `${BASE}/pithtrain/pipeline/execution.py#L81-L106`,
+    stage2f: `${BASE}/pithtrain/pipeline/execution.py#L180-L201`,
+    stage3f: `${BASE}/pithtrain/pipeline/execution.py#L263-L275`,
+    overlapLoop: `${BASE}/pithtrain/pipeline/dualpipev.py#L765-L882`,
+    overlapHalf: `${BASE}/pithtrain/pipeline/dualpipev.py#L849-L882`,
+    overlapTail: `${BASE}/pithtrain/pipeline/dualpipev.py#L885-L906`,
+    stage3bw: `${BASE}/pithtrain/pipeline/execution.py#L290-L311`,
+    wgsQueue: `${BASE}/pithtrain/pipeline/execution.py#L39-L63`,
+    runBwd: `${BASE}/pithtrain/pipeline/execution.py#L66-L78`,
+    dualMesh: `${BASE}/pithtrain/modules/distributed.py#L129-L177`,
+    applyFsdp: `${BASE}/pithtrain/modules/training.py#L341-L392`,
+    ckpt: `${BASE}/pithtrain/modules/checkpoint.py#L59-L110`,
+    muonOpt: `${BASE}/pithtrain/modules/optimizer.py#L82-L147`,
+    testDual: `${BASE}/tests/test_dualpipev.py#L393-L479`,
+  };
+
+  const ARCH_NODES = [
+    { id: "setup", plane: "cpu", x: 22, y: 42, w: 152, h: 54, kind: "entry", label: "setup_model", micro: "Linear/Grouped绑定", file: "modules/training.py#L399-L401", url: URLS.fp8Bind, detail: "根据 TrainingCfg.fp8 将 training.Linear 与 training.GroupedLinear 绑定为 FP8 或 BF16 实现，模型文件零改动切换精度。", drillView: "ops", drillLabel: "查看 FP8 与算子对齐" },
+    { id: "proto", plane: "cpu", x: 202, y: 42, w: 162, h: 54, kind: "slate", label: "LayerProtocol", micro: "stage1 / 3 / 5", file: "models/interface.py#L26-L82", url: URLS.layerProto, detail: "硬契约：模型层只实现 forward_stage1/3/5 与 reference_forward；第 2/4 阶段由执行引擎驱动，四家族复用同一交错引擎。", drillView: "mesh", drillLabel: "查看四模型族差异" },
+    { id: "sched", plane: "cpu", x: 392, y: 42, w: 196, h: 54, kind: "terra", label: "DualPipeV 八步调度", micro: "顺序 + 交错双通道", file: "pipeline/dualpipev.py#L590-L656", url: URLS.sched8, detail: "Steps 1-3/6-8、Step 4 last_pp_rank i==0 及 Step 5 前半走顺序通道；Step 4 主步与 Step 5 后半进入 overlapped_forward_backward。", drillView: "overlap", drillLabel: "打开双流交错时序" },
+    { id: "wgs", plane: "cpu", x: 616, y: 42, w: 232, h: 54, kind: "lavender", label: "WeightGradStore", micro: "逐层 + 整chunk 双粒度", file: "pipeline/execution.py#L39-L63", url: URLS.wgsQueue, detail: "进程全局队列共用两套时间尺度：交错路径 stage3_b 无条件开启并在 stage3_w 立即 flush+pop；顺序路径按 enable_zb 整 chunk 延迟至 _weight_chunk()。", drillView: "overlap", drillLabel: "观察双粒度队列" },
+
+    { id: "cache", plane: "cpu", x: 22, y: 144, w: 152, h: 54, kind: "sage", label: "FP8WeightCache", micro: "per-step 版本号", file: "operators/fp8_weight_cache.py#L1-L19", url: URLS.fp8Cache, detail: "权重按 step 量化复用：step() 开头递增值，is_compiling() 绕过缓存，结尾 clear() 归还显存给 optimizer.step()。", drillView: "ops", drillLabel: "查看 E8M0 与缓存" },
+    { id: "abi", plane: "cpu", x: 202, y: 144, w: 162, h: 54, kind: "terra", label: "RoutingInfo ABI", micro: "splits + expand_idx", file: "models/interface.py#L6-L17", url: URLS.routingAbi, detail: "包含 topk_weight、expert_idxs、moe_local_idxs、expand_idx、dispatch_splits、combine_splits 六字段，是模型与引擎的唯一路由边界。", drillView: "ops", drillLabel: "打开 EP 去重与对齐" },
+    { id: "ctx", plane: "cpu", x: 392, y: 144, w: 196, h: 54, kind: "terra", label: "ExecutionCtx", micro: "2流 · 2事件 · 2句柄", file: "pipeline/execution.py#L81-L106", url: URLS.execCtx, detail: "维护 comp_stream/comm_stream、fwd_event/bwd_event、fwd_comm_work/bwd_comm_work 及 deferred_free 列表。", drillView: "overlap", drillLabel: "查看双流同步事件" },
+    { id: "fsdp", plane: "cpu", x: 616, y: 144, w: 232, h: 54, kind: "entry", label: "FSDP 手工接管", micro: "关自动钩子 + 末尾补调", file: "pipeline/dualpipev.py#L555-L567", url: URLS.fsdpHookOff, detail: "因 run_backward 绕过默认 autograd 钩子，step() 开头关掉同步与 reshard，循环后手工补调 post_backward() 与 root callback。", drillView: "mesh", drillLabel: "查看双3D网格与FSDP" },
+
+    { id: "st1", plane: "gpu", x: 22, y: 288, w: 180, h: 66, kind: "slate", label: "Stage 1 · comp_stream", micro: "LN + Attn/MLA + Router", file: "models/qwen3_moe.py#L204-L227", url: URLS.qwenStages, detail: "残差流全程 BSHD；Ring/MLA/DeltaNet 包成 custom op 保持 fullgraph；prepare_dispatch 标 compiler.disable 做一次 host 同步。", drillView: "ops", drillLabel: "查看 MLA 环上压缩" },
+    { id: "st3", plane: "gpu", x: 242, y: 288, w: 186, h: 66, kind: "sage", label: "Stage 3 · comp_stream", micro: "Scatter + GroupedGEMM", file: "pipeline/execution.py#L263-L275", url: URLS.stage3f, detail: "先 wait fwd_comm_work 并 _drain_deferred_free，再 scatter 128 对齐跑专家 GEMM；仅 ep_size>1 才对 gathered_tokens resize_(0)。", drillView: "ops", drillLabel: "查看 Scatter 与 ABI" },
+    { id: "st5", plane: "gpu", x: 468, y: 288, w: 176, h: 66, kind: "slate", label: "Stage 5 · comp_stream", micro: "topk_weight 聚合 + 残差", file: "models/qwen3_moe.py#L240-L245", url: URLS.qwenStages, detail: "用 moe_local_idxs 索引 topk_weight 做 scatter_add_ 聚合，接回残差；同样对共享存储释放加守卫。" },
+    { id: "loss", plane: "gpu", x: 684, y: 288, w: 164, h: 66, kind: "lavender", label: "CrossEntropy 融合", micro: "前向原地写梯度", file: "operators/cross_entropy.py#L117-L125", url: URLS.ceBwd, detail: "两遍扫词表把 softmax/N - 1/N 直接覆写进 logits，反向仅剩一次 inp.mul_(grad)；全局按 1/(tokens*dp*cp) 统一缩放。" },
+
+    { id: "st2", plane: "gpu", x: 136, y: 398, w: 184, h: 60, kind: "terra", label: "Stage 2 · comm_stream", micro: "dispatch direct_all_to_all", file: "pipeline/execution.py#L180-L201", url: URLS.stage2f, detail: "等待 fwd_event 后异步发起 @torch.no_grad() direct_all_to_all（1024 行对齐），将 .comm_work 交回 ExecutionCtx 立即返回。", drillView: "overlap", drillLabel: "查看 stage2_f 重叠窗口" },
+    { id: "st4", plane: "gpu", x: 364, y: 398, w: 184, h: 60, kind: "terra", label: "Stage 4 · comm_stream", micro: "combine direct_all_to_all", file: "operators/all_to_all.py#L35-L47", url: URLS.directA2A, detail: "与 stage2 对称发起 combine all-to-all；反向 stage4_b/2_b 由引擎交换 splits 手工发起（AGENTS.md 文档误称可微）。", drillView: "overlap", drillLabel: "查看 stage4_f 稳态细节" },
+    { id: "bwd", plane: "gpu", x: 592, y: 398, w: 256, h: 60, kind: "sage", label: "run_backward + stage3_w", micro: "禁多线程 · dgrad/wgrad 拆分", file: "pipeline/execution.py#L66-L78", url: URLS.runBwd, detail: "用 set_multithreading_enabled(False) 调用私有 _execution_engine.run_backward，配合 allow_unreachable=True 容忍阶段图断裂。", drillView: "overlap", drillLabel: "查看反向流交错" },
+  ];
+
+  const STEPS = [
+    {
+      id: "s0", title: "setup_model 零改动绑定 FP8", sym: "training.Linear / GroupedLinear",
+      active: ["setup", "cache"], context: ["proto", "st1"], edges: ["e-setup-proto", "e-setup-cache"],
+      snippet: "bind", hl: [2, 4, 7], badNote: "GPT-OSS 裸 Parameter 绕开 GroupedLinear",
+      summary: "结论：模型用 training.Linear 构造，配置层三行完成 BF16/FP8 切换，GPT-OSS 因融合权重布局自管缓存。",
+    },
+    {
+      id: "s1", title: "LayerProtocol 按通信边界切五段", sym: "forward_stage1 / 3 / 5",
+      active: ["proto", "st1", "st3", "st5"], context: ["abi", "st2", "st4"], edges: ["e-proto-abi", "e-st1-st2", "e-st2-st3", "e-st3-st4", "e-st4-st5"],
+      snippet: "proto", hl: [2, 6, 11], badNote: "若 all-to-all 藏在层内，调度器无法插队",
+      summary: "结论：模型只实现 1/3/5 三个计算段，2/4 通信段交由引擎驱动，四个模型族因此复用一套交错循环。",
+    },
+    {
+      id: "s2", title: "FP8 权重按 step 缓存与 E8M0 缩放", sym: "_get_quantized_weight()",
+      active: ["cache", "st1", "st3"], context: ["setup"], edges: ["e-setup-cache", "e-cache-st1"],
+      snippet: "fp8", hl: [3, 7, 8], badNote: "编译期不绕缓存会把版本号编进静态图",
+      summary: "结论：权重在一个 step 内被多 micro-batch 复用，按全局版本号缓存并在 optimizer.step() 前清零释放显存。",
+    },
+    {
+      id: "s3", title: "prepare_dispatch 生成 RoutingInfo", sym: "fused_dedup_prepare_dispatch()",
+      active: ["abi", "st1", "st2"], context: ["st3"], edges: ["e-proto-abi", "e-abi-st2", "e-st1-st2"],
+      snippet: "dispatch", hl: [2, 6, 9], badNote: "ep_size>32 触碰 int32 位图硬断言；每层 1 次 host 同步",
+      summary: "结论：3 个 Triton kernel 做去重计数并打包 1 次元数据 all-to-all，把动态形状收束为 6 字段 RoutingInfo。",
+    },
+    {
+      id: "s4", title: "ExecutionCtx 双流解耦 dispatch/专家", sym: "stage2_f() -> stage3_f()",
+      active: ["ctx", "st2", "st3", "st4"], context: ["abi", "st5"], edges: ["e-ctx-st4", "e-st2-st3", "e-st3-st4"],
+      snippet: "exec", hl: [3, 6, 10], badNote: "ep_size==1 共享存储，误调 resize_(0) 会损坏激活",
+      summary: "结论：stage2_f 发起异步通信后立即返回，stage3_f 消费前 wait() 并仅在 ep_size>1 时释放 gathered_tokens。",
+    },
+    {
+      id: "s5", title: "CrossEntropy 前向原地写梯度", sym: "CrossEntropyFunc + scale",
+      active: ["st5", "loss"], context: ["st4", "bwd"], edges: ["e-st4-st5", "e-st5-loss", "e-loss-bwd"],
+      snippet: "loss", hl: [2, 6, 10], badNote: "前向后不得再读 logits；packed -100 mask 破坏 dp*cp 等权假设",
+      summary: "结论：前向直接将梯度写回 logits 省掉激活峰，FSDP 纯求和配训练步统一除以 tokens*dp*cp。",
+    },
+    {
+      id: "s6", title: "双粒度 WeightGradStore 延迟 wgrad", sym: "stage3_b() / stage3_w()",
+      active: ["wgs", "bwd", "st3"], context: ["sched", "ctx"], edges: ["e-sched-wgs", "e-wgs-bwd", "e-loss-bwd"],
+      snippet: "wgs", hl: [2, 4, 8], badNote: "step 末尾必须断言 funcs_queue.empty()，两粒度共用全局队列",
+      summary: "结论：交错路径在 stage3_b 无条件开启并由同轮 stage3_w 立即排空，顺序路径由 enable_zb 按整 chunk 延迟。",
+    },
+    {
+      id: "s7", title: "DualPipeV 手工接管 FSDP 与反向", sym: "DualPipeV.step() + run_backward()",
+      active: ["sched", "fsdp", "bwd"], context: ["wgs", "cache"], edges: ["e-sched-ctx", "e-sched-fsdp", "e-wgs-bwd"],
+      snippet: "fsdp", hl: [3, 8, 11], badNote: "遗漏末尾 post_backward() 梯度不会规约；P2P 同步阻塞",
+      summary: "结论：手动 run_backward 换来阶段粒度控制，代价是禁 autograd 多线程、接管 FSDP 后处理与显存生命周期。",
+    },
+  ];
+
+  const SNIPPETS = {
+    bind: {
+      links: [
+        { label: "training.py#L399-L401", url: URLS.fp8Bind },
+        { label: "gpt_oss.py#L95-L157", url: URLS.gptOss },
+      ],
+      lines: [
+        { code: "# [training.py#L399-L401]", nodes: ["setup"] },
+        { code: "training.fp8 = cfg.fp8", nodes: ["setup", "cache"] },
+        { code: "training.Linear = (", nodes: ["setup", "st1"] },
+        { code: "    FP8Linear if cfg.fp8 else nn.Linear", nodes: ["setup", "st1"] },
+        { code: ")", nodes: ["setup"] },
+        { code: "training.GroupedLinear = (", nodes: ["setup", "st3"] },
+        { code: "    FP8GroupedLinear if cfg.fp8 else GroupedLinear", nodes: ["setup", "st3"] },
+        { code: ")", nodes: ["setup"] },
+        { code: "# [gpt_oss.py#L95-L157] bare Parameter cache", nodes: ["cache"] },
+        { code: "self._fp8_cache = {}  # fused gate_up_proj", nodes: ["cache", "st3"] },
+      ],
+    },
+    proto: {
+      links: [
+        { label: "interface.py#L26-L82", url: URLS.layerProto },
+        { label: "qwen3_moe.py#L204-L227", url: URLS.qwenStages },
+      ],
+      lines: [
+        { code: "# [qwen3_moe.py#L204-L227]", nodes: ["proto"] },
+        { code: "def forward_stage1(self, x, rope, cu_seqlens=None):", nodes: ["proto", "st1"] },
+        { code: "    out = self.forward_stage1_compute(", nodes: ["st1"] },
+        { code: "        x, rope, cu_seqlens)", nodes: ["st1"] },
+        { code: "    h, res, idx, w, lb = out", nodes: ["st1"] },
+        { code: "    toks, routing = prepare_dispatch(h, idx, w, ...)", nodes: ["st1", "abi"] },
+        { code: "    return toks, res, routing", nodes: ["abi", "st2"] },
+        { code: "def forward_stage3(self, toks, e_idx, exp_idx):", nodes: ["proto", "st3"] },
+        { code: "    toks = padded_index_gather(toks, exp_idx)", nodes: ["st3"] },
+        { code: "    out, rev, offs, ks, kt = (", nodes: ["st3"] },
+        { code: "        scatter_for_grouped_gemm(toks, e_idx, E)", nodes: ["st3"] },
+        { code: "    )", nodes: ["st3"] },
+        { code: "    outs = self.mlp.experts(out, offs, ks=ks)", nodes: ["st3"] },
+        { code: "    return padded_index_gather(outs, rev)", nodes: ["st3", "st4"] },
+      ],
+    },
+    fp8: {
+      links: [
+        { label: "linear.py#L183-L194", url: URLS.fp8Get },
+        { label: "dualpipev.py#L576-L578", url: URLS.fp8Step },
+      ],
+      lines: [
+        { code: "# [linear.py#L183-L194]", nodes: ["cache"] },
+        { code: "def _get_quantized_weight(self):", nodes: ["cache"] },
+        { code: "    if torch.compiler.is_compiling():", nodes: ["cache", "st1"] },
+        { code: "        return fp8cast_blockwise_transpose(", nodes: ["cache", "st1"] },
+        { code: "            self.weight)", nodes: ["cache", "st1"] },
+        { code: "    ver = FP8WeightCacheControl.version", nodes: ["cache"] },
+        { code: "    if self._wq_version == ver:", nodes: ["cache"] },
+        { code: "        return self._wq_cache", nodes: ["cache", "st3"] },
+        { code: "    res = fp8cast_blockwise_transpose(self.weight)", nodes: ["cache", "st3"] },
+        { code: "    self._wq_cache, self._wq_version = res, ver", nodes: ["cache"] },
+        { code: "    return res", nodes: ["cache"] },
+      ],
+    },
+    dispatch: {
+      links: [
+        { label: "ep_dispatch.py#L608-L627", url: URLS.epDispatch },
+        { label: "ep_dispatch.py#L308-L310", url: URLS.epLimit },
+      ],
+      lines: [
+        { code: "# [ep_dispatch.py#L308-L310, #L608-L627]", nodes: ["abi"] },
+        { code: "assert ep_size <= 32  # int32 rank bitmask", nodes: ["abi", "st1"] },
+        { code: "tpe, dedup, d_idx, idxs, exp_idx, send_meta = (", nodes: ["abi", "st1"] },
+        { code: "    fused_dedup_prepare_dispatch(topk_ids, ...)", nodes: ["abi", "st1"] },
+        { code: ")", nodes: ["abi"] },
+        { code: "recv_meta = send_meta.new_empty(send_meta.shape[0])", nodes: ["abi", "st2"] },
+        { code: "torch.compiler.disable(dist.all_to_all_single)(", nodes: ["abi", "st2"] },
+        { code: "    recv_meta, send_meta, group=ep_group)", nodes: ["st2"] },
+        { code: "expert_idxs, out_splits = build_expert_idxs(", nodes: ["abi", "st3"] },
+        { code: "    recv_meta_2d[:, :experts_per_rank].reshape(-1))", nodes: ["abi", "st3"] },
+      ],
+    },
+    exec: {
+      links: [
+        { label: "execution.py#L180-L201", url: URLS.stage2f },
+        { label: "execution.py#L263-L275", url: URLS.stage3f },
+      ],
+      lines: [
+        { code: "# [execution.py#L180-L201] stage2_f", nodes: ["ctx", "st2"] },
+        { code: "ctx.comm_stream.wait_event(ctx.fwd_event)", nodes: ["ctx", "st2"] },
+        { code: "with torch.cuda.stream(ctx.comm_stream):", nodes: ["ctx", "st2"] },
+        { code: "    gathered = direct_all_to_all(toks, out_s, in_s)", nodes: ["st2"] },
+        { code: "ctx.fwd_comm_work = getattr(gathered, 'comm_work')", nodes: ["ctx", "st2"] },
+        { code: "# [execution.py#L263-L275] stage3_f", nodes: ["ctx", "st3"] },
+        { code: "if ctx.fwd_comm_work is not None:", nodes: ["ctx", "st3"] },
+        { code: "    ctx.fwd_comm_work.wait()", nodes: ["ctx", "st3"] },
+        { code: "_drain_deferred_free(ctx)", nodes: ["ctx", "st3"] },
+        { code: "if expert_idxs is not None and ctx.fwd_comm_work:", nodes: ["st3", "st4"] },
+        { code: "    gathered.untyped_storage().resize_(0)", nodes: ["st3"] },
+      ],
+    },
+    loss: {
+      links: [
+        { label: "cross_entropy.py#L117-L125", url: URLS.ceBwd },
+        { label: "pretrain_lm.py#L415-L423", url: URLS.lossScale },
+      ],
+      lines: [
+        { code: "# [cross_entropy.py#L117-L125]", nodes: ["loss"] },
+        { code: "loss = loss_1d.sum() / n_non_ignore.float()", nodes: ["loss"] },
+        { code: "ctx.save_for_backward(inp.detach())  # grad in inp", nodes: ["loss"] },
+        { code: "@staticmethod", nodes: ["loss"] },
+        { code: "def backward(ctx, grad_output):", nodes: ["loss", "bwd"] },
+        { code: "    (inp,) = ctx.saved_tensors", nodes: ["loss", "bwd"] },
+        { code: "    inp.mul_(grad_output.to(inp.dtype))", nodes: ["loss", "bwd"] },
+        { code: "    return inp, None, None", nodes: ["loss", "st5"] },
+        { code: "# [pretrain_lm.py#L415-L423]", nodes: ["loss", "bwd"] },
+        { code: "scale = 1.0 / (num_tokens * dp_size * cp_size)", nodes: ["loss", "bwd"] },
+      ],
+    },
+    wgs: {
+      links: [
+        { label: "execution.py#L290-L311", url: URLS.stage3bw },
+        { label: "dualpipev.py#L604-L627", url: URLS.sched34 },
+      ],
+      lines: [
+        { code: "# [execution.py#L290-L311] per-layer ZB", nodes: ["wgs", "bwd"] },
+        { code: "WeightGradStore.enabled = True", nodes: ["wgs", "bwd"] },
+        { code: "run_backward(record.outs, grad_tensors)", nodes: ["bwd", "st3"] },
+        { code: "WeightGradStore.enabled = False", nodes: ["wgs", "bwd"] },
+        { code: "ctx.comp_stream.record_event(ctx.bwd_event)", nodes: ["ctx", "bwd"] },
+        { code: "def stage3_w(layer):", nodes: ["wgs", "bwd"] },
+        { code: "    WeightGradStore.flush()", nodes: ["wgs"] },
+        { code: "    WeightGradStore.pop()", nodes: ["wgs", "bwd"] },
+        { code: "# [dualpipev.py#L607] chunk-level ZB", nodes: ["sched", "wgs"] },
+        { code: "self._backward_chunk(1, enable_zb=True)", nodes: ["sched", "wgs"] },
+      ],
+    },
+    fsdp: {
+      links: [
+        { label: "dualpipev.py#L555-L567", url: URLS.fsdpHookOff },
+        { label: "execution.py#L66-L78", url: URLS.runBwd },
+      ],
+      lines: [
+        { code: "# [dualpipev.py#L555-L567] suppress auto hooks", nodes: ["sched", "fsdp"] },
+        { code: "FP8WeightCacheControl.step()", nodes: ["sched", "cache"] },
+        { code: "state._is_last_backward = False", nodes: ["fsdp"] },
+        { code: "state._post_backward_final_callback_queued = True", nodes: ["fsdp"] },
+        { code: "# [execution.py#L66-L78] manual backward", nodes: ["bwd"] },
+        { code: "mt = torch.autograd.set_multithreading_enabled", nodes: ["bwd"] },
+        { code: "with mt(False):", nodes: ["bwd"] },
+        { code: "    Variable._execution_engine.run_backward(", nodes: ["bwd"] },
+        { code: "        tensors, grads, allow_unreachable=True)", nodes: ["bwd"] },
+        { code: "# [dualpipev.py#L667-L690] manual FSDP finish", nodes: ["fsdp"] },
+        { code: "fsdp_state.post_backward()", nodes: ["fsdp", "sched"] },
+      ],
+    },
+    overlapSteady: {
+      links: [
+        { label: "dualpipev.py#L765-L882", url: URLS.overlapLoop },
+        { label: "dualpipev.py#L885-L906", url: URLS.overlapTail },
+      ],
+      lines: [
+        { code: "# [dualpipev.py#L777-L874] steady l >= 1", nodes: ["ov_s15b"] },
+        { code: "grad = stage1_stage5_b(ctx, ...)  # wait prev 2_b", nodes: ["ov_s15b"] },
+        { code: "rec4f, out4f = stage4_f(ctx, m0[l-1], ...)", nodes: ["ov_s4f"] },
+        { code: "grad4b = stage4_b(ctx, m1[-l-1], ...)  # same stream", nodes: ["ov_s4b"] },
+        { code: "toks, res, r = stage5_stage1_f(ctx, ...)  # wait 4_f", nodes: ["ov_s51f", "ov_s4f"] },
+        { code: "g3 = stage3_b(ctx, m1[-l-1], ...)  # wait 4_b", nodes: ["ov_s3b", "ov_s4b"] },
+        { code: "rec2f, gath = stage2_f(ctx, m0[l], ...)", nodes: ["ov_s2f"] },
+        { code: "g2 = stage2_b(ctx, m1[-l-1], ...)  # same stream", nodes: ["ov_s2b"] },
+        { code: "stage3_w(m1[-l-1])  # overlaps 2_f / 2_b", nodes: ["ov_s3w", "ov_s2f", "ov_s2b"] },
+        { code: "rec3f, moe = stage3_f(ctx, m0[l], ...)  # wait 2_f", nodes: ["ov_s3f", "ov_s2f", "ov_s2b"] },
+      ],
+    },
+    sched8Code: {
+      links: [
+        { label: "dualpipev.py#L604-L627", url: URLS.sched34 },
+        { label: "dualpipev.py#L590-L656", url: URLS.sched8 },
+      ],
+      lines: [
+        { code: "# [dualpipev.py#L604-L627] Step 3 & Step 4", nodes: ["sc_3", "sc_4"] },
+        { code: "for i in range(pp_size - pp_rank - 1):", nodes: ["sc_3"] },
+        { code: "    self._backward_chunk(1, enable_zb=True)", nodes: ["sc_3"] },
+        { code: "    self._weight_chunk()", nodes: ["sc_3", "sc_8"] },
+        { code: "    self._forward_chunk(1, recv=False)", nodes: ["sc_3"] },
+        { code: "for i in range(num_chunks - pp*2 + pp_rank + 1):", nodes: ["sc_4"] },
+        { code: "    if i == 0 and self.is_last_pp_rank:", nodes: ["sc_4"] },
+        { code: "        self._forward_chunk(0, recv=False)", nodes: ["sc_4"] },
+        { code: "        self._backward_chunk(1, send=False)", nodes: ["sc_4"] },
+        { code: "    else:", nodes: ["sc_4"] },
+        { code: "        self._forward_backward_chunk(0, 1)", nodes: ["sc_4"] },
+        { code: "    self._forward_backward_chunk(1, 0)", nodes: ["sc_4", "sc_5"] },
+      ],
+    },
+    opsMla: {
+      links: [
+        { label: "ring_attention.py#L162-L187", url: URLS.ringLoop },
+        { label: "ring_attention.py#L403-L457", url: URLS.mlaRing },
+      ],
+      lines: [
+        { code: "# [ring_attention.py#L403-L457] pass-the-latent", nodes: ["op_latent"] },
+        { code: "# DeepSeek-V2-Lite: 5120 -> 576 elems (~8.89x)", nodes: ["op_full", "op_latent"] },
+        { code: "for step in range(cp_size):", nodes: ["op_zig"] },
+        { code: "    if step + 1 < cp_size:", nodes: ["op_latent"] },
+        { code: "        nk, nv, work = post_ring_kv(nkv, kpe, ...)", nodes: ["op_latent"] },
+        { code: "    k, v = _mla_decompress(nkv, kpe, kv_b_proj, fp8)", nodes: ["op_decomp"] },
+        { code: "    out, lse = combine_partial(out, lse, po, plse)", nodes: ["op_zig"] },
+        { code: "    if step + 1 < cp_size: wait_ring(work)", nodes: ["op_latent"] },
+      ],
+    },
+    opsEp: {
+      links: [
+        { label: "token_scatter.py#L156-L284", url: URLS.scatter },
+        { label: "grouped_linear.py#L89-L102", url: URLS.groupedAbi },
+      ],
+      lines: [
+        { code: "# [ep_dispatch.py#L308-L310] int32 bitmask cap", nodes: ["op_dedup"] },
+        { code: "assert ep_size <= 32", nodes: ["op_dedup"] },
+        { code: "# [token_scatter.py#L189-L201] 128/1024 pad", nodes: ["op_scatter"] },
+        { code: "max_m = align1024(m + num_groups * 127)", nodes: ["op_scatter"] },
+        { code: "out = buf[:actual_M]  # narrow without .item()", nodes: ["op_scatter"] },
+        { code: "# [grouped_linear.py#L89-L102] SM90 vs SM100", nodes: ["op_abi"] },
+        { code: "if is_blackwell:", nodes: ["op_abi"] },
+        { code: "    m_grouped_fp8_fp4_gemm_nt_contiguous(", nodes: ["op_abi"] },
+        { code: "        ..., use_psum_layout=True)", nodes: ["op_abi"] },
+        { code: "else:", nodes: ["op_abi"] },
+        { code: "    m_grouped_fp8_gemm_nt_contiguous(", nodes: ["op_abi"] },
+        { code: "        ..., group_indices)", nodes: ["op_abi"] },
+      ],
+    },
+    meshCode: {
+      links: [
+        { label: "distributed.py#L129-L177", url: URLS.dualMesh },
+        { label: "training.py#L341-L392", url: URLS.applyFsdp },
+      ],
+      lines: [
+        { code: "# [distributed.py#L129-L177] dual 3D meshes", nodes: ["m_attn", "m_expt"] },
+        { code: "# dp * cp == expt_dp * ep == world_size // pp", nodes: ["m_attn", "m_expt"] },
+        { code: "attn_mesh = init_device_mesh('cuda', (pp, dp, cp))", nodes: ["m_attn"] },
+        { code: "expt_mesh = init_device_mesh('cuda', (pp, edp, ep))", nodes: ["m_expt"] },
+        { code: "# [training.py#L341-L392] double fully_shard", nodes: ["m_fsdp"] },
+        { code: "fully_shard(layer.mlp.experts, mesh=expt_mesh['dp'],", nodes: ["m_expt", "m_fsdp"] },
+        { code: "    reshard_after_forward=False)", nodes: ["m_fsdp"] },
+        { code: "fully_shard(layer, mesh=attn_mesh['dp','cp'],", nodes: ["m_attn", "m_fsdp"] },
+        { code: "    reshard_after_forward=False)", nodes: ["m_fsdp"] },
+        { code: "mod.set_gradient_divide_factor(1.0)  # pure sum", nodes: ["m_scale"] },
+      ],
+    },
+  };
+
+  const BOUNDARIES = [
+    { cat: "verified", title: "MLA 环上元素压缩 8.89×", target: ["m_attn", "fam_ds"], url: URLS.dsConfig, status: "配置维度复算实证", detail: "DeepSeek-V2-Lite (H=16, d_nope=128, d_rope=64, d_v=128, kv_lora_rank=512)：5120 → 576 元素（BF16: 10240 B → 1152 B），比值 8.89×。" },
+    { cat: "verified", title: "双粒度 WeightGradStore 机制", target: ["m_fsdp", "fam_q3"], url: URLS.stage3bw, status: "控制流已实证", detail: "stage3_b 无条件开启并由同轮 stage3_w 排空；顺序路径由 enable_zb 控制整 chunk 延迟至 _weight_chunk()。" },
+    { cat: "verified", title: "双 3D 网格 CP/EP 无需互整除", target: ["m_attn", "m_expt"], url: URLS.dualMesh, status: "网格构造已实证", detail: "attn_mesh=(pp,dp,cp) 与 expt_mesh=(pp,expt_dp,ep) 仅共享最外层 pp，满足 dp*cp == expt_dp*ep == world_size//pp 即可。" },
+    { cat: "verified", title: "Checkpoint _local_tensor 零 AG", target: ["m_scale", "m_expt"], url: URLS.ckpt, status: "源码已实证", detail: "to_canonical_model 直接解包专家 DTensor._local_tensor，不触发 GPU all-gather，各 rank 只写自有专家键。" },
+
+    { cat: "comment_only", title: "EP 3 Triton kernel 换 ~22 PyTorch", target: ["m_expt", "fam_q3"], url: URLS.epDoc, status: "注释声称·待实测", detail: "三 kernel 与 O(n) 计数排序机制已确认；'~22 small PyTorch kernel launches' 来自 ep_dispatch.py 开头注释，仓库无 profiler 结果。" },
+    { cat: "comment_only", title: "FSDP root 回调 ~150-250 us CPU", target: ["m_fsdp"], url: URLS.fsdpHookOff, status: "注释声称·待实测", detail: "step() 抑制自动回调并末尾手工补调 post_backward() 的机制已确认；150-250 us 为源码注释估计值。" },
+    { cat: "comment_only", title: "GPT-OSS bias 原子加曾占 ~48% GPU", target: ["fam_gpt"], url: URLS.biasAdd, status: "注释声称·待实测", detail: "indexed_bias_add 的 Triton 分段归约实现与单测存在；48% GPU 时间占比来自源码注释声称，需 GPU profiler 复测。" },
+    { cat: "comment_only", title: "五阶段交错实际隐藏比例", target: ["m_attn", "m_expt"], url: URLS.overlapLoop, status: "并发结构确认·比例待测", detail: "双流并发窗口与流同步可由控制流确认；真实隐藏比例取决于硬件计算/通信时长比与通信规模。" },
+
+    { cat: "limit_bug", title: "AGENTS.md 称可微 vs 源码 no_grad", target: ["m_expt"], url: URLS.directA2A, status: "文档与源码差异", detail: "AGENTS.md 将 AllToAll 描述为 Differentiable collective wrapper，但当前 direct_all_to_all 带 @torch.no_grad()，反向由引擎手工发起。" },
+    { cat: "limit_bug", title: "ep_size <= 32 硬上限 + 1次同步", target: ["m_expt"], url: URLS.epLimit, status: "当前实现硬限制", detail: "fused_dedup_prepare_dispatch 用 int32 位图记录 EP rank，超过 32 直接断言失败；splits 经 pinned buffer 每层做一次 host 同步。" },
+    { cat: "limit_bug", title: "Qwen3.5 packed 未支持 + A 写死64", target: ["fam_q35"], url: URLS.qwen35, status: "当前实现限制", detail: "qwen35_moe.py 开头断言 cu_seqlens is None；gated_delta_rule register_fake 将 A 末维硬编码为 64 并覆盖 TRITON_ABOVE_3_4_0。" },
+    { cat: "limit_bug", title: "packed SFT -100 与 Muon 通信量", target: ["m_scale", "m_fsdp"], url: URLS.lossPacked, status: "源码已标注边界", detail: "梯度按 1/(tokens*dp*cp) 归一化假设各 rank 有效 token 相同，packed SFT -100 mask 时不成立；Muon 仍 full_tensor()+G 次广播，未减通信量。" },
+  ];
+
+  const EXTRA_DRAWERS = {
+    ov_s15b: { title: "stage1_stage5_b (M1 反向)", kv: [["流", "comp_stream"], ["等待", "prev bwd_comm_work (stage2_b)"], ["文件", "dualpipev.py#L777"]], text: "等待上一轮 module1 的 stage2_b 完成，随后在计算流执行上一层 stage1_b 与本层 stage5_b。", url: URLS.overlapLoop },
+    ov_s4f: { title: "stage4_f (M0 前向 combine)", kv: [["流", "comm_stream"], ["句柄", "ctx.fwd_comm_work"], ["稳态重叠", "无中间计算块（仅尾声L-1重叠stage1_b）"]], text: "向 comm_stream 提交 module0 层 l-1 的前向 combine。稳态下紧跟 stage4_b 入队后，stage5_stage1_f 开头即 wait()；仅最后一层 L-1 尾声与 stage1_b 重叠。", url: URLS.overlapTail },
+    ov_s4b: { title: "stage4_b (M1 反向 rev-combine)", kv: [["流", "comm_stream"], ["句柄", "ctx.bwd_comm_work"], ["并发窗口", "重叠 stage5_stage1_f"]], text: "与 stage4_f 在同一 comm_stream 上串行排队；当 stage5_stage1_f 等完 stage4_f 在 comp_stream 运行时，stage4_b 与之并发重叠。", url: URLS.overlapLoop },
+    ov_s51f: { title: "stage5_stage1_f (M0 前向融合)", kv: [["流", "comp_stream"], ["等待", "ctx.fwd_comm_work (stage4_f)"], ["并发窗口", "覆盖 stage4_b"]], text: "先等 stage4_f 完成，随后在同一 comp_stream 连续执行层 l-1 的 stage5_f 与层 l 的 stage1_f，期间通信流并发跑 stage4_b。", url: URLS.overlapLoop },
+    ov_s3b: { title: "stage3_b (M1 专家 dgrad)", kv: [["流", "comp_stream"], ["等待", "ctx.bwd_comm_work (stage4_b)"], ["队列", "无条件 WeightGradStore.enabled=True"]], text: "等待 stage4_b 后只立即计算专家 dgrad 并产出 gathered_tokens_grad，wgrad 闭包压入全局 WeightGradStore。", url: URLS.stage3bw },
+    ov_s2f: { title: "stage2_f (M0 前向 dispatch)", kv: [["流", "comm_stream"], ["句柄", "ctx.fwd_comm_work"], ["并发窗口", "重叠 M1 本层 stage3_w"]], text: "等待 fwd_event 后异步提交 module0 层 l 的 dispatch all-to-all，并把 dispatch_tokens 挂入 fwd_comm_deferred_free。", url: URLS.overlapHalf },
+    ov_s2b: { title: "stage2_b (M1 反向 rev-dispatch)", kv: [["流", "comm_stream"], ["句柄", "ctx.bwd_comm_work"], ["并发窗口", "重叠 stage3_w + stage3_f"]], text: "紧排在 stage2_f 之后提交 combine 方向 all-to-all（交换 splits），与后续 stage3_w 及 stage3_f 并发，直到下一轮 stage1_stage5_b 才 wait()。", url: URLS.overlapHalf },
+    ov_s3w: { title: "stage3_w (M1 专家 wgrad)", kv: [["流", "comp_stream"], ["动作", "WeightGradStore.flush() + pop()"], ["并发窗口", "覆盖 stage2_f / stage2_b"]], text: "执行 module1 当前层 L-l-1 的延迟权重梯度，填满 comm_stream 上 stage2_f 与 stage2_b 的通信窗口。", url: URLS.stage3bw },
+    ov_s3f: { title: "stage3_f (M0 专家计算)", kv: [["流", "comp_stream"], ["等待", "ctx.fwd_comm_work (stage2_f)"], ["并发窗口", "继续覆盖 stage2_b"]], text: "等待 stage2_f 完成并 drain deferred_free，跑专家 GroupedGEMM；ep_size>1 时释放 gathered_tokens 存储。", url: URLS.stage3f },
+    op_full: { title: "标准展开 K/V 环上负载", kv: [["公式", "H*(d_nope+d_rope) + H*d_v"], ["DeepSeek-V2-Lite", "5120 elems (10240 B BF16)"], ["文件", "config.json#L13-L35"]], text: "标准 Ring Attention 需在环上传输展开后的全部注意力头 K 与 V，通信量随 head 数线性放大。", url: URLS.dsConfig },
+    op_latent: { title: "MLA Pass-the-Latent 环上负载", kv: [["公式", "kv_lora_rank + qk_rope_head_dim"], ["DeepSeek-V2-Lite", "576 elems (1152 B BF16)"], ["压缩比", "5120/576 ≈ 8.89×"]], text: "环上仅传输低秩 normed_kv 与共享 k_pe（不随 head 数放大），反向 d_nkv/d_kpe 保持同等压缩比；环上始终为 BF16。", url: URLS.mlaRing },
+    op_decomp: { title: "_mla_decompress 本地升维", kv: [["权衡", "recompute for memory"], ["FP8 作用轴", "仅计算轴，非环带宽轴"], ["文件", "ring_attention.py#L428-L457"]], text: "每个 rank 每跳收到 latent 后在本地用 kv_b_proj 解压；use_fp8=True 时将 latent 现量化跑 fp8_act_weight_gemm。", url: URLS.mlaBwd },
+    op_zig: { title: "Zigzag 2×CP 镜像分块配对", kv: [["分块", "rank r 持块 r 与 2P-r-1"], ["编译", "ProcessGroup 经 group_name 进 custom_op"], ["文件", "ring_attention.py#L162-L187"]], text: "镜像配对消除因果掩码负载不均；整环封装为 custom_op 不透明节点，外部 LN/RoPE/残差保持 fullgraph 融合。", url: URLS.ringOp },
+    op_dedup: { title: "fused_dedup_prepare_dispatch", kv: [["上限", "ep_size <= 32 (int32 位图)"], ["同步", "每层 1 次 pinned D->H sync"], ["文件", "ep_dispatch.py#L608-L627"]], text: "同 token 多专家落同 EP rank 时只发一次，接收端按 expand_idx 还原；若 k 专家分散在 k 个不同 rank 则通信量不变。", url: URLS.epDispatch },
+    op_scatter: { title: "ScatterForGroupedGemm 128/1024 对齐", kv: [["组对齐", "128 行"], ["缓冲对齐", "1024 行预分配 + 切片"], ["并发约束", "全局 pinned buffer 需单线程"]], text: "先按最坏 padded 尺寸 1024 对齐分配并清零，再 [:actual_M] 收窄避免 .item()，让 CUDA allocator 跨微批看到稳定块大小。", url: URLS.scatter },
+    op_abi: { title: "SM90 Hopper vs SM100 Blackwell ABI", kv: [["SM90", "m_grouped_nt(group_indices) + k_grouped_nt"], ["SM100", "use_psum_layout=True + k_grouped_tn"], ["E8M0", "PTX cvt.rp vs IEEE-754 位操作"]], text: "同一套模型代码在两代 GPU 上调用不同 GEMM ABI 与 E8M0 缩放实现，差异完全封装在 grouped_linear.py 与 deepgemm_quantize.py。", url: URLS.groupedAbi },
+    m_attn: { title: "attn_mesh = (pp, dp, cp)", kv: [["FSDP 组", "attn_mesh['dp','cp'] 展平"], ["覆盖参数", "Embedding / Attn / Shared Expert / Norm"], ["文件", "distributed.py#L129-L177"]], text: "非路由专家参数挂载在展平的 dp×cp 网格上，所有成员构成完整数据副本域。", url: URLS.dualMesh },
+    m_expt: { title: "expt_mesh = (pp, expt_dp, ep)", kv: [["FSDP 组", "expt_mesh['dp']"], ["覆盖参数", "Routed Experts 权重"], ["约束", "dp*cp == expt_dp*ep == W//pp"]], text: "路由专家按 EP 切分后再沿 expt_dp 做 FSDP；因 all-to-all 已汇总整 EP 组 token，纯求和后仍覆盖全部数据。", url: URLS.dualMesh },
+    m_fsdp: { title: "每层双 fully_shard + 不重分片", kv: [["设置", "reshard_after_forward=False"], ["梯度模式", "set_gradient_divide_factor(1.0)"], ["文件", "training.py#L341-L392"]], text: "不丢参数（单次 all-gather 复用）与纯求和梯度是两个独立决定，改一端必须同步改 pretrain_lm.train_step。", url: URLS.applyFsdp },
+    m_scale: { title: "全局梯度归一化 + Checkpoint 解耦", kv: [["缩放", "1 / (num_tokens * dp * cp)"], ["保存", "localized -> canonical (_local_tensor)"], ["文件", "pretrain_lm.py#L415-L423"]], text: "训练步统一除一次全局 token 数；packed SFT 含 -100 mask 时需修；磁盘格式剥离 module.N 前缀与 EP 堆叠。", url: URLS.lossScale },
+    fam_ds: { title: "DeepSeek-V2 算子特征", kv: [["注意力", "MLA (低秩 latent)"], ["路由", "group-limited greedy + 共享专家"], ["特例", "CP 环只传 latent；kv_b_proj 可走 FP8"]], text: "仓库自带 deepseek-v2-lite/config.json，MLA 环上元素压缩比经复算为 8.89×。", url: URLS.mlaRing },
+    fam_q3: { title: "Qwen3-MoE 算子特征", kv: [["注意力", "GQA + q/k RMSNorm"], ["路由", "softmax top-k（可选归一）"], ["路径", "最标准 prepare_dispatch / scatter"]], text: "三条注意力路径（Ring / varlen THD / FA4 BSHD）共享 BSHD 残差流契约，最贴合五阶段参考实现。", url: URLS.qwenAttn },
+    fam_gpt: { title: "GPT-OSS 算子特征", kv: [["注意力", "滑动窗口 + attention sink"], ["激活/偏置", "clamped SwiGLU + indexed_bias_add"], ["特例", "裸 Parameter 融合 gate_up，自管 FP8 缓存"]], text: "因专家权重布局与 GroupedLinear 的 (E,out,in) 约定不同，绕开 GroupedLinear 并自行维护 FP8 dict 缓存。", url: URLS.gptOss },
+    fam_q35: { title: "Qwen3.5-MoE 算子特征", kv: [["注意力", "Gated DeltaNet 线性注意力"], ["编译", "custom_op + A 末维写死 64"], ["限制", "assert cu_seqlens is None（不支持 packed）"]], text: "将 FLA chunk_gated_delta_rule 包进 custom_op 保持 fullgraph，同时导入时置 TRITON_ABOVE_3_4_0=False。", url: URLS.gdrOp },
+    sc_1: { title: "Step 1: nF0 预热前向", kv: [["循环次数", "(p - r - 1) * 2"], ["通道", "顺序通道 model_forward"], ["文件", "dualpipev.py#L590-L656"]], text: "仅跑 Chunk 0 单向前向填充流水线，P2P 通过 _commit_and_wait_comm 同步提交。", url: URLS.sched8 },
+    sc_2: { title: "Step 2: nF0F1 双向预热", kv: [["循环次数", "r + 1"], ["通道", "顺序通道 model_forward"], ["文件", "dualpipev.py#L590-L656"]], text: "交错运行 Chunk 0 与 Chunk 1 的前向，尚未进入 overlapped_forward_backward。", url: URLS.sched8 },
+    sc_3: { title: "Step 3: nB1W1F1 chunk级ZB", kv: [["循环次数", "p - r - 1"], ["通道", "顺序通道 + enable_zb=True"], ["文件", "dualpipev.py#L604-L611"]], text: "开启整 chunk 粒度 WeightGradStore，将 W 塞在 B1 与 F1 之间填补流水气泡。", url: URLS.sched34 },
+    sc_4: { title: "Step 4: nF0B1F1B0 交错主步", kv: [["循环次数", "M - 2p + r + 1"], ["通道", "交错通道 overlapped_forward_backward"], ["特例", "last_pp_rank i==0 不重叠以减小气泡"]], text: "双向配对 F0/B1 与 F1/B0，每层内部走五阶段双流交错与逐层 stage3_w。", url: URLS.sched34 },
+    sc_5: { title: "Step 5: nB1F1B0 混合收尾", kv: [["循环次数", "p - r - 1"], ["通道", "前半顺序 B1 + 后半交错 F1B0"], ["文件", "dualpipev.py#L590-L656"]], text: "前半 _backward_chunk(1) 走顺序通道，后半 _forward_backward_chunk(1,0) 继续走交错通道。", url: URLS.sched8 },
+    sc_6: { title: "Step 6: nB1B0 反向收尾", kv: [["循环次数", "r + 1"], ["通道", "顺序通道 + 后半开启 ZB"], ["文件", "dualpipev.py#L590-L656"]], text: "反向收尾阶段，按 rank 奇偶决定开启 chunk 级零气泡的时机。", url: URLS.sched8 },
+    sc_7: { title: "Step 7: nWB0 权重与反向配对", kv: [["循环次数", "p - r - 1"], ["通道", "顺序通道 _weight_chunk + B0(ZB)"], ["文件", "dualpipev.py#L590-L656"]], text: "消费之前推迟的 chunk 级权重梯度，同时为 B0 开启 ZB。", url: URLS.sched8 },
+    sc_8: { title: "Step 8: nW 清空队列", kv: [["循环次数", "r + 1"], ["断言", "assert WeightGradStore.funcs_queue.empty()"], ["文件", "dualpipev.py#L590-L656"]], text: "纯权重梯度收尾阶段，结束时断言双粒度共用队列为空。", url: URLS.sched8 },
+  };
+
+  function computeMlaCompression(nHeads, dNope, dRope, dV, kvLoraRank) {
+    const fullElems = nHeads * (dNope + dRope) + nHeads * dV;
+    const latentElems = kvLoraRank + dRope;
+    return {
+      fullElems,
+      fullBytesBf16: fullElems * 2,
+      latentElems,
+      latentBytesBf16: latentElems * 2,
+      ratio: fullElems / latentElems,
+    };
+  }
+
+  function computeDualPipeVSchedule(ppSize, ppRank, numChunks) {
+    const p = Math.max(2, ppSize);
+    const r = Math.max(0, Math.min(p - 1, ppRank));
+    const M = Math.max(2 * p, numChunks);
+    const s1 = (p - r - 1) * 2;
+    const s2 = r + 1;
+    const s3 = p - r - 1;
+    const s4 = M - 2 * p + r + 1;
+    const s5 = p - r - 1;
+    const s6 = r + 1;
+    const s7 = p - r - 1;
+    const s8 = r + 1;
+    const isLast = r === p - 1;
+    const overlapCalls = s4 * 2 - (isLast && s4 > 0 ? 1 : 0) + s5;
+    const seqCalls = s1 + s2 * 2 + s3 * 2 + (isLast && s4 > 0 ? 2 : 0) + s5 + s6 * 2 + s7;
+    return {
+      ppSize: p, ppRank: r, numChunks: M, isLast,
+      steps: [
+        { idx: 1, name: "nF0", count: s1, mode: "seq", desc: "单向预热 F0" },
+        { idx: 2, name: "nF0F1", count: s2, mode: "seq", desc: "V 块前向交错" },
+        { idx: 3, name: "nB1W1F1", count: s3, mode: "zb", desc: "chunk 级 W 填气泡" },
+        { idx: 4, name: "nF0B1F1B0", count: s4, mode: "overlap", desc: isLast ? "主步(i=0非重叠)" : "主步双向交错" },
+        { idx: 5, name: "nB1F1B0", count: s5, mode: "mixed", desc: "B1顺序 + F1B0交错" },
+        { idx: 6, name: "nB1B0", count: s6, mode: "zb", desc: "反向收尾(半开ZB)" },
+        { idx: 7, name: "nWB0", count: s7, mode: "zb", desc: "W 与 B0 配对" },
+        { idx: 8, name: "nW", count: s8, mode: "zb", desc: "清空权重梯度队列" },
+      ],
+      s1, s2, s3, s4, s5, s6, s7, s8,
+      totalF0: s1 + s2 + s4,
+      totalF1: s2 + s3 + s4 + s5,
+      totalB1: s3 + s4 + s5 + s6,
+      totalB0: s4 + s5 + s6 + s7,
+      totalW: s3 + s7 + s8,
+      overlapCalls,
+      seqCalls,
+    };
+  }
+
+  function computeOverlapTimeline(commRatio) {
+    const cr = Math.max(0.4, Math.min(1.8, Number(commRatio) || 0.8));
+    // Synthetic illustrative units ("示意时序") faithful to dualpipev.py#L765-L882 stream causality
+    const d15b = 1.0, d51f = 1.25, d3b = 0.85, d3w = 0.75, d3f = 0.95;
+    const c4f = 0.65 * cr, c4b = 0.65 * cr, c2f = 0.65 * cr, c2b = 0.65 * cr;
+
+    const t15b0 = 0, t15b1 = d15b;
+    // stage4_f and stage4_b queued serially on comm_stream right after stage1_stage5_b
+    const t4f0 = t15b1, t4f1 = t4f0 + c4f;
+    const t4b0 = t4f1, t4b1 = t4b0 + c4b;
+    // stage5_stage1_f waits stage4_f (so steady-state c4f is exposed!)
+    const t51f0 = t4f1, t51f1 = t51f0 + d51f;
+    // stage3_b waits stage4_b and finishes after stage5_stage1_f
+    const t3b0 = Math.max(t51f1, t4b1), t3b1 = t3b0 + d3b;
+    const stall4b = Math.max(0, t4b1 - t51f1);
+    // stage2_f and stage2_b queued serially on comm_stream after stage3_b
+    const t2f0 = t3b1, t2f1 = t2f0 + c2f;
+    const t2b0 = t2f1, t2b1 = t2b0 + c2b;
+    // stage3_w runs immediately on comp_stream overlapping stage2_f/2_b
+    const t3w0 = t3b1, t3w1 = t3w0 + d3w;
+    // stage3_f waits stage2_f
+    const t3f0 = Math.max(t3w1, t2f1), t3f1 = t3f0 + d3f;
+    const stall2f = Math.max(0, t2f1 - t3w1);
+    const stall2b = Math.max(0, t2b1 - t3f1);
+
+    const totalCycle = Math.max(t3f1, t2b1);
+    const totalComp = d15b + d51f + d3b + d3w + d3f;
+    const totalComm = c4f + c4b + c2f + c2b;
+    const exposedComm = c4f + stall4b + stall2f + stall2b;
+    const hiddenComm = Math.max(0, totalComm - exposedComm);
+    const hiddenPct = totalComm > 0 ? (hiddenComm / totalComm) * 100 : 0;
+
+    return {
+      commRatio: cr,
+      totalCycle, totalComp, totalComm, exposedComm, hiddenComm, hiddenPct,
+      exposedS4f: c4f, stall4b, stall2f, stall2b,
+      bars: {
+        s15b: { s: t15b0, e: t15b1 },
+        s4f:  { s: t4f0,  e: t4f1 },
+        s4b:  { s: t4b0,  e: t4b1 },
+        s51f: { s: t51f0, e: t51f1 },
+        s3b:  { s: t3b0,  e: t3b1 },
+        s2f:  { s: t2f0,  e: t2f1 },
+        s2b:  { s: t2b0,  e: t2b1 },
+        s3w:  { s: t3w0,  e: t3w1 },
+        s3f:  { s: t3f0,  e: t3f1 },
+      },
+    };
+  }
+
+  function computeEpDedupAndPad(tokens, topK, epSize, expertsPerRank, sameRankHitPct) {
+    const rawAssignments = tokens * topK;
+    const bitmaskValid = epSize <= 32;
+    const hitRate = epSize === 1 ? 0 : Math.max(0, Math.min(0.75, sameRankHitPct / 100));
+    const maxReducible = rawAssignments - tokens;
+    const savedTokens = epSize === 1 ? 0 : Math.round(maxReducible * hitRate);
+    const sentTokens = epSize === 1 ? 0 : rawAssignments - savedTokens;
+    const commReductionPct = epSize === 1 ? 0 : (savedTokens / rawAssignments) * 100;
+    const localAvg = Math.ceil(rawAssignments / Math.max(1, epSize));
+    const maxMPaddedRaw = localAvg + expertsPerRank * 127;
+    const maxMPadded1024 = Math.ceil(maxMPaddedRaw / 1024) * 1024;
+    const padOverheadPct = ((maxMPadded1024 - localAvg) / Math.max(1, localAvg)) * 100;
+    return {
+      tokens, topK, epSize, expertsPerRank, rawAssignments,
+      bitmaskValid, sentTokens, savedTokens, commReductionPct,
+      localAvg, maxMPadded1024, padOverheadPct,
+    };
+  }
+
+  function buildDual3DMesh(worldSize, ppSize, cpSize, epSize) {
+    const stageSize = worldSize / ppSize;
+    const dpSize = stageSize / cpSize;
+    const exptDpSize = stageSize / epSize;
+    const ranks = [];
+    for (let r = 0; r < worldSize; r++) {
+      const ppIdx = Math.floor(r / stageSize);
+      const local = r % stageSize;
+      const attnDpIdx = Math.floor(local / cpSize);
+      const cpIdx = local % cpSize;
+      const exptDpIdx = Math.floor(local / epSize);
+      const epIdx = local % epSize;
+      const base = ppIdx * stageSize;
+
+      const attnFsdpGroup = [];
+      for (let i = 0; i < stageSize; i++) attnFsdpGroup.push(base + i);
+      const cpGroup = [];
+      for (let c = 0; c < cpSize; c++) cpGroup.push(base + attnDpIdx * cpSize + c);
+      const epGroup = [];
+      for (let e = 0; e < epSize; e++) epGroup.push(base + exptDpIdx * epSize + e);
+      const exptFsdpGroup = [];
+      for (let d = 0; d < exptDpSize; d++) exptFsdpGroup.push(base + d * epSize + epIdx);
+      const ppGroup = [];
+      for (let p = 0; p < ppSize; p++) ppGroup.push(p * stageSize + local);
+
+      ranks.push({
+        rank: r, ppIdx, local, attnDpIdx, cpIdx, exptDpIdx, epIdx,
+        attnFsdpGroup, cpGroup, epGroup, exptFsdpGroup, ppGroup,
+      });
+    }
+    return { worldSize, ppSize, stageSize, cpSize, dpSize, epSize, exptDpSize, ranks };
+  }
+
+  globalThis.__VISUAL_MODEL__ = {
+    VIEWS: ["arch", "overlap", "ops", "mesh"],
+    ARCH_NODES,
+    STEPS,
+    SNIPPETS,
+    BOUNDARIES,
+    URLS,
+    computeMlaCompression,
+    computeDualPipeVSchedule,
+    computeOverlapTimeline,
+    computeEpDedupAndPad,
+    buildDual3DMesh,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "arch",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    ovMode: "steady",
+    commRatio: 0.8,
+    ppSize: 4,
+    ppRank: 1,
+    numChunks: 12,
+    opMode: "mla",
+    cpSize: 4,
+    kvLoraRank: 512,
+    useFp8: true,
+    epSize: 8,
+    topK: 6,
+    hitPct: 35,
+    gpuArch: "sm100",
+    meshPreset: "p24",
+    selRank: 0,
+    boundIdx: 8,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (["arch", "overlap", "ops", "mesh"].includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (["steady", "sched8"].includes(q.get("om"))) state.ovMode = q.get("om");
+    if (q.has("cr")) state.commRatio = Math.max(0.4, Math.min(1.8, Number(q.get("cr")) || 0.8));
+    if ([2, 4, 8].includes(Number(q.get("pp")))) {
+      state.ppSize = Number(q.get("pp"));
+      state.numChunks = Math.max(2 * state.ppSize, state.numChunks);
+    }
+    if (q.has("rank")) {
+      const rv = Number(q.get("rank")) || 0;
+      state.ppRank = Math.max(0, Math.min(state.ppSize - 1, rv));
+      state.selRank = Math.max(0, rv);
+    }
+    if (q.has("chunks")) state.numChunks = Math.max(2 * state.ppSize, Math.min(24, Number(q.get("chunks")) || 12));
+    if (["mla", "ep"].includes(q.get("opm"))) state.opMode = q.get("opm");
+    if ([2, 4, 8].includes(Number(q.get("cp")))) state.cpSize = Number(q.get("cp"));
+    if ([256, 512, 1024].includes(Number(q.get("lora")))) state.kvLoraRank = Number(q.get("lora"));
+    if (q.has("fp8")) state.useFp8 = q.get("fp8") !== "0";
+    if ([1, 4, 8, 16, 32].includes(Number(q.get("ep")))) state.epSize = Number(q.get("ep"));
+    if ([2, 6, 8].includes(Number(q.get("k")))) state.topK = Number(q.get("k"));
+    if (["sm90", "sm100"].includes(q.get("arch"))) state.gpuArch = q.get("arch");
+    if (["p8", "p16", "p24"].includes(q.get("preset"))) state.meshPreset = q.get("preset");
+    if (q.has("bi")) state.boundIdx = Math.max(0, Math.min(BOUNDARIES.length - 1, Number(q.get("bi")) || 0));
+  } catch (_e) { /* offline file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开关联视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub ↗")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2200);
+    render();
+  }
+
+  function renderCodeWindow(sn, hlList) {
+    const hlSet = new Set(hlList || []);
+    const linksHtml = (sn.links || []).map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.label)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>固定 commit f62378ea</span>
+          <div class="code-links">${linksHtml}</div>
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${esc(item.nodes.join(","))}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function renderArchView() {
+    const st = STEPS[state.step];
+    const activeSet = new Set(st.active);
+    const contextSet = new Set(st.context);
+    const edgeSet = new Set(st.edges);
+
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const edges = [
+      { id: "e-setup-proto", d: "M 174 69 L 202 69" },
+      { id: "e-setup-cache", d: "M 98 96 L 98 144" },
+      { id: "e-proto-sched", d: "M 364 69 L 392 69" },
+      { id: "e-sched-wgs",   d: "M 588 69 L 616 69" },
+      { id: "e-proto-abi",   d: "M 283 96 L 283 144" },
+      { id: "e-sched-ctx",   d: "M 490 96 L 490 144" },
+      { id: "e-sched-fsdp",  d: "M 588 84 L 602 84 L 602 171 L 616 171" },
+      { id: "e-cache-st1",   d: "M 32 198 L 32 288" },
+      { id: "e-abi-st2",     d: "M 212 198 L 212 398" },
+      { id: "e-ctx-st4",     d: "M 448 198 L 448 398" },
+      { id: "e-wgs-bwd",     d: "M 848 69 L 860 69 L 860 428 L 848 428" },
+      { id: "e-st1-st2",     d: "M 168 354 L 168 398" },
+      { id: "e-st2-st3",     d: "M 252 398 L 252 354" },
+      { id: "e-st3-st4",     d: "M 418 354 L 418 398" },
+      { id: "e-st4-st5",     d: "M 508 398 L 508 354" },
+      { id: "e-st5-loss",    d: "M 644 321 L 684 321" },
+      { id: "e-loss-bwd",    d: "M 836 354 L 836 398" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const stroke = on ? "#B5765C" : "#849D87";
+      const mark = on ? "arr-on" : "arr-dim";
+      return `<path d="${e.d}" fill="none" stroke="${stroke}" stroke-width="${on ? 3 : 1.8}" opacity="${on ? 1 : 0.3}" class="${on ? "flow-line" : ""}" marker-end="url(#${mark})"/>`;
+    }).join("");
+
+    const badBadges = state.bad ? [
+      { x: 42,  y: 206, w: 132, txt: "GPT-OSS 绕 Grouped" },
+      { x: 222, y: 206, w: 142, txt: "ep<=32 · 1次同步" },
+      { x: 616, y: 206, w: 232, txt: "漏补 post_backward() 丢规约" },
+      { x: 262, y: 362, w: 146, txt: "ep=1 禁 resize_(0)" },
+      { x: 684, y: 362, w: 142, txt: "logits 覆写禁复读" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="19" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 13}" text-anchor="middle" font-size="9.4" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = ARCH_NODES.map((n) => {
+      const col = PAL[n.kind];
+      const cls = activeSet.has(n.id) ? "fx-node fx-active" : (contextSet.has(n.id) ? "fx-node fx-context" : "fx-node fx-dim");
+      const tk = regTip(`n_${n.id}`, n.label, [["平面", n.plane.toUpperCase()], ["契约", n.micro], ["定位", n.file]]);
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tk}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 22}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 40}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 492" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="226" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="29" font-size="11.2" font-weight="700" fill="#172B1C">CPU 控制面 · 协议 / 配置绑定 / 双粒度队列与接管</text>
+
+        <rect x="10" y="250" width="860" height="232" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="270" font-size="11.2" font-weight="700" fill="#0C1E11">GPU 执行面 · comp_stream (上) vs comm_stream &amp; run_backward (下)</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBadges}
+      </svg>
+    `;
+    document.getElementById("canvas-extra").innerHTML = "";
+
+    const sn = SNIPPETS[st.snippet];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>五阶段契约剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">${renderCodeWindow(sn, st.hl)}</div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderOverlapView() {
+    const tl = computeOverlapTimeline(state.commRatio);
+    const sc = computeDualPipeVSchedule(state.ppSize, state.ppRank, state.numChunks);
+
+    if (state.ovMode === "steady") {
+      document.getElementById("canvas-l0").textContent = `稳态 9 步双流交错 · 隐藏 ${tl.hiddenPct.toFixed(0)}% 通信（示意时序）`;
+      document.getElementById("canvas-badges").innerHTML = [
+        `<span class="badge terra">comm/comp=${tl.commRatio.toFixed(1)}×</span>`,
+        `<span class="badge sage">隐藏 ${tl.hiddenPct.toFixed(0)}%</span>`,
+        `<span class="badge lav">示意时序·因果来自源码</span>`,
+        state.bad ? `<span class="badge rust">stage4_f 稳态暴露 · 同流串行</span>` : "",
+      ].join("");
+      document.getElementById("summary-bar").textContent = `结论：comm_stream 内部 stage4_f/4b 与 stage2_f/2b 串行排队，真正重叠发生在双流间（5_1f 掩 4_b、3_w+3_f 掩 2_f/2_b），稳态 stage4_f 无计算填充。`;
+
+      const x0 = 112, wSpan = 740;
+      const sx = (t) => x0 + (t / tl.totalCycle) * wSpan;
+      const sw = (a, b) => Math.max(18, ((b - a) / tl.totalCycle) * wSpan);
+
+      const compBars = [
+        { id: "ov_s15b", b: tl.bars.s15b, lbl: "1_5_b", sub: "M1 反向", fill: "#768C98", bd: "#5F7480" },
+        { id: "ov_s51f", b: tl.bars.s51f, lbl: "5_1_f", sub: "M0 前向", fill: "#768C98", bd: "#5F7480" },
+        { id: "ov_s3b",  b: tl.bars.s3b,  lbl: "3_b",   sub: "M1 dgrad", fill: "#778F7A", bd: "#617764" },
+        { id: "ov_s3w",  b: tl.bars.s3w,  lbl: "3_w",   sub: "M1 wgrad", fill: "#748B76", bd: "#586D5A" },
+        { id: "ov_s3f",  b: tl.bars.s3f,  lbl: "3_f",   sub: "M0 专家", fill: "#778F7A", bd: "#617764" },
+      ];
+      const commBars = [
+        { id: "ov_s4f", b: tl.bars.s4f, lbl: "4_f", sub: "M0 combine", fill: state.bad ? "#91381E" : "#B5765C", bd: state.bad ? "#732914" : "#996048" },
+        { id: "ov_s4b", b: tl.bars.s4b, lbl: "4_b", sub: "M1 rev-cmb", fill: "#B5765C", bd: "#996048" },
+        { id: "ov_s2f", b: tl.bars.s2f, lbl: "2_f", sub: "M0 dispatch", fill: "#B5765C", bd: "#996048" },
+        { id: "ov_s2b", b: tl.bars.s2b, lbl: "2_b", sub: "M1 rev-dsp", fill: "#C68E74", bd: "#996048" },
+      ];
+
+      const drawBar = (item, y, h) => {
+        const x = sx(item.b.s), w = sw(item.b.s, item.b.e);
+        const tk = regTip(item.id, EXTRA_DRAWERS[item.id].title, EXTRA_DRAWERS[item.id].kv);
+        return `
+          <g class="fx-node fx-active" data-node-id="${item.id}" data-tip="${tk}">
+            <rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="6" fill="${item.fill}" stroke="${item.bd}" stroke-width="1.6"/>
+            <text x="${(x + w / 2).toFixed(1)}" y="${y + 21}" text-anchor="middle" font-size="11" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">${item.lbl}</text>
+            ${w > 54 ? `<text x="${(x + w / 2).toFixed(1)}" y="${y + 37}" text-anchor="middle" font-size="9.2" fill="#F4F5F0">${item.sub}</text>` : ""}
+          </g>
+        `;
+      };
+
+      // Stalls on comp_stream (including tail stall2b when commRatio >= 1.5)
+      const stalls = [
+        { s: tl.bars.s15b.e, e: tl.bars.s51f.s, txt: "等 4_f 暴露" },
+        { s: tl.bars.s51f.e, e: tl.bars.s3b.s,  txt: "等 4_b" },
+        { s: tl.bars.s3w.e,  e: tl.bars.s3f.s,  txt: "等 2_f" },
+        { s: tl.bars.s3f.e,  e: tl.bars.s2b.e,  txt: "等 2_b" },
+      ].filter((g) => g.e - g.s > 0.01).map((g) => {
+        const x = sx(g.s);
+        const rawW = ((g.e - g.s) / tl.totalCycle) * wSpan;
+        const w = Math.max(6, Math.min(x0 + wSpan - x, rawW));
+        const stroke = state.bad ? "#91381E" : "#9489A6";
+        const fill = state.bad ? "#F3E4DE" : "#E8E6EC";
+        return `
+          <rect x="${x.toFixed(1)}" y="74" width="${w.toFixed(1)}" height="48" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-dasharray="4 3"/>
+          ${w > 34 ? `<text x="${(x + w / 2).toFixed(1)}" y="102" text-anchor="middle" font-size="9.2" font-weight="700" fill="${stroke}">${g.txt}</text>` : ""}
+        `;
+      }).join("");
+
+      // Sync arrows between streams (stepped orthogonal paths)
+      const syncArrows = [
+        { x1: sx(tl.bars.s4f.e), y1: 184, x2: sx(tl.bars.s51f.s), y2: 124, midY: 150, lbl: "wait 4_f" },
+        { x1: sx(tl.bars.s4b.e), y1: 184, x2: sx(tl.bars.s3b.s),  y2: 124, midY: 154, lbl: "wait 4_b" },
+        { x1: sx(tl.bars.s2f.e), y1: 184, x2: sx(tl.bars.s3f.s),  y2: 124, midY: 158, lbl: "wait 2_f" },
+      ].map((a) => {
+        const d = Math.abs(a.x1 - a.x2) < 1
+          ? `M ${a.x1.toFixed(1)} ${a.y1} L ${a.x2.toFixed(1)} ${a.y2}`
+          : `M ${a.x1.toFixed(1)} ${a.y1} L ${a.x1.toFixed(1)} ${a.midY} L ${a.x2.toFixed(1)} ${a.midY} L ${a.x2.toFixed(1)} ${a.y2}`;
+        return `<path d="${d}" fill="none" stroke="${state.bad ? "#91381E" : "#849D87"}" stroke-width="2" class="flow-line" marker-end="url(#arr-ov)"/>`;
+      }).join("");
+
+      // WeightGradStore queue trace (bottom band)
+      const qx3b = sx(tl.bars.s3b.e), qx3w = sx(tl.bars.s3w.e);
+      const badCallout = state.bad ? `
+        <g class="fault-pulse">
+          <rect x="112" y="254" width="350" height="22" rx="5" fill="#91381E"/>
+          <text x="287" y="269" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">同流串行：4_f->4_b 与 2_f->2_b 排队，仅 4_f 在 L-1 尾声才重叠 1_b</text>
+          <rect x="482" y="254" width="370" height="22" rx="5" fill="#91381E"/>
+          <text x="667" y="269" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">流水线 P2P (_commit_and_wait_comm) 仍为同步阻塞，不在交错环内</text>
+        </g>
+      ` : "";
+
+      document.getElementById("canvas-stage").innerHTML = `
+        <svg viewBox="0 0 880 392" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-ov" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${state.bad ? "#91381E" : "#849D87"}"/></marker>
+          </defs>
+          <rect x="12" y="12" width="856" height="368" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="24" y="34" font-size="11.5" font-weight="700" fill="#0C1E11">overlapped_forward_backward 稳态迭代 (l >= 1) · 示意时序（控制流按 dualpipev.py#L765-L882）</text>
+
+          <rect x="24" y="64" width="832" height="68" rx="7" fill="#EBECE4" stroke="#D9DFD2"/>
+          <text x="34" y="94" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">comp_stream</text>
+          <text x="34" y="110" font-size="9.5" fill="#4D6552">计算轨</text>
+          ${stalls}
+          ${compBars.map((b) => drawBar(b, 74, 48)).join("")}
+
+          <rect x="24" y="176" width="832" height="68" rx="7" fill="#EBECE4" stroke="#D9DFD2"/>
+          <text x="34" y="206" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace" fill="#996048">comm_stream</text>
+          <text x="34" y="222" font-size="9.5" fill="#4D6552">通信轨(串行)</text>
+          ${commBars.map((b) => drawBar(b, 186, 48)).join("")}
+
+          ${syncArrows}
+          ${badCallout}
+
+          <rect x="24" y="286" width="832" height="84" rx="7" fill="#E4E8DE" stroke="#D9DFD2"/>
+          <text x="36" y="305" font-size="10.8" font-weight="700" fill="#172B1C">双粒度 WeightGradStore 队列深度对比</text>
+          <text x="844" y="305" text-anchor="end" font-size="9.5" fill="#5E556B">顺序通道(Step3/6/7): enable_zb 整 chunk 入队 -> _weight_chunk() 排空</text>
+          <line x1="112" y1="358" x2="844" y2="358" stroke="#D9DFD2" stroke-width="1.5"/>
+          <path d="M 112 358 L ${qx3b.toFixed(1)} 358 L ${qx3b.toFixed(1)} 334 L ${qx3w.toFixed(1)} 334 L ${qx3w.toFixed(1)} 358 L 844 358" fill="none" stroke="#778F7A" stroke-width="2.8"/>
+          <text x="${((qx3b + qx3w) / 2).toFixed(1)}" y="326" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4D6552">depth=1 (逐层: 3_b 入队 -> 3_w 排空)</text>
+          <text x="36" y="356" font-size="9.5" font-family="ui-monospace, monospace" fill="#4D6552">depth 0/1</text>
+        </svg>
+      `;
+
+      document.getElementById("canvas-extra").innerHTML = `
+        <div class="metric-bars">
+          <div class="mbar-row">
+            <span><b>已掩盖通信占比</b></span>
+            <div class="mbar-track"><div class="mbar-fill" style="width:${tl.hiddenPct.toFixed(1)}%;background:#778F7A"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${tl.hiddenPct.toFixed(1)}%</span>
+          </div>
+          <div class="mbar-row">
+            <span><b>暴露通信 (含 4_f)</b></span>
+            <div class="mbar-track"><div class="mbar-fill" style="width:${((tl.exposedComm / tl.totalComm) * 100).toFixed(1)}%;background:${state.bad || tl.commRatio > 1.2 ? "#91381E" : "#B5765C"}"></div></div>
+            <span style="font-family:var(--font-mono);font-weight:700;text-align:right">${tl.exposedComm.toFixed(2)} / ${tl.totalComm.toFixed(2)}</span>
+          </div>
+        </div>
+      `;
+    } else {
+      // sched8 view
+      document.getElementById("canvas-l0").textContent = `DualPipeV 八步调度 · pp=${sc.ppSize} rank=${sc.ppRank} M=${sc.numChunks}`;
+      document.getElementById("canvas-badges").innerHTML = [
+        `<span class="badge sage">F0/F1/B1/B0 = ${sc.totalF0}</span>`,
+        `<span class="badge terra">交错调用 ${sc.overlapCalls} 次</span>`,
+        `<span class="badge slate">顺序调用 ${sc.seqCalls} 次</span>`,
+        sc.isLast ? `<span class="badge ${state.bad ? "rust" : "lav"}">last_pp_rank i=0 非重叠</span>` : "",
+      ].join("");
+      document.getElementById("summary-bar").textContent = `结论：pp=${sc.ppSize}、rank=${sc.ppRank}、num_chunks=${sc.numChunks} 下，四类微批计数严格等于 ${sc.numChunks}；仅 Step 4 主步与 Step 5 后半进入交错通道。`;
+
+      const modeCol = { seq: "#768C98", zb: "#778F7A", overlap: "#B5765C", mixed: "#C68E74" };
+      const modeLbl = { seq: "顺序通道", zb: "顺序+整chunk ZB", overlap: "交错通道", mixed: "顺序+交错混合" };
+      const cols = sc.steps.map((s, idx) => {
+        const x = 24 + idx * 104, w = 96;
+        const fill = (state.bad && s.idx === 4 && sc.isLast) ? "#91381E" : modeCol[s.mode];
+        const tk = regTip(`sc_${s.idx}`, `Step ${s.idx}: ${s.name}`, [["循环次数", `${s.count}`], ["通道", modeLbl[s.mode]], ["作用", s.desc]]);
+        return `
+          <g class="fx-node fx-active" data-node-id="sc_${s.idx}" data-tip="${tk}">
+            <rect x="${x}" y="58" width="${w}" height="126" rx="8" fill="${fill}" opacity="${s.count === 0 ? 0.25 : 1}"/>
+            <text x="${x + w / 2}" y="82" text-anchor="middle" font-size="11" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">S${s.idx} ${s.name}</text>
+            <text x="${x + w / 2}" y="114" text-anchor="middle" font-size="22" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">${s.count}</text>
+            <text x="${x + w / 2}" y="138" text-anchor="middle" font-size="9.2" fill="#F4F5F0">${modeLbl[s.mode]}</text>
+            <text x="${x + w / 2}" y="164" text-anchor="middle" font-size="8.8" fill="#EDF2EE">${s.desc}</text>
+          </g>
+        `;
+      }).join("");
+
+      // V-shape layout across all pp ranks (expand height cleanly at pp=8)
+      const isPp8 = sc.ppSize === 8;
+      const svgH = isPp8 ? 436 : 392;
+      const rowPitch = isPp8 ? 23.5 : (sc.ppSize === 4 ? 32 : 36);
+      const rowH = isPp8 ? 19.5 : (sc.ppSize === 4 ? 26 : 28);
+      const pillPad = isPp8 ? 2 : 3;
+      const pillFs = isPp8 ? 9 : 9.5;
+      const rankRows = Array.from({ length: sc.ppSize }).map((_, r) => {
+        const y = 226 + r * rowPitch;
+        const hi = r === sc.ppRank;
+        const c0 = r, c1 = 2 * sc.ppSize - 1 - r;
+        const textY = y + rowH / 2 + 3.2;
+        return `
+          <rect x="24" y="${y.toFixed(1)}" width="832" height="${rowH}" rx="5" fill="${hi ? "#E2DDD4" : "#EBECE4"}" stroke="${hi ? "#B5765C" : "#D9DFD2"}" stroke-width="${hi ? 2 : 1}"/>
+          <text x="38" y="${textY.toFixed(1)}" font-size="${isPp8 ? 9.5 : 10.2}" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">PP R${r}${hi ? " (焦点)" : ""}</text>
+          <rect x="150" y="${(y + pillPad).toFixed(1)}" width="180" height="${(rowH - pillPad * 2).toFixed(1)}" rx="4" fill="#768C98"/>
+          <text x="240" y="${textY.toFixed(1)}" text-anchor="middle" font-size="${pillFs}" font-weight="700" fill="#FFFFFF">Chunk 0: Stage ${c0}</text>
+          <rect x="350" y="${(y + pillPad).toFixed(1)}" width="180" height="${(rowH - pillPad * 2).toFixed(1)}" rx="4" fill="#B5765C"/>
+          <text x="440" y="${textY.toFixed(1)}" text-anchor="middle" font-size="${pillFs}" font-weight="700" fill="#FFFFFF">Chunk 1: Stage ${c1}</text>
+          <text x="556" y="${textY.toFixed(1)}" font-size="${isPp8 ? 9.2 : 9.5}" fill="#4D6552">${r === 0 ? "含 embed + norm/lm_head" : (r === sc.ppSize - 1 ? "V 折返点 (i=0 非重叠降气泡)" : "内层优先分得余数层")}</text>
+        `;
+      }).join("");
+
+      document.getElementById("canvas-stage").innerHTML = `
+        <svg viewBox="0 0 880 ${svgH}" xmlns="http://www.w3.org/2000/svg">
+          <rect x="12" y="12" width="856" height="${svgH - 24}" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="24" y="36" font-size="11.5" font-weight="700" fill="#0C1E11">DualPipeV 八步循环公式 (dualpipev.py#L590-L656) · pp_rank=${sc.ppRank}</text>
+          ${cols}
+          <text x="24" y="214" font-size="11.2" font-weight="700" fill="#172B1C">V 形块分配：rank r 持有 Chunk r 与 Chunk (2p-1-r)</text>
+          ${rankRows}
+        </svg>
+      `;
+      document.getElementById("canvas-extra").innerHTML = "";
+    }
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>视图切换与模拟器</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn terra ${state.ovMode === "steady" ? "active" : ""}" data-om="steady">稳态 9 步双流</button>
+            <button class="mini-btn slate ${state.ovMode === "sched8" ? "active" : ""}" data-om="sched8">八步调度矩阵</button>
+          </div>
+          ${state.ovMode === "steady" ? `
+            <div class="slider-row">
+              <label>通信/计算时长比 (示意) <span>${state.commRatio.toFixed(1)}×</span></label>
+              <input type="range" id="sl-cr" min="0.4" max="1.8" step="0.1" value="${state.commRatio}">
+            </div>
+          ` : `
+            <div class="slider-row">
+              <label>PP Size <span>${state.ppSize}</span></label>
+              <div class="btn-row">${[2, 4, 8].map((v) => `<button class="mini-btn slate ${state.ppSize === v ? "active" : ""}" data-pp="${v}">PP=${v}</button>`).join("")}</div>
+            </div>
+            <div class="slider-row">
+              <label>当前 PP Rank <span>R${state.ppRank}</span></label>
+              <input type="range" id="sl-pr" min="0" max="${state.ppSize - 1}" step="1" value="${state.ppRank}">
+            </div>
+            <div class="slider-row">
+              <label>Micro-batches (num_chunks) <span>${state.numChunks}</span></label>
+              <input type="range" id="sl-mc" min="${state.ppSize * 2}" max="24" step="2" value="${Math.max(state.ppSize * 2, state.numChunks)}">
+            </div>
+          `}
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>${state.ovMode === "steady" ? "交错循环源码" : "八步调度源码"}</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">${state.ovMode === "steady" ? renderCodeWindow(SNIPPETS.overlapSteady, [3, 5, 6, 9, 10]) : renderCodeWindow(SNIPPETS.sched8Code, [3, 4, 7, 11, 12])}</div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-om]").forEach((b) => b.addEventListener("click", () => { state.ovMode = b.getAttribute("data-om"); render(); }));
+    const slCr = document.getElementById("sl-cr");
+    if (slCr) slCr.addEventListener("input", (e) => { state.commRatio = Number(e.target.value); render(); });
+    document.querySelectorAll("[data-pp]").forEach((b) => b.addEventListener("click", () => {
+      state.ppSize = Number(b.getAttribute("data-pp"));
+      state.ppRank = Math.min(state.ppRank, state.ppSize - 1);
+      state.numChunks = Math.max(state.ppSize * 2, state.numChunks);
+      render();
+    }));
+    const slPr = document.getElementById("sl-pr");
+    if (slPr) slPr.addEventListener("input", (e) => { state.ppRank = Number(e.target.value); render(); });
+    const slMc = document.getElementById("sl-mc");
+    if (slMc) slMc.addEventListener("input", (e) => { state.numChunks = Number(e.target.value); render(); });
+  }
+
+  function renderOpsView() {
+    if (state.opMode === "mla") {
+      const mla = computeMlaCompression(16, 128, 64, 128, state.kvLoraRank);
+      document.getElementById("canvas-l0").textContent = `MLA 环上传 latent：${mla.fullElems} → ${mla.latentElems} 元素 (${mla.ratio.toFixed(2)}×)`;
+      document.getElementById("canvas-badges").innerHTML = [
+        `<span class="badge sage">压缩 ${mla.ratio.toFixed(2)}×</span>`,
+        `<span class="badge slate">BF16 ${mla.fullBytesBf16}B → ${mla.latentBytesBf16}B</span>`,
+        `<span class="badge terra">CP=${state.cpSize} Zigzag</span>`,
+        state.bad ? `<span class="badge rust">FP8 只作用于本地解压，环仍 BF16</span>` : "",
+      ].join("");
+      document.getElementById("summary-bar").textContent = `结论：DeepSeek-V2-Lite 下 MLA 环上只传 normed_kv(${state.kvLoraRank})+k_pe(64)，元素数降 ${mla.ratio.toFixed(2)}×；FP8 仅加速本地解压而非压缩环载荷。`;
+
+      const latW = Math.max(16, Math.round((mla.latentElems / mla.fullElems) * 320));
+      const zigCells = Array.from({ length: state.cpSize }).map((_, r) => {
+        const b0 = r, b1 = 2 * state.cpSize - 1 - r;
+        const cw = Math.min(185, (812 - 12 * (state.cpSize - 1)) / state.cpSize);
+        const x = 34 + r * (cw + 12);
+        return `
+          <g class="fx-node fx-active" data-node-id="op_zig" data-tip="${regTip(`zg_${r}`, `CP Rank ${r}`, [["前块", `B${b0}`], ["镜像后块", `B${b1}`], ["求和", `${b0 + b1} = 2P-1 (均衡)`]])}">
+            <rect x="${x.toFixed(1)}" y="294" width="${cw.toFixed(1)}" height="62" rx="7" fill="#E7EAE1" stroke="#829C84" stroke-width="1.5"/>
+            <text x="${(x + cw / 2).toFixed(1)}" y="315" text-anchor="middle" font-size="10.8" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">CP R${r}</text>
+            <rect x="${(x + 8).toFixed(1)}" y="324" width="${(cw / 2 - 11).toFixed(1)}" height="22" rx="4" fill="#768C98"/>
+            <text x="${(x + 8 + (cw / 2 - 11) / 2).toFixed(1)}" y="339" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">B${b0}</text>
+            <rect x="${(x + cw / 2 + 3).toFixed(1)}" y="324" width="${(cw / 2 - 11).toFixed(1)}" height="22" rx="4" fill="#B5765C"/>
+            <text x="${(x + cw / 2 + 3 + (cw / 2 - 11) / 2).toFixed(1)}" y="339" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">B${b1}</text>
+          </g>
+        `;
+      }).join("");
+
+      document.getElementById("canvas-stage").innerHTML = `
+        <svg viewBox="0 0 880 392" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-op" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          </defs>
+          <rect x="12" y="12" width="420" height="232" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="26" y="34" font-size="11.5" font-weight="700" fill="#172B1C">对照：标准 Ring 传展开 K/V</text>
+          <g class="fx-node fx-active" data-node-id="op_full" data-tip="${regTip("op_f", "标准展开 K/V", EXTRA_DRAWERS.op_full.kv)}">
+            <rect x="26" y="52" width="320" height="44" rx="6" fill="#768C98"/>
+            <text x="186" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">K: 16×(128+64) = 3072</text>
+            <text x="186" y="87" text-anchor="middle" font-size="9.5" fill="#EAF0F2">6144 B/tok (BF16)</text>
+            <rect x="26" y="106" width="213" height="44" rx="6" fill="#778F7A"/>
+            <text x="132" y="126" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">V: 16×128 = 2048</text>
+            <text x="132" y="141" text-anchor="middle" font-size="9.5" fill="#EDF2EE">4096 B/tok (BF16)</text>
+          </g>
+          <text x="26" y="182" font-size="11.5" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">环上总计: ${mla.fullElems} elems (${mla.fullBytesBf16} B)</text>
+          <text x="26" y="206" font-size="10.2" fill="#4D6552">随 num_attention_heads=16 线性膨胀</text>
+
+          <rect x="448" y="12" width="420" height="232" rx="10" fill="#E4E8DE" stroke="#B5765C" stroke-width="1.6"/>
+          <text x="462" y="34" font-size="11.5" font-weight="700" fill="#0C1E11">pith-train：MLA Pass-the-Latent</text>
+          <g class="fx-node fx-active" data-node-id="op_latent" data-tip="${regTip("op_l", "MLA 环上压缩", EXTRA_DRAWERS.op_latent.kv)}">
+            <text x="462" y="54" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="#996048">nkv+kpe = ${mla.latentElems}</text>
+            <rect x="462" y="62" width="${latW}" height="40" rx="5" fill="#B5765C"/>
+          </g>
+          <path d="M ${468 + latW} 82 L 626 82" fill="none" stroke="#B5765C" stroke-width="2.4" class="flow-line" marker-end="url(#arr-op)"/>
+          <g class="fx-node fx-active" data-node-id="op_decomp" data-tip="${regTip("op_d", "_mla_decompress", EXTRA_DRAWERS.op_decomp.kv)}">
+            <rect x="634" y="54" width="218" height="56" rx="7" fill="#778F7A"/>
+            <text x="743" y="77" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">_mla_decompress</text>
+            <text x="743" y="95" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="#EDF2EE">kv_b_proj (${state.useFp8 ? "FP8 GEMM" : "BF16"})</text>
+          </g>
+          <text x="462" y="138" font-size="11.5" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">环上载荷: ${mla.latentElems} elems (${mla.latentBytesBf16} B BF16)</text>
+          <text x="462" y="162" font-size="11.5" font-weight="700" fill="#778F7A">压缩比: ${mla.ratio.toFixed(2)}× (反向 d_nkv/d_kpe 同等压缩)</text>
+          <text x="462" y="186" font-size="10.2" fill="#4D6552">代价: 每跳本地重算解压 (recompute for memory)</text>
+          ${state.bad ? `<rect x="462" y="204" width="390" height="24" rx="5" fill="#91381E" class="fault-pulse"/><text x="657" y="220" text-anchor="middle" font-size="9.8" font-weight="700" fill="#FFFFFF">误解纠正：use_fp8=True 不压缩环上 BF16，仅加速本地解压计算</text>` : ""}
+
+          <rect x="12" y="258" width="856" height="120" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="26" y="280" font-size="11.2" font-weight="700" fill="#0C1E11">Zigzag 2×CP 镜像分块配对 (CP=${state.cpSize}) · ProcessGroup 经 group_name 进 custom_op</text>
+          ${zigCells}
+        </svg>
+      `;
+      document.getElementById("canvas-extra").innerHTML = "";
+
+      document.getElementById("rail-col").innerHTML = `
+        <div class="rail-card">
+          <div class="rc-header"><span>算子切面与参数微调</span></div>
+          <div class="rc-body">
+            <div class="btn-row">
+              <button class="mini-btn terra active" data-opm="mla">MLA 环压缩</button>
+              <button class="mini-btn slate" data-opm="ep">EP 去重与对齐</button>
+            </div>
+            <div class="slider-row">
+              <label>kv_lora_rank (DeepSeek-V2-Lite=512) <span>${state.kvLoraRank}</span></label>
+              <div class="btn-row">${[256, 512, 1024].map((v) => `<button class="mini-btn slate ${state.kvLoraRank === v ? "active" : ""}" data-lora="${v}">${v}</button>`).join("")}</div>
+            </div>
+            <div class="slider-row">
+              <label>CP Size (Zigzag 2×CP 块) <span>${state.cpSize}</span></label>
+              <div class="btn-row">${[2, 4, 8].map((v) => `<button class="mini-btn slate ${state.cpSize === v ? "active" : ""}" data-cp="${v}">CP=${v}</button>`).join("")}</div>
+            </div>
+            <button class="mini-btn ${state.useFp8 ? "active" : ""}" id="op-fp8">本地解压 FP8: ${state.useFp8 ? "ON (环上仍 BF16)" : "OFF (BF16)"}</button>
+          </div>
+        </div>
+        <div class="rail-card warm">
+          <div class="rc-header terra"><span>MLA Ring 骨架源码</span></div>
+          <div class="rc-body">${renderCodeWindow(SNIPPETS.opsMla, [2, 5, 6])}</div>
+        </div>
+      `;
+
+      document.querySelectorAll("[data-opm]").forEach((b) => b.addEventListener("click", () => { state.opMode = b.getAttribute("data-opm"); render(); }));
+      document.querySelectorAll("[data-lora]").forEach((b) => b.addEventListener("click", () => { state.kvLoraRank = Number(b.getAttribute("data-lora")); render(); }));
+      document.querySelectorAll("[data-cp]").forEach((b) => b.addEventListener("click", () => { state.cpSize = Number(b.getAttribute("data-cp")); render(); }));
+      document.getElementById("op-fp8").addEventListener("click", () => { state.useFp8 = !state.useFp8; render(); });
+    } else {
+      const ep = computeEpDedupAndPad(4096, state.topK, state.epSize, 8, state.hitPct);
+      document.getElementById("canvas-l0").textContent = `EP=${ep.epSize} 去重减 ${ep.commReductionPct.toFixed(0)}% · 1024 行对齐缓冲（示意数据）`;
+      document.getElementById("canvas-badges").innerHTML = [
+        `<span class="badge sage">ep_size=${ep.epSize} &lt;= 32</span>`,
+        `<span class="badge terra">发送 ${ep.sentTokens} / ${ep.rawAssignments}</span>`,
+        `<span class="badge slate">${state.gpuArch === "sm100" ? "SM100 psum" : "SM90 group_idx"}</span>`,
+        state.bad ? `<span class="badge rust">ep&gt;32 断言失败 · 单线程缓冲</span>` : "",
+      ].join("");
+      document.getElementById("summary-bar").textContent = `结论：去重仅在同 token 多专家落同 EP rank 时省通信；Scatter 预分配 1024 行对齐再收窄，并按 Hopper/Blackwell 分叉 GEMM ABI。`;
+
+      const sentPct = ep.epSize === 1 ? 0 : (ep.sentTokens / ep.rawAssignments) * 100;
+      const dedupW = Math.max(76, (sentPct / 100) * 388);
+      document.getElementById("canvas-stage").innerHTML = `
+        <svg viewBox="0 0 880 392" xmlns="http://www.w3.org/2000/svg">
+          <rect x="12" y="12" width="420" height="228" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="26" y="34" font-size="11.5" font-weight="700" fill="#172B1C">左：EP int32 位图去重 (4096 tok × k=${ep.topK}, 示意数据)</text>
+          <g class="fx-node fx-active" data-node-id="op_dedup" data-tip="${regTip("ep_d", "fused_dedup_prepare_dispatch", EXTRA_DRAWERS.op_dedup.kv)}">
+            <rect x="26" y="54" width="388" height="36" rx="6" fill="#768C98"/>
+            <text x="220" y="76" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">原始路由槽位: ${ep.rawAssignments}</text>
+            <rect x="26" y="102" width="${dedupW.toFixed(1)}" height="36" rx="6" fill="#B5765C"/>
+            <text x="${(26 + dedupW / 2).toFixed(1)}" y="124" text-anchor="middle" font-size="10.4" font-weight="700" fill="#FFFFFF">${ep.epSize === 1 ? "本地捷径 0" : `去重发送 ${ep.sentTokens}`}</text>
+          </g>
+          <text x="26" y="166" font-size="10.8" font-weight="700" fill="#172B1C">同 rank 命中率 ${state.hitPct}% → 省 ${ep.savedTokens} 次发送 (${ep.commReductionPct.toFixed(1)}%)</text>
+          <text x="26" y="188" font-size="10.2" fill="#4D6552">硬契约：int32 位图限制 ep_size &lt;= 32；每层 1 次 host 同步</text>
+          ${state.bad ? `<rect x="26" y="202" width="388" height="24" rx="5" fill="#91381E" class="fault-pulse"/><text x="220" y="218" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">坏状态：ep_size &gt; 32 直接断言；k 专家全分散时去重收益为 0%</text>` : ""}
+
+          <rect x="448" y="12" width="420" height="228" rx="10" fill="#E4E8DE" stroke="#829C84" stroke-width="1.5"/>
+          <text x="462" y="34" font-size="11.5" font-weight="700" fill="#0C1E11">右：ScatterForGroupedGemm 128/1024 对齐</text>
+          <g class="fx-node fx-active" data-node-id="op_scatter" data-tip="${regTip("ep_s", "ScatterForGroupedGemm", EXTRA_DRAWERS.op_scatter.kv)}">
+            <rect x="462" y="54" width="390" height="44" rx="6" fill="#778F7A"/>
+            <text x="657" y="73" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">预分配缓冲: ${ep.maxMPadded1024} 行 (1024 对齐)</text>
+            <text x="657" y="89" text-anchor="middle" font-size="9.4" fill="#EDF2EE">均摊有效 ${ep.localAvg} 行 + 每专家 128 组对齐 padding</text>
+            <rect x="462" y="110" width="390" height="36" rx="6" fill="#EBECE4" stroke="#829C84"/>
+            <text x="657" y="132" text-anchor="middle" font-size="10.2" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">output = buf[:actual_M]  # 避免 .item() 同步</text>
+          </g>
+          <text x="462" y="172" font-size="10.4" fill="#4D6552">稳定块大小防止 CUDA caching allocator 跨微批抖动</text>
+          ${state.bad ? `<rect x="462" y="202" width="390" height="24" rx="5" fill="#91381E" class="fault-pulse"/><text x="657" y="218" text-anchor="middle" font-size="9.6" font-weight="700" fill="#FFFFFF">坏状态：全局 _pinned_buffers 若开多线程 autograd 将发生竞争</text>` : ""}
+
+          <rect x="12" y="254" width="856" height="124" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+          <text x="26" y="276" font-size="11.2" font-weight="700" fill="#0C1E11">两代 GPU 的 GroupedGEMM &amp; E8M0 ABI 分叉（模型层零感知）</text>
+          <g class="fx-node fx-active" data-node-id="op_abi" data-tip="${regTip("ep_a", "Hopper vs Blackwell ABI", EXTRA_DRAWERS.op_abi.kv)}">
+            <rect x="26" y="290" width="404" height="72" rx="8" fill="${state.gpuArch === "sm90" ? "#768C98" : "#EBECE4"}" stroke="#5F7480" stroke-width="${state.gpuArch === "sm90" ? 2.4 : 1.3}"/>
+            <text x="42" y="313" font-size="11.2" font-weight="700" fill="${state.gpuArch === "sm90" ? "#FFFFFF" : "#172B1C"}">SM90 Hopper</text>
+            <text x="42" y="333" font-size="9.6" font-family="ui-monospace, monospace" fill="${state.gpuArch === "sm90" ? "#EAF0F2" : "#4D6552"}">m_grouped_nt(..., group_indices) + k_grouped_nt</text>
+            <text x="42" y="351" font-size="9.6" font-family="ui-monospace, monospace" fill="${state.gpuArch === "sm90" ? "#EAF0F2" : "#4D6552"}">E8M0: IEEE-754 位操作 ceil 到 2 的幂</text>
+
+            <rect x="450" y="290" width="404" height="72" rx="8" fill="${state.gpuArch === "sm100" ? "#778F7A" : "#EBECE4"}" stroke="#617764" stroke-width="${state.gpuArch === "sm100" ? 2.4 : 1.3}"/>
+            <text x="466" y="313" font-size="11.2" font-weight="700" fill="${state.gpuArch === "sm100" ? "#FFFFFF" : "#172B1C"}">SM100 Blackwell</text>
+            <text x="466" y="333" font-size="9.6" font-family="ui-monospace, monospace" fill="${state.gpuArch === "sm100" ? "#EDF2EE" : "#4D6552"}">m_grouped_fp8_fp4_nt(use_psum_layout=True) + k_tn</text>
+            <text x="466" y="351" font-size="9.6" font-family="ui-monospace, monospace" fill="${state.gpuArch === "sm100" ? "#EDF2EE" : "#4D6552"}">E8M0: 原生 PTX cvt.rp.satfinite.ue8m0x2.f32</text>
+          </g>
+        </svg>
+      `;
+      document.getElementById("canvas-extra").innerHTML = "";
+
+      document.getElementById("rail-col").innerHTML = `
+        <div class="rail-card">
+          <div class="rc-header"><span>EP 与对齐模拟器</span></div>
+          <div class="rc-body">
+            <div class="btn-row">
+              <button class="mini-btn slate" data-opm="mla">MLA 环压缩</button>
+              <button class="mini-btn terra active" data-opm="ep">EP 去重与对齐</button>
+            </div>
+            <div class="slider-row">
+              <label>EP Size (上限 32) <span>${state.epSize}</span></label>
+              <div class="btn-row">${[1, 4, 8, 16, 32].map((v) => `<button class="mini-btn slate ${state.epSize === v ? "active" : ""}" data-ep="${v}">EP=${v}</button>`).join("")}</div>
+            </div>
+            <div class="slider-row">
+              <label>同 Rank 专家重复命中 (示意) <span>${state.hitPct}%</span></label>
+              <input type="range" id="sl-hit" min="0" max="75" step="5" value="${state.hitPct}">
+            </div>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.gpuArch === "sm90" ? "active" : ""}" data-arch="sm90">SM90 Hopper</button>
+              <button class="mini-btn ${state.gpuArch === "sm100" ? "active" : ""}" data-arch="sm100">SM100 Blackwell</button>
+            </div>
+          </div>
+        </div>
+        <div class="rail-card warm">
+          <div class="rc-header terra"><span>对齐与 ABI 骨架源码</span></div>
+          <div class="rc-body">${renderCodeWindow(SNIPPETS.opsEp, [2, 4, 8, 11])}</div>
+        </div>
+      `;
+
+      document.querySelectorAll("[data-opm]").forEach((b) => b.addEventListener("click", () => { state.opMode = b.getAttribute("data-opm"); render(); }));
+      document.querySelectorAll("[data-ep]").forEach((b) => b.addEventListener("click", () => { state.epSize = Number(b.getAttribute("data-ep")); render(); }));
+      document.getElementById("sl-hit").addEventListener("input", (e) => { state.hitPct = Number(e.target.value); render(); });
+      document.querySelectorAll("[data-arch]").forEach((b) => b.addEventListener("click", () => { state.gpuArch = b.getAttribute("data-arch"); render(); }));
+    }
+  }
+
+  function renderMeshView() {
+    const presets = {
+      p24: { w: 24, pp: 2, cp: 3, ep: 4, label: "24卡 (cp=3,ep=4)" },
+      p16: { w: 16, pp: 2, cp: 2, ep: 4, label: "16卡 (cp=2,ep=4)" },
+      p8:  { w: 8,  pp: 2, cp: 2, ep: 2, label: "8卡 (cp=2,ep=2)" },
+    };
+    const pre = presets[state.meshPreset];
+    const mesh = buildDual3DMesh(pre.w, pre.pp, pre.cp, pre.ep);
+    const sel = mesh.ranks[Math.min(state.selRank, mesh.ranks.length - 1)];
+    const bf = BOUNDARIES[state.boundIdx];
+    const bfTargets = new Set(bf.target);
+
+    document.getElementById("canvas-l0").textContent = `双 3D 网格共享 pp=${pre.pp} · dp×cp=${mesh.dpSize}×${mesh.cpSize} == edp×ep=${mesh.exptDpSize}×${mesh.epSize}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">attn=(${mesh.ppSize},${mesh.dpSize},${mesh.cpSize})</span>`,
+      `<span class="badge terra">expt=(${mesh.ppSize},${mesh.exptDpSize},${mesh.epSize})</span>`,
+      `<span class="badge sage">R${sel.rank} expt_FSDP=[${sel.exptFsdpGroup.join(",")}]</span>`,
+      state.bad ? `<span class="badge rust">${esc(bf.status)}</span>` : "",
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：两张 3D 网格解耦 CP 与 EP 整除约束（如 cp=3, ep=4）；FSDP 纯求和配单次全局缩放，源码机制与注释估算需分层核验。`;
+
+    // Show active PP stage (stage of sel) as physical grid
+    const stageRanks = mesh.ranks.filter((r) => r.ppIdx === sel.ppIdx);
+    const cols = mesh.epSize;
+    const rows = Math.ceil(stageRanks.length / cols);
+    const cw = Math.min(118, (470 - 8 * (cols - 1)) / cols);
+    const ch = rows <= 2 ? 48 : 38;
+
+    const cells = stageRanks.map((r, i) => {
+      const x = 24 + (i % cols) * (cw + 8);
+      const y = 52 + Math.floor(i / cols) * (ch + 7);
+      const isSel = r.rank === sel.rank;
+      const inCp = sel.cpGroup.includes(r.rank);
+      const inExptFsdp = sel.exptFsdpGroup.includes(r.rank);
+      let fill = "#EBECE4", stroke = "#D9DFD2", tc = "#172B1C", sc = "#4D6552", sw = 1.4;
+      if (isSel) { fill = "#B5765C"; stroke = "#7A4C3A"; tc = "#FFFFFF"; sc = "#F8ECE6"; sw = 2.4; }
+      else if (inExptFsdp && inCp) { fill = "#778F7A"; stroke = "#B5765C"; tc = "#FFFFFF"; sc = "#EDF2EE"; sw = 2.2; }
+      else if (inExptFsdp) { fill = "#778F7A"; stroke = "#617764"; tc = "#FFFFFF"; sc = "#EDF2EE"; sw = 1.8; }
+      else if (inCp) { fill = "#768C98"; stroke = "#5F7480"; tc = "#FFFFFF"; sc = "#EAF0F2"; sw = 1.8; }
+      const tag = [inCp ? "CP" : "", inExptFsdp ? "eFSDP" : ""].filter(Boolean).join("·") || "aFSDP";
+      const tk = regTip(`mr_${r.rank}`, `Rank ${r.rank} (PP=${r.ppIdx})`, [
+        ["attn (dp,cp)", `(${r.attnDpIdx},${r.cpIdx})`],
+        ["expt (edp,ep)", `(${r.exptDpIdx},${r.epIdx})`],
+        ["CP 组", `[${r.cpGroup.join(",")}]`],
+        ["expt FSDP", `[${r.exptFsdpGroup.join(",")}]`],
+      ]);
+      return `
+        <g class="fx-node fx-active" data-mrank="${r.rank}" data-tip="${tk}">
+          <rect x="${x.toFixed(1)}" y="${y}" width="${cw.toFixed(1)}" height="${ch}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <text x="${(x + 8).toFixed(1)}" y="${y + 16}" font-size="11.2" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">R${r.rank}</text>
+          <text x="${(x + cw - 7).toFixed(1)}" y="${y + 16}" text-anchor="end" font-size="8.8" font-family="ui-monospace, monospace" fill="${sc}">ep${r.epIdx}/cp${r.cpIdx}</text>
+          <text x="${(x + 8).toFixed(1)}" y="${y + ch - 7}" font-size="8.8" font-weight="700" fill="${sc}">${tag}</text>
+        </g>
+      `;
+    }).join("");
+
+    const hiNode = (id, baseFill, baseStroke, txtCol) => {
+      const hit = bfTargets.has(id) && (state.bad || bf.cat === "limit_bug" || bf.cat === "comment_only" || bf.cat === "verified");
+      if (!hit) return { fill: baseFill, stroke: baseStroke, tc: txtCol, sw: 1.5, cls: "" };
+      if (bf.cat === "limit_bug") return { fill: "#91381E", stroke: "#732914", tc: "#FFFFFF", sw: 2.4, cls: "fault-pulse" };
+      if (bf.cat === "comment_only") return { fill: "#9489A6", stroke: "#6E6380", tc: "#FFFFFF", sw: 2.4, cls: "" };
+      return { fill: "#778F7A", stroke: "#4F6452", tc: "#FFFFFF", sw: 2.4, cls: "" };
+    };
+
+    const cardSpecs = [
+      { id: "m_attn",  x: 526, y: 52,  w: 162, h: 66, t: "attn_mesh", s: `(${mesh.ppSize},${mesh.dpSize},${mesh.cpSize})`, f: "#768C98", b: "#5F7480", tc: "#FFFFFF" },
+      { id: "m_expt",  x: 698, y: 52,  w: 160, h: 66, t: "expt_mesh", s: `(${mesh.ppSize},${mesh.exptDpSize},${mesh.epSize})`, f: "#B5765C", b: "#996048", tc: "#FFFFFF" },
+      { id: "m_fsdp",  x: 526, y: 128, w: 162, h: 64, t: "双 fully_shard", s: "reshard=False", f: "#778F7A", b: "#617764", tc: "#FFFFFF" },
+      { id: "m_scale", x: 698, y: 128, w: 160, h: 64, t: "纯求和+单次除", s: "1/(tok*dp*cp)", f: "#E8E6EC", b: "#9489A6", tc: "#2A2433" },
+    ];
+    const sideCards = cardSpecs.map((c) => {
+      const st = hiNode(c.id, c.f, c.b, c.tc);
+      const tk = regTip(c.id, EXTRA_DRAWERS[c.id].title, EXTRA_DRAWERS[c.id].kv);
+      return `
+        <g class="fx-node fx-active ${st.cls}" data-node-id="${c.id}" data-tip="${tk}">
+          <rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="7" fill="${st.fill}" stroke="${st.stroke}" stroke-width="${st.sw}"/>
+          <text x="${c.x + c.w / 2}" y="${c.y + 26}" text-anchor="middle" font-size="11.2" font-weight="700" fill="${st.tc}">${c.t}</text>
+          <text x="${c.x + c.w / 2}" y="${c.y + 45}" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="${st.tc}" opacity="0.9">${c.s}</text>
+        </g>
+      `;
+    }).join("");
+
+    const fams = [
+      { id: "fam_ds",  x: 24,  w: 200, t: "DeepSeek-V2", s: "MLA 8.89× · 共享专家" },
+      { id: "fam_q3",  x: 236, w: 200, t: "Qwen3-MoE",   s: "GQA · 标准 dispatch" },
+      { id: "fam_gpt", x: 448, w: 200, t: "GPT-OSS",     s: "裸 Parameter · bias核" },
+      { id: "fam_q35", x: 660, w: 198, t: "Qwen3.5-MoE", s: "DeltaNet · 禁 packed" },
+    ].map((fm) => {
+      const st = hiNode(fm.id, "#EBECE4", "#829C84", "#172B1C");
+      const tk = regTip(fm.id, EXTRA_DRAWERS[fm.id].title, EXTRA_DRAWERS[fm.id].kv);
+      return `
+        <g class="fx-node fx-active ${st.cls}" data-node-id="${fm.id}" data-tip="${tk}">
+          <rect x="${fm.x}" y="294" width="${fm.w}" height="68" rx="8" fill="${st.fill}" stroke="${st.stroke}" stroke-width="${st.sw}"/>
+          <text x="${fm.x + fm.w / 2}" y="320" text-anchor="middle" font-size="11.5" font-weight="700" fill="${st.tc}">${fm.t}</text>
+          <text x="${fm.x + fm.w / 2}" y="342" text-anchor="middle" font-size="9.5" fill="${st.tc}" opacity="0.85">${fm.s}</text>
+        </g>
+      `;
+    }).join("");
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 392" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="856" height="232" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="34" font-size="11.5" font-weight="700" fill="#0C1E11">PP Stage ${sel.ppIdx} 物理网格（点击 Rank 切焦点 · 同 stage 共 ${mesh.stageSize} 卡）</text>
+        ${cells}
+        ${sideCards}
+        <text x="24" y="228" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">R${sel.rank}: CP=[${sel.cpGroup.join(",")}] · EP=[${sel.epGroup.join(",")}] · expt_FSDP=[${sel.exptFsdpGroup.join(",")}] · PP=[${sel.ppGroup.join(",")}]</text>
+
+        <rect x="12" y="258" width="856" height="120" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="280" font-size="11.2" font-weight="700" fill="#0C1E11">四模型族算子边界（点击开抽屉 · 右侧核验沙盒联动高亮）</text>
+        ${fams}
+      </svg>
+    `;
+
+    const bannerColor = bf.cat === "limit_bug" ? "#91381E" : (bf.cat === "comment_only" ? "#9489A6" : "#778F7A");
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="mute-hide" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:8px;background:#EBECE4;border:1.5px solid ${bannerColor};font-size:11.8px;color:#172B1C">
+        <span><b style="color:${bannerColor}">[${esc(bf.status)}]</b> ${esc(bf.detail)}</span>
+        <a class="drawer-link" href="${esc(bf.url)}" target="_blank" rel="noopener noreferrer">看源码 ↗</a>
+      </div>
+    `;
+
+    const catName = { verified: "源码已实证", comment_only: "注释待实测", limit_bug: "限制/差异" };
+    const groups = ["verified", "comment_only", "limit_bug"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>双 3D 网格预设</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            ${Object.entries(presets).map(([k, v]) => `<button class="mini-btn slate ${state.meshPreset === k ? "active" : ""}" data-mp="${k}">${v.label}</button>`).join("")}
+          </div>
+          ${renderCodeWindow(SNIPPETS.meshCode, [3, 4, 6, 8, 10])}
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>机制 vs 注释 vs 限制核验（12 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${BOUNDARIES.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.boundIdx ? "active" : ""}" data-bi="${idx}">
+                  <span>${esc(it.title)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-mp]").forEach((b) => b.addEventListener("click", () => { state.meshPreset = b.getAttribute("data-mp"); state.selRank = 0; render(); }));
+    document.querySelectorAll("[data-mrank]").forEach((g) => g.addEventListener("click", () => { state.selRank = Number(g.getAttribute("data-mrank")); render(); }));
+    document.querySelectorAll("[data-bi]").forEach((b) => b.addEventListener("click", () => {
+      state.boundIdx = Number(b.getAttribute("data-bi"));
+      const sel = BOUNDARIES[state.boundIdx];
+      render();
+      openDrawer({ title: sel.title, kv: [["核验级别", sel.status], ["命中模块", sel.target.join(", ")]], text: sel.detail, url: sel.url, file: "固定 commit 源码" });
+    }));
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const n = ARCH_NODES.find((x) => x.id === id);
+        if (n) {
+          openDrawer({ title: n.label, kv: [["平面", n.plane.toUpperCase()], ["契约", n.micro], ["定位", n.file]], text: n.detail, url: n.url, file: n.file, drillView: n.drillView, drillLabel: n.drillLabel });
+          return;
+        }
+        const ex = EXTRA_DRAWERS[id];
+        if (ex) {
+          openDrawer({ title: ex.title, kv: ex.kv, text: ex.text, url: ex.url, file: "GitHub 源码" });
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+      el.addEventListener("click", () => {
+        const first = document.querySelector(`[data-node-id="${ids[0]}"]`);
+        if (first) first.dispatchEvent(new Event("click"));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "arch") renderArchView();
+    else if (state.view === "overlap") renderOverlapView();
+    else if (state.view === "ops") renderOpsView();
+    else renderMeshView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "arch" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "arch" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "arch" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
