@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Awesome-ML-SYS-Tutorial · 源码视觉导读总览</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.45;
+    overflow-x: hidden;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 10px 20px;
+  }
+  .topbar-inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 11px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 16.5px;
+    font-weight: 700;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+  .kpi-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .kpi-chip strong {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-deep);
+  }
+  .kpi-chip.accent {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .kpi-chip.accent strong {
+    color: #FFFFFF;
+  }
+
+  .main-wrap {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 12px 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Overview Domain Map Plate */
+  .map-plate {
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 10px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .plate-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1.2px solid var(--divider);
+    flex-wrap: wrap;
+  }
+  .plate-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .plate-tag {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    color: var(--ink-sub);
+  }
+  .plate-hint {
+    font-size: 12px;
+    color: var(--ink-sub);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .plate-legend-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  .svg-stage {
+    width: 100%;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    overflow: hidden;
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .dom-node {
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .dom-node:hover rect.node-frame {
+    stroke-width: 2.8;
+  }
+  .dom-node.dimmed {
+    opacity: 0.34;
+  }
+
+  /* Filter & Search Bar */
+  .filter-bar {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .filter-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .filter-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin-right: 1px;
+    white-space: nowrap;
+  }
+  .pill-btn {
+    padding: 3.5px 9px;
+    border: 1.3px solid var(--divider);
+    border-radius: 999px;
+    background: var(--node-light);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .pill-btn:hover {
+    border-color: var(--sage-entry);
+    color: var(--ink);
+  }
+  .pill-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .pill-btn.dom-rlhf_ctrl.active {
+    background: var(--slate);
+    border-color: var(--slate);
+    color: #FFFFFF;
+  }
+  .pill-btn.dom-rlhf_exec.active {
+    background: var(--terra);
+    border-color: var(--terra);
+    color: #FFFFFF;
+  }
+  .pill-btn.dom-kernel_num.active {
+    background: var(--lavender);
+    border-color: var(--lavender);
+    color: #FFFFFF;
+  }
+  .pill-btn.dom-torch_par.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .prim-btn {
+    padding: 3px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 6px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .prim-btn:hover {
+    border-color: var(--sage-entry);
+    color: var(--ink);
+  }
+  .prim-btn.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .search-input {
+    width: 196px;
+    padding: 4.5px 9px;
+    border: 1.4px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    outline: none;
+    transition: var(--ease);
+  }
+  .search-input:focus {
+    border-color: var(--sage-solid);
+  }
+  .search-input::placeholder {
+    color: var(--ink-sub);
+  }
+  .reset-btn {
+    padding: 4px 10px;
+    border: 1.3px solid var(--divider);
+    border-radius: 8px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: var(--ease);
+    white-space: nowrap;
+  }
+  .reset-btn:hover {
+    border-color: var(--sage-solid);
+    color: var(--ink);
+  }
+
+  /* Card Grid */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .page-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 12px 13px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    transition: var(--ease);
+  }
+  .page-card.alt {
+    background: var(--card-b);
+  }
+  .page-card:hover {
+    border-color: var(--sage-solid);
+  }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .card-badges {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .dom-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #FFFFFF;
+    white-space: nowrap;
+  }
+  .dom-pill.rlhf_ctrl { background: var(--slate); }
+  .dom-pill.rlhf_exec { background: var(--terra); }
+  .dom-pill.kernel_num { background: var(--lavender); }
+  .dom-pill.torch_par { background: var(--sage-solid); }
+
+  .bench-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    border: 1.2px solid var(--sage-entry);
+    background: var(--node-light);
+    color: var(--ink);
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .counts-badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1px solid var(--divider);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+
+  .card-title-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+    line-height: 1.3;
+  }
+  .card-title a:hover {
+    color: var(--sage);
+    text-decoration: underline;
+  }
+  .card-path {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-sub);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card-mech {
+    font-size: 12px;
+    color: var(--ink);
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chip-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .micro-chip {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1.5px 7px;
+    border-radius: 5px;
+    background: var(--node-light);
+    border: 1px solid var(--divider);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .micro-chip.hit {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .bad-row {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: var(--node-light);
+    border: 1px solid var(--divider);
+    font-size: 11.5px;
+    line-height: 1.38;
+    color: var(--ink);
+    margin-top: auto;
+  }
+  .bad-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--rust);
+    flex-shrink: 0;
+    transform: translateY(-1px);
+  }
+  .bad-lead {
+    color: var(--rust);
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .bad-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 7px;
+    border-top: 1px solid var(--divider);
+  }
+  .open-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3.5px 10px;
+    border-radius: 7px;
+    background: var(--sage-solid);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    transition: var(--ease);
+  }
+  .open-btn:hover {
+    background: var(--ink);
+  }
+  .readme-link {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--divider);
+    background: var(--node-light);
+    transition: var(--ease);
+  }
+  .readme-link:hover {
+    border-color: var(--sage-solid);
+    color: var(--ink);
+  }
+
+  .empty-state {
+    grid-column: 1 / -1;
+    background: var(--plate);
+    border: 1.5px dashed var(--sage-entry);
+    border-radius: var(--radius);
+    padding: 28px 20px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+
+  /* Bottom 3-Band Morandi Summary Bar */
+  .summary-band {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    margin-top: 2px;
+  }
+  .summary-pill {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    color: var(--ink-summary);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .summary-meta {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 1340px) {
+    .search-input { width: 158px; }
+  }
+  @media (max-width: 1200px) {
+    .topbar-inner { flex-wrap: wrap; }
+    .search-input { width: 156px; }
+  }
+  @media (max-width: 1040px) {
+    .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 680px) {
+    .card-grid { grid-template-columns: 1fr; }
+    .search-input { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="tb-brand">
+      <span class="tb-pill">ML-SYS VISUAL HUB</span>
+      <h1>Awesome-ML-SYS-Tutorial · 源码视觉导读总览</h1>
+    </div>
+    <div class="kpi-strip" id="kpi-strip"></div>
+  </div>
+</header>
+
+<main class="main-wrap">
+  <section class="map-plate" aria-label="系统四层依赖全景">
+    <div class="plate-head">
+      <div class="plate-title">
+        <span>四层系统栈全景 · 点击域节点联动筛选</span>
+        <span class="plate-tag" id="map-status-tag">全部 4 域 · 22 篇</span>
+      </div>
+      <div class="plate-hint">
+        <span><i class="plate-legend-dot" style="background:#9489A6"></i>内核与数值</span>
+        <span><i class="plate-legend-dot" style="background:#778F7A"></i>PyTorch 并行与桥</span>
+        <span><i class="plate-legend-dot" style="background:#B5765C"></i>RLHF 权重与执行</span>
+        <span><i class="plate-legend-dot" style="background:#768C98"></i>RLHF 控制与恢复</span>
+      </div>
+    </div>
+    <div class="svg-stage" id="domain-map-stage"></div>
+  </section>
+
+  <section class="filter-bar" aria-label="域与视觉原语筛选">
+    <div class="filter-group" id="domain-pills">
+      <span class="filter-label">技术域</span>
+    </div>
+    <div class="filter-group" id="primitive-pills">
+      <span class="filter-label">图解原语</span>
+    </div>
+    <div class="search-box">
+      <input id="search-input" class="search-input" type="search" placeholder="检索框架 / 机制 / 故障…" aria-label="检索文章">
+      <button id="reset-filters" class="reset-btn" type="button">重置</button>
+    </div>
+  </section>
+
+  <section class="card-grid" id="card-grid" aria-label="交互式源码图解列表"></section>
+
+  <footer class="summary-band" aria-label="总览结论条">
+    <div class="summary-pill"></div>
+    <div class="summary-bar">
+      <span id="summary-text">正在汇总 22 篇莫兰迪源码视觉导读…</span>
+      <span class="summary-meta" id="summary-meta">OFFLINE · ZERO-CDN · FLAT-MATTE</span>
+    </div>
+  </footer>
+</main>
+
+<script>
+const DOMAINS = [
+  {
+    id: "rlhf_ctrl",
+    order: 4,
+    code: "04",
+    short: "RLHF 控制与恢复",
+    title: "RLHF 控制面、异步准入与恢复",
+    subtitle: "微服务化 · 异步准入 · 快照 · 恢复",
+    color: "#768C98",
+    surface: "#E7EAE1",
+    stackRole: "顶层异步编排与容错",
+  },
+  {
+    id: "rlhf_exec",
+    order: 3,
+    code: "03",
+    short: "RLHF 权重与执行",
+    title: "RLHF 权重交换、执行层、状态与蒸馏",
+    subtitle: "零冗余交换 · 状态契约 · 蒸馏 · Kernel",
+    color: "#B5765C",
+    surface: "#E5E7DE",
+    stackRole: "训推桥接与状态所有权",
+  },
+  {
+    id: "kernel_num",
+    order: 1,
+    code: "01",
+    short: "内核与数值",
+    title: "内核 ABI、单卡加速与数值对齐",
+    subtitle: "ABI 契约 · 单卡带宽 · 六层对齐",
+    color: "#9489A6",
+    surface: "#E7EAE1",
+    stackRole: "底层算子与数值基线",
+  },
+  {
+    id: "torch_par",
+    order: 2,
+    code: "02",
+    short: "PyTorch 并行与桥",
+    title: "PyTorch 并行、权重桥、打包与运行时",
+    subtitle: "多维 Mesh · 权重桥 · 打包 · 运行时",
+    color: "#778F7A",
+    surface: "#E5E7DE",
+    stackRole: "分布式训练与张量映射",
+  },
+];
+
+const PRIMITIVES = ["甘特时间轴", "分片网格", "分屏对照", "故障沙盒"];
+
+const PAGES = [
+  // Domain 1 — RLHF 控制面、异步准入与恢复 (5)
+  {
+    id: "areal-v2-service",
+    domain: "rlhf_ctrl",
+    title: "AReaL V2 微服务与权重更新",
+    path: "rlhf/areal/v2-service",
+    href: "./rlhf/areal/v2-service/interactive.html",
+    readmeHref: "./rlhf/areal/v2-service/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 12,
+    badKind: "faults",
+    urls: 48,
+    primitives: ["分片网格", "分屏对照", "故障沙盒"],
+    mechanism: "双面折叠 · fsdp:d×t 分发网格 · V1/V2 反向 Rank 分屏",
+    badHighlight: "V2 训练误传 2-spec 布局或 LoRA+awex 连接断裂",
+    keywords: "AReaL V2 微服务 fsdp awex LoRA 权重更新 rank",
+  },
+  {
+    id: "areal-async-admission",
+    domain: "rlhf_ctrl",
+    title: "AReaL 异步准入与解耦损失",
+    path: "rlhf/areal/async-admission",
+    href: "./rlhf/areal/async-admission/interactive.html",
+    readmeHref: "./rlhf/areal/async-admission/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 8,
+    badKind: "traps",
+    urls: 36,
+    primitives: ["分片网格", "甘特时间轴", "故障沙盒"],
+    mechanism: "40 槽容量网格 · 9-token/M2PO 条带 · 5 轨软暂停甘特",
+    badHighlight: "binary_kl 校验缺口与 v2 InfBridge 版本读取竞态",
+    keywords: "AReaL 异步准入 M2PO 解耦损失 软暂停 staleness InfBridge",
+  },
+  {
+    id: "areal-archon",
+    domain: "rlhf_ctrl",
+    title: "AReaL Archon 并行初始化",
+    path: "rlhf/areal/archon",
+    href: "./rlhf/areal/archon/interactive.html",
+    readmeHref: "./rlhf/areal/archon/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 13,
+    badKind: "scenarios",
+    urls: 46,
+    primitives: ["分片网格", "故障沙盒"],
+    mechanism: "meta/单段双面剧场 · 5D EP 借用网格 · Loop/V-shape 洋葱图",
+    badHighlight: "compile 提到 AC 前或 PP 错位破坏并行封装洋葱序",
+    keywords: "AReaL Archon meta 5D EP FSDP compile PP AC 洋葱图",
+  },
+  {
+    id: "slime-fsdp2-internals",
+    domain: "rlhf_ctrl",
+    title: "slime 已移除 FSDP2 快照",
+    path: "rlhf/slime/fsdp2-internals",
+    href: "./rlhf/slime/fsdp2-internals/interactive.html",
+    readmeHref: "./rlhf/slime/fsdp2-internals/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 5,
+    badKind: "timeline",
+    urls: 34,
+    primitives: ["分片网格", "分屏对照", "甘特时间轴"],
+    mechanism: "2D (dp,cp) Mesh · unpack_sequences 分屏 · 5 里程碑移除轴",
+    badHighlight: "FSDP2 后端因 CP/Ring 维护成本在 5 节点后彻底移除",
+    keywords: "slime FSDP2 dp cp Mesh unpack_sequences Ring 移除快照",
+  },
+  {
+    id: "verl-async-rollout-recovery",
+    domain: "rlhf_ctrl",
+    title: "verl 异步 Rollout 恢复与版本准入",
+    path: "rlhf/verl/async-rollout-recovery",
+    href: "./rlhf/verl/async-rollout-recovery/interactive.html",
+    readmeHref: "./rlhf/verl/async-rollout-recovery/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 12,
+    badKind: "faults",
+    urls: 43,
+    primitives: ["甘特时间轴", "分屏对照", "故障沙盒"],
+    mechanism: "64K CoT 6 阶段甘特 · 双缓冲 HBM 对照 · 拼接张量 3 账本",
+    badHighlight: "权重更新未暂停 rollout 触发 NCCL 死锁或长 CoT 版本错配",
+    keywords: "verl 异步 rollout 恢复 64K CoT 双缓冲 HBM NCCL 版本准入",
+  },
+
+  // Domain 2 — RLHF 权重交换、执行层、状态与蒸馏 (5)
+  {
+    id: "awex-weight-exchange",
+    domain: "rlhf_exec",
+    title: "Awex 零冗余权重交换",
+    path: "rlhf/awex-weight-exchange",
+    href: "./rlhf/awex-weight-exchange/interactive.html",
+    readmeHref: "./rlhf/awex-weight-exchange/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 12,
+    badKind: "boundaries",
+    urls: 36,
+    primitives: ["分片网格", "分屏对照", "故障沙盒"],
+    mechanism: "超矩形交集轴求解器 · recv-into-view 与 GQA 拆分分屏",
+    badHighlight: "缺少超矩形交集剪枝或 GQA 切分错位致全量广播与 OOM",
+    keywords: "Awex 零冗余 权重交换 超矩形交集 recv-into-view GQA",
+  },
+  {
+    id: "labs-molt",
+    domain: "rlhf_exec",
+    title: "labs-molt 状态所有权契约",
+    path: "rlhf/labs-molt",
+    href: "./rlhf/labs-molt/interactive.html",
+    readmeHref: "./rlhf/labs-molt/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 14,
+    badKind: "faults",
+    urls: 43,
+    primitives: ["甘特时间轴", "分片网格", "故障沙盒"],
+    mechanism: "三平面 Ray/vLLM/FSDP2 · 4 轨 TITO/R3 账本 · PyNccl Refit 甘特",
+    badHighlight: "异步越界或 top_p/token 状态漂移破坏 TITO 所有权边界",
+    keywords: "labs-molt Ray vLLM FSDP2 TITO R3 PyNccl Refit 状态所有权",
+  },
+  {
+    id: "online-distillation",
+    domain: "rlhf_exec",
+    title: "在线蒸馏三条路线",
+    path: "rlhf/online-distillation",
+    href: "./rlhf/online-distillation/interactive.html",
+    readmeHref: "./rlhf/online-distillation/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 10,
+    badKind: "pitfalls",
+    urls: 38,
+    primitives: ["甘特时间轴", "分屏对照", "故障沙盒"],
+    mechanism: "verl/KDFlow/ms-swift 三泳道 · 字节/显存账本 · DFT 与多教师甘特",
+    badHighlight: "k1 与 policy_gradient 冲突或 forward_kl_topk 梯度错配",
+    keywords: "在线蒸馏 verl MOPD KDFlow ms-swift DFT 多教师 KL",
+  },
+  {
+    id: "rl-kernel",
+    domain: "rlhf_exec",
+    title: "RL-Kernel 执行层与权重桥",
+    path: "rlhf/rl-kernel",
+    href: "./rlhf/rl-kernel/interactive.html",
+    readmeHref: "./rlhf/rl-kernel/readme.md",
+    views: 4,
+    steps: 7,
+    badCount: 12,
+    badKind: "faults",
+    urls: 44,
+    primitives: ["分片网格", "分屏对照", "故障沙盒"],
+    mechanism: "三层 SM90 分派 · 31.31 GiB 显存墙 · WeightBridge/dlogp 仪表",
+    badHighlight: "TP≠1 违背 WeightLayout 或缺批不变性致 dlogp 漂移",
+    keywords: "RL-Kernel SM90 WeightBridge WeightLayout dlogp 批不变性",
+  },
+  {
+    id: "vime",
+    domain: "rlhf_exec",
+    title: "Vime 双引擎与 Ray 编排",
+    path: "rlhf/vime",
+    href: "./rlhf/vime/interactive.html",
+    readmeHref: "./rlhf/vime/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 10,
+    badKind: "faults",
+    urls: 49,
+    primitives: ["甘特时间轴", "分片网格", "故障沙盒"],
+    mechanism: "双面状态边界 · Agent Fan-out/Box[DP] · Colocate/Async 甘特",
+    badHighlight: "train_async 混用 colocate 或重载 PG 后调 gather_object 死锁",
+    keywords: "Vime Ray Agent Fan-out Box DP Colocate Async IPC NCCL",
+  },
+
+  // Domain 3 — 内核 ABI、单卡加速与数值对齐 (3)
+  {
+    id: "forgetrain",
+    domain: "kernel_num",
+    title: "ForgeTrain 自研 Kernel 接入契约",
+    path: "kernels/forgetrain",
+    href: "./kernels/forgetrain/interactive.html",
+    readmeHref: "./kernels/forgetrain/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 12,
+    badKind: "faults",
+    urls: 46,
+    primitives: ["分屏对照", "甘特时间轴", "故障沙盒"],
+    mechanism: "0.5B/8B ABI 分屏 · 连续桶条带 · 4 流交叉步甘特",
+    badHighlight: "8B 非 baseline GEMM 缺包或 0.5B CUDA Graph 捕获越界",
+    keywords: "ForgeTrain kernel ABI GEMM CUDA Graph 连续桶 4流",
+  },
+  {
+    id: "unsloth",
+    domain: "kernel_num",
+    title: "Unsloth 单卡微调加速账本",
+    path: "torch/unsloth",
+    href: "./torch/unsloth/interactive.html",
+    readmeHref: "./torch/unsloth/readme.md",
+    views: 4,
+    steps: 7,
+    badCount: 12,
+    badKind: "faults",
+    urls: 52,
+    primitives: ["甘特时间轴", "分屏对照", "故障沙盒"],
+    mechanism: "HBM 栈柱 · H100 带宽甘特 · FP8 row/block 分派与训推分岔",
+    badHighlight: "MoE 开启 FUSE_MUL_POST 或 VLM DDP 混用 re-entrant 检查点",
+    keywords: "Unsloth 单卡微调 HBM H100 FP8 MoE Triton 带宽",
+  },
+  {
+    id: "training-precision-alignment",
+    domain: "kernel_num",
+    title: "训练精度对齐六层级",
+    path: "torch/training-precision-alignment",
+    href: "./torch/training-precision-alignment/interactive.html",
+    readmeHref: "./torch/training-precision-alignment/readme.md",
+    views: 4,
+    steps: 7,
+    badCount: 12,
+    badKind: "faults",
+    urls: 57,
+    primitives: ["分片网格", "分屏对照", "故障沙盒"],
+    mechanism: "15 框架 CI 矩阵 · dlogp 长尾对数柱 · Megatron 层深误差曲线",
+    badHighlight: "RNG/数据序/mask 未锁定制造假阳性对齐，掩盖深层误差",
+    keywords: "精度对齐 dlogp Megatron CI 数值漂移 RNG 确定性",
+  },
+
+  // Domain 4 — PyTorch 并行、权重桥、打包与运行时 (9)
+  {
+    id: "axolotl-parallelism",
+    domain: "torch_par",
+    benchmark: true,
+    title: "Axolotl 多维并行",
+    path: "torch/axolotl-parallelism",
+    href: "./torch/axolotl-parallelism/interactive.html",
+    readmeHref: "./torch/axolotl-parallelism/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 15,
+    badKind: "faults",
+    urls: 33,
+    primitives: ["分片网格", "分屏对照", "故障沙盒"],
+    mechanism: "DeviceMesh 3D 网格 · lm_head 显存 · Ring 分屏 · 15 项故障沙盒",
+    badHighlight: "Pure DDP 叠加 TP/CP 或 TP+tie_word_embeddings 显式冲突",
+    keywords: "Axolotl DeviceMesh FSDP2 TP CP Ring Attention lm_head 样板",
+  },
+  {
+    id: "axolotl-loss-optimizer",
+    domain: "torch_par",
+    title: "Axolotl Loss、Muon 与 FSDP2 恢复",
+    path: "torch/axolotl-loss-optimizer",
+    href: "./torch/axolotl-loss-optimizer/interactive.html",
+    readmeHref: "./torch/axolotl-loss-optimizer/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 12,
+    badKind: "faults",
+    urls: 41,
+    primitives: ["分屏对照", "分片网格", "故障沙盒"],
+    mechanism: "Qwen3-8B Logits 分屏 · 1D dp_shard Muon 网格 · 6 态恢复矩阵",
+    badHighlight: "Muon offload 与优化器状态分片错位致断点恢复静默损坏",
+    keywords: "Axolotl Loss Muon FSDP2 Qwen3 Logits dp_shard checkpoint 恢复",
+  },
+  {
+    id: "automodel-dcp",
+    domain: "torch_par",
+    title: "NeMo AutoModel DCP 三层表示",
+    path: "torch/automodel-dcp",
+    href: "./torch/automodel-dcp/interactive.html",
+    readmeHref: "./torch/automodel-dcp/readme.md",
+    views: 4,
+    steps: 7,
+    badCount: 12,
+    badKind: "faults",
+    urls: 28,
+    primitives: ["分片网格", "甘特时间轴", "故障沙盒"],
+    mechanism: "SafeTensors saved_offsets 几何 · 缺片静默截断 · 异步 Stager 甘特",
+    badHighlight: "分片偏移错位或缺失 shard 触发静默截断与权重偏移",
+    keywords: "NeMo AutoModel DCP SafeTensors saved_offsets Stager checkpoint",
+  },
+  {
+    id: "megatron-bridge",
+    domain: "torch_par",
+    title: "Megatron Bridge 双向权重转换",
+    path: "torch/megatron-bridge",
+    href: "./torch/megatron-bridge/interactive.html",
+    readmeHref: "./torch/megatron-bridge/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 14,
+    badKind: "faults",
+    urls: 41,
+    primitives: ["分片网格", "甘特时间轴", "故障沙盒"],
+    mechanism: "Llama-3.2-1B QKV/GatedMLP 分片网格 · Load/Export 不对称甘特",
+    badHighlight: "GatedMLP 门控拼接错序或导出生成器提前释放致张量损坏",
+    keywords: "Megatron Bridge QKV GatedMLP Llama 权重转换 Load Export",
+  },
+  {
+    id: "ms-swift-parallelism",
+    domain: "torch_par",
+    title: "ms-swift MCore Bridge 与多维并行",
+    path: "torch/ms-swift-parallelism",
+    href: "./torch/ms-swift-parallelism/interactive.html",
+    readmeHref: "./torch/ms-swift-parallelism/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 12,
+    badKind: "faults",
+    urls: 42,
+    primitives: ["分片网格", "甘特时间轴", "故障沙盒"],
+    mechanism: "Dense/Expert 双网格 · GQA GCD 拆解 · Zigzag Ring 甘特",
+    badHighlight: "tp_comm_overlap 缺序列并行或部分冻结参数破坏通信重叠",
+    keywords: "ms-swift MCore Bridge MoE Expert GQA Zigzag Ring 并行",
+  },
+  {
+    id: "pith-train",
+    domain: "torch_par",
+    title: "pith-train 算子层与 DualPipeV",
+    path: "torch/pith-train",
+    href: "./torch/pith-train/interactive.html",
+    readmeHref: "./torch/pith-train/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 12,
+    badKind: "boundaries",
+    urls: 53,
+    primitives: ["甘特时间轴", "分片网格", "故障沙盒"],
+    mechanism: "双流 9 步重叠甘特 · 8 步守恒矩阵 · MLA 8.89× 与双 3D Mesh",
+    badHighlight: "WeightGradStore 消费失衡或 MLA 环压缩违约打断双流重叠",
+    keywords: "pith-train DualPipeV MLA WeightGradStore 3D Mesh 重叠",
+  },
+  {
+    id: "sequence-packing",
+    domain: "torch_par",
+    title: "AutoModel 与 Axolotl 序列打包对照",
+    path: "torch/sequence-packing",
+    href: "./torch/sequence-packing/interactive.html",
+    readmeHref: "./torch/sequence-packing/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 12,
+    badKind: "faults",
+    urls: 23,
+    primitives: ["分片网格", "分屏对照", "故障沙盒"],
+    mechanism: "24-token cu_seqlens/Zigzag CP 槽轨 · First-Fit/NEAT · 10×10 泄漏矩阵",
+    badHighlight: "缺 seq_lens 或位置编码未重置导致跨样本注意力静默泄漏",
+    keywords: "Sequence Packing AutoModel Axolotl cu_seqlens Zigzag CP NEAT",
+  },
+  {
+    id: "torchtitan-runtime",
+    domain: "torch_par",
+    title: "TorchTitan 并行执行与数值控制",
+    path: "torch/torchtitan-runtime",
+    href: "./torch/torchtitan-runtime/interactive.html",
+    readmeHref: "./torch/torchtitan-runtime/readme.md",
+    views: 4,
+    steps: 9,
+    badCount: 14,
+    badKind: "faults",
+    urls: 45,
+    primitives: ["甘特时间轴", "分片网格", "故障沙盒"],
+    mechanism: "9 步变换平面图 · 1F1B/AsyncTP/SelectiveAC · FP8/偏斜 GA 账本",
+    badHighlight: "Async TP / MemoryBudgetAC 未开 compile 失效或偏斜 GA 扭曲梯度",
+    keywords: "TorchTitan FSDP2 1F1B AsyncTP SelectiveAC FP8 GA compile",
+  },
+  {
+    id: "veomni-dynamic-batching",
+    domain: "torch_par",
+    title: "VeOmni 动态 Batching、Ulysses 与 Group GEMM",
+    path: "torch/veomni-dynamic-batching",
+    href: "./torch/veomni-dynamic-batching/interactive.html",
+    readmeHref: "./torch/veomni-dynamic-batching/readme.md",
+    views: 4,
+    steps: 8,
+    badCount: 5,
+    badKind: "status",
+    urls: 41,
+    primitives: ["分片网格", "分屏对照"],
+    mechanism: "贪心溢出对照 · Ulysses 4D/Loss 账本 · Triton 2D 早退瓦片网格",
+    badHighlight: "贪心装箱溢出致显存尖峰，Buffer 缺 state_dict 断点丢样本",
+    keywords: "VeOmni 动态 batching Ulysses Group GEMM Triton 早退",
+  },
+];
+
+function computeTotals(list) {
+  return list.reduce(
+    (acc, item) => {
+      acc.pages += 1;
+      acc.views += item.views;
+      acc.steps += item.steps;
+      acc.bad += item.badCount;
+      acc.urls += item.urls;
+      return acc;
+    },
+    { pages: 0, views: 0, steps: 0, bad: 0, urls: 0 }
+  );
+}
+
+function filterPages(pages, { domain = "all", primitive = "all", query = "" } = {}) {
+  const q = String(query || "").trim().toLowerCase();
+  return pages.filter((p) => {
+    if (domain && domain !== "all" && p.domain !== domain) return false;
+    if (primitive && primitive !== "all" && !p.primitives.includes(primitive)) return false;
+    if (q) {
+      const dom = DOMAINS.find((d) => d.id === p.domain);
+      const hay = [
+        p.title,
+        p.path,
+        p.mechanism,
+        p.badHighlight,
+        p.keywords,
+        p.primitives.join(" "),
+        dom ? `${dom.short} ${dom.title}` : "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+globalThis.__INDEX_MODEL__ = {
+  PAGES,
+  DOMAINS,
+  PRIMITIVES,
+  filterPages,
+  computeTotals,
+};
+
+if (typeof document !== "undefined") {
+  const state = {
+    domain: "all",
+    primitive: "all",
+    query: "",
+  };
+
+  function readQuery() {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const d = sp.get("domain");
+      if (d && DOMAINS.some((x) => x.id === d)) state.domain = d;
+      const pr = sp.get("primitive");
+      if (pr && PRIMITIVES.includes(pr)) state.primitive = pr;
+      const q = sp.get("q");
+      if (q) state.query = q;
+    } catch (_) {}
+  }
+
+  function writeQuery() {
+    try {
+      const sp = new URLSearchParams();
+      if (state.domain !== "all") sp.set("domain", state.domain);
+      if (state.primitive !== "all") sp.set("primitive", state.primitive);
+      if (state.query.trim()) sp.set("q", state.query.trim());
+      const qs = sp.toString();
+      const next = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      window.history.replaceState(null, "", next);
+    } catch (_) {}
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderTopKpi() {
+    const t = computeTotals(PAGES);
+    const el = document.getElementById("kpi-strip");
+    el.innerHTML = [
+      `<span class="kpi-chip accent"><strong>${t.pages}</strong> 篇可视化</span>`,
+      `<span class="kpi-chip"><strong>${t.views}</strong> 视图</span>`,
+      `<span class="kpi-chip"><strong>${t.steps}</strong> 交互步</span>`,
+      `<span class="kpi-chip"><strong>${t.bad}</strong> 故障/边界</span>`,
+      `<span class="kpi-chip"><strong>${t.urls}</strong> 固定行号 URL</span>`,
+    ].join("");
+  }
+
+  function renderDomainMap() {
+    const ordered = [...DOMAINS].sort((a, b) => a.order - b.order);
+    const stage = document.getElementById("domain-map-stage");
+    const boxW = 246;
+    const boxH = 112;
+    const gap = 92;
+    const startX = 30;
+    const topY = 36;
+    const midY = topY + boxH / 2;
+
+    const arrowLabels = ["算子 / 精度", "并行 / 权重", "桥接 / 契约"];
+    const arrowsSvg = [];
+    for (let i = 0; i < 3; i++) {
+      const x1 = startX + (i + 1) * boxW + i * gap + 6;
+      const x2 = x1 + gap - 14;
+      const cx = (x1 + x2) / 2 + 1;
+      arrowsSvg.push(`
+        <line x1="${x1}" y1="${midY}" x2="${x2}" y2="${midY}" stroke="#849D87" stroke-width="3.2" marker-end="url(#morandi-arrow)"/>
+        <rect x="${cx - 38}" y="${midY - 30}" width="76" height="19" rx="9.5" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1"/>
+        <text x="${cx}" y="${midY - 17}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#4D6552">${arrowLabels[i]}</text>
+      `);
+    }
+
+    const nodesSvg = ordered.map((d, idx) => {
+      const x = startX + idx * (boxW + gap);
+      const domPages = PAGES.filter((p) => p.domain === d.id);
+      const tot = computeTotals(domPages);
+      const isSelected = state.domain === d.id;
+      const isDimmed = state.domain !== "all" && !isSelected;
+
+      const fill = isSelected ? d.color : "#F1F1EB";
+      const headerFill = isSelected ? "#0C1E11" : d.color;
+      const titleColor = isSelected ? "#FFFFFF" : "#0C1E11";
+      const subColor = isSelected ? "#EBECE4" : "#4D6552";
+      const statBg = isSelected ? "#0C1E11" : "#E4E8DE";
+      const statInk = isSelected ? "#FFFFFF" : "#172B1C";
+
+      return `
+        <g class="dom-node ${isDimmed ? "dimmed" : ""}" data-domain-node="${d.id}" role="button" tabindex="0">
+          <rect class="node-frame" x="${x}" y="${topY}" width="${boxW}" height="${boxH}" rx="11" fill="${fill}" stroke="${d.color}" stroke-width="${isSelected ? 2.6 : 1.8}"/>
+          <rect x="${x + 11}" y="${topY + 11}" width="28" height="20" rx="10" fill="${headerFill}"/>
+          <text x="${x + 25}" y="${topY + 25}" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF" font-family="Times New Roman, serif">${d.code}</text>
+          <text x="${x + 45}" y="${topY + 26}" font-size="14" font-weight="700" fill="${titleColor}">${d.short}</text>
+          <rect x="${x + boxW - 52}" y="${topY + 11}" width="41" height="20" rx="10" fill="${statBg}"/>
+          <text x="${x + boxW - 31.5}" y="${topY + 25}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${statInk}">${tot.pages} 篇</text>
+          <line x1="${x + 11}" y1="${topY + 41}" x2="${x + boxW - 11}" y2="${topY + 41}" stroke="${isSelected ? "rgba(255,255,255,0.32)" : "#D9DFD2"}" stroke-width="1"/>
+          <text x="${x + 12}" y="${topY + 62}" font-size="12" font-weight="700" fill="${titleColor}">${d.stackRole}</text>
+          <text x="${x + 12}" y="${topY + 81}" font-size="10.5" fill="${subColor}">${d.subtitle}</text>
+          <text x="${x + 12}" y="${topY + 100}" font-size="10" font-weight="700" fill="${subColor}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${tot.views}V · ${tot.steps}S · ${tot.bad} 故障 · ${tot.urls} URLs</text>
+        </g>
+      `;
+    });
+
+    stage.innerHTML = `
+      <svg viewBox="0 0 1320 168" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="四层 ML Systems 架构依赖流图">
+        <defs>
+          <marker id="morandi-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#849D87"/>
+          </marker>
+        </defs>
+        <text x="30" y="22" font-size="11.5" font-weight="700" fill="#4D6552">单向依赖抽象栈：底层算子 / 数值基线  →  分布式并行与权重桥  →  RLHF 权重交换与执行层  →  RLHF 异步控制与容错恢复</text>
+        ${nodesSvg.join("")}
+        ${arrowsSvg.join("")}
+      </svg>
+    `;
+
+    stage.querySelectorAll("[data-domain-node]").forEach((node) => {
+      const toggle = () => {
+        const id = node.getAttribute("data-domain-node");
+        state.domain = state.domain === id ? "all" : id;
+        writeQuery();
+        renderAll();
+      };
+      node.addEventListener("click", toggle);
+      node.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggle();
+        }
+      });
+    });
+  }
+
+  function renderFilterPills() {
+    const domWrap = document.getElementById("domain-pills");
+    const domButtons = [
+      `<button type="button" class="pill-btn ${state.domain === "all" ? "active" : ""}" data-filter-domain="all">全部 (${PAGES.length})</button>`,
+      ...DOMAINS.map((d) => {
+        const cnt = PAGES.filter((p) => p.domain === d.id).length;
+        const active = state.domain === d.id ? "active" : "";
+        return `<button type="button" class="pill-btn dom-${d.id} ${active}" data-filter-domain="${d.id}">${d.short} (${cnt})</button>`;
+      }),
+    ];
+    domWrap.innerHTML = `<span class="filter-label">技术域</span>${domButtons.join("")}`;
+
+    domWrap.querySelectorAll("[data-filter-domain]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.domain = btn.getAttribute("data-filter-domain");
+        writeQuery();
+        renderAll();
+      });
+    });
+
+    const primWrap = document.getElementById("primitive-pills");
+    const primButtons = PRIMITIVES.map((pr) => {
+      const active = state.primitive === pr ? "active" : "";
+      return `<button type="button" class="prim-btn ${active}" data-filter-prim="${pr}">${pr}</button>`;
+    });
+    primWrap.innerHTML = `<span class="filter-label">图解原语</span>${primButtons.join("")}`;
+
+    primWrap.querySelectorAll("[data-filter-prim]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pr = btn.getAttribute("data-filter-prim");
+        state.primitive = state.primitive === pr ? "all" : pr;
+        writeQuery();
+        renderAll();
+      });
+    });
+  }
+
+  function renderCards(filtered) {
+    const grid = document.getElementById("card-grid");
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="empty-state">当前筛选条件下无匹配页面，请清空检索词或点击「重置」查看全部 22 篇源码图解。</div>`;
+      return;
+    }
+
+    const domMap = new Map(DOMAINS.map((d) => [d.id, d]));
+    grid.innerHTML = filtered
+      .map((item, idx) => {
+        const dom = domMap.get(item.domain);
+        const chips = item.primitives
+          .map((pr) => `<span class="micro-chip ${state.primitive === pr ? "hit" : ""}">${escHtml(pr)}</span>`)
+          .join("");
+        const bench = item.benchmark ? `<span class="bench-pill">样板基准</span>` : "";
+        return `
+          <article class="page-card ${idx % 2 === 1 ? "alt" : ""}" data-page-id="${escHtml(item.id)}">
+            <div class="card-top">
+              <div class="card-badges">
+                <span class="dom-pill ${escHtml(item.domain)}">${escHtml(dom.short)}</span>
+                ${bench}
+              </div>
+              <span class="counts-badge">${item.views}V · ${item.steps}S · ${item.urls} URLs</span>
+            </div>
+            <div class="card-title-row">
+              <h3 class="card-title"><a href="${escHtml(item.href)}">${escHtml(item.title)}</a></h3>
+              <span class="card-path">${escHtml(item.path)}</span>
+            </div>
+            <div class="card-mech" title="${escHtml(item.mechanism)}">${escHtml(item.mechanism)}</div>
+            <div class="chip-row">${chips}</div>
+            <div class="bad-row" title="${escHtml(item.badHighlight)}">
+              <span class="bad-dot"></span>
+              <span class="bad-lead">坏状态：</span>
+              <span class="bad-text">${escHtml(item.badHighlight)}</span>
+            </div>
+            <div class="card-foot">
+              <a class="open-btn" href="${escHtml(item.href)}">进入交互图解 →</a>
+              <a class="readme-link" href="${escHtml(item.readmeHref)}">原稿 ↗</a>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function renderSummary(filtered) {
+    const allTot = computeTotals(PAGES);
+    const curTot = computeTotals(filtered);
+    const mapTag = document.getElementById("map-status-tag");
+    const sumText = document.getElementById("summary-text");
+    const sumMeta = document.getElementById("summary-meta");
+
+    const activeDom = DOMAINS.find((d) => d.id === state.domain);
+    const parts = [];
+    if (activeDom) parts.push(`域=${activeDom.short}`);
+    if (state.primitive !== "all") parts.push(`原语=${state.primitive}`);
+    if (state.query.trim()) parts.push(`检索="${state.query.trim()}"`);
+
+    mapTag.textContent = activeDom
+      ? `已筛选：${activeDom.short} · ${filtered.length} 篇`
+      : `全部 4 域 · ${filtered.length} / ${allTot.pages} 篇`;
+
+    const scopeLabel = parts.length ? `筛选视图（${parts.join(" · ")}）` : "全局总览";
+    sumText.textContent = `${scopeLabel}：当前展示 ${curTot.pages} / ${allTot.pages} 篇交互式源码图解，覆盖 ${curTot.views} 视图 · ${curTot.steps} 交互步 · ${curTot.bad} 故障/边界 · ${curTot.urls} 条固定行号源码引用。`;
+    sumMeta.textContent = `MATCHED ${curTot.pages}/${allTot.pages} · OFFLINE FLAT-MATTE`;
+  }
+
+  function renderAll() {
+    const filtered = filterPages(PAGES, state);
+    renderDomainMap();
+    renderFilterPills();
+    renderCards(filtered);
+    renderSummary(filtered);
+  }
+
+  readQuery();
+  renderTopKpi();
+
+  const searchInput = document.getElementById("search-input");
+  searchInput.value = state.query;
+  searchInput.addEventListener("input", (e) => {
+    state.query = e.target.value;
+    writeQuery();
+    renderAll();
+  });
+
+  document.getElementById("reset-filters").addEventListener("click", () => {
+    state.domain = "all";
+    state.primitive = "all";
+    state.query = "";
+    searchInput.value = "";
+    writeQuery();
+    renderAll();
+  });
+
+  renderAll();
+}
+</script>
+</body>
+</html>
