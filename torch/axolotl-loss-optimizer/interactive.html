@@ -1,0 +1,2242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Axolotl Loss、Muon 与 FSDP2 恢复 · 莫兰迪交互式视觉导读</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.48;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1.4px solid var(--sage-entry);
+    background: var(--card-a);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .tb-home:hover {
+    background: var(--plate);
+    border-color: var(--sage-solid);
+  }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .tab-btn {
+    padding: 5px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 2.1fr) minmax(320px, 0.9fr);
+    gap: 14px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 13px 16px 10px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 62px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 7px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lav { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    font-size: 11.5px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 7px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12.2px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 4px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 11.8px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.4px;
+    line-height: 1.48;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .code-head a {
+    color: var(--rust);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 3px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.5px;
+    text-align: right;
+    padding-right: 5px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .fault-group-title {
+    font-size: 10.6px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 2px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4.5px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+  }
+  .fault-item.hard_broken { border-left-color: var(--rust); }
+  .fault-item.silent_drift { border-left-color: var(--terra); }
+  .fault-item.boundary_gap { border-left-color: var(--lavender); }
+  .fault-item.inactive-dim { opacity: 0.56; }
+  .fault-item.inactive-dim:hover { opacity: 1; }
+  .fault-item.active {
+    opacity: 1;
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_drift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.boundary_gap.active {
+    background: #E8E6EC;
+    border-color: var(--lavender);
+    color: #3D354A;
+  }
+  .fault-pill {
+    font-size: 9.2px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .fault-pill.hard_broken { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_drift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.boundary_gap { background: var(--lavender); color: #FFFFFF; }
+
+  .grid-mem-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 11px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+  }
+  .gbar-row {
+    display: grid;
+    grid-template-columns: 146px minmax(0, 1fr) 172px;
+    gap: 8px;
+    align-items: center;
+    font-size: 11.4px;
+  }
+  .gbar-track {
+    height: 15px;
+    border-radius: 4px;
+    background: var(--plate);
+    overflow: hidden;
+  }
+  .gbar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.25s ease;
+  }
+
+  .status-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    background: var(--node-light);
+    border: 1.4px solid var(--divider);
+    font-size: 11.8px;
+    color: var(--ink);
+  }
+  .status-strip.warn {
+    border-color: var(--rust);
+    background: #F4ECE8;
+  }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 16px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 9px 16px;
+    text-align: center;
+    font-size: 13.2px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked rect {
+    stroke: var(--rust) !important;
+    stroke-width: 3.2px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.42; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.4px;
+    line-height: 1.42;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 404px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 12px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+  .drawer-body {
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1120px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">Axolotl · c8440999</span>
+    <h1>Loss·Muon·恢复图解</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="lifecycle">接管剧场</button>
+    <button class="tab-btn" data-view="loss">Loss 显存与通信账</button>
+    <button class="tab-btn" data-view="muon">DistMuon 正交化</button>
+    <button class="tab-btn" data-view="ckpt">恢复矩阵与边界</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="暴露真实源码缺口与静默失效">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验看图可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">四路 CE 互斥校验，插件在模型加载前接管</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#768C98"></i>算子/配置</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>分片/落盘</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>核心通信/焦点</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>缺陷/阻塞</span>
+      <span class="lg"><i class="sw dash"></i>恢复/待验证</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码行联亮画布 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="极简控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：CCE 与 Liger 在 pre_model_load 替换 forward，DistMuon 在 step 内做两次 all_to_all，FSDP2 恢复靠四件套闭环。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">源码节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const GIB = 1024 ** 3;
+  const MIB = 1024 ** 2;
+  const KIB = 1024;
+
+  const QWEN3_8B = {
+    name: "Qwen3-8B",
+    vocabSize: 151936,
+    hiddenSize: 4096,
+    bf16Bytes: 2,
+    fp32Bytes: 4,
+  };
+
+  const MUON_SHAPES = {
+    mlp: { id: "mlp", label: "MLP [11008, 4096]", rows: 11008, cols: 4096, tag: "文中实算形状" },
+    attn: { id: "attn", label: "Attn [4096, 4096]", rows: 4096, cols: 4096, tag: "示意数据" },
+  };
+
+  const URLS = {
+    alstYaml: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/examples/alst/llama3-8b-fsdp2-alst.yaml#L18-L38",
+    muonYaml: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/examples/qwen2/muon-pretrain-fsdp2.yaml#L38-L68",
+    loadCfg: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/cli/config.py#L232-L341",
+    modelLoad: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/loaders/model.py#L177-L213",
+    cceArgs: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/integrations/cut_cross_entropy/args.py#L28-L54",
+    cceInit: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/integrations/cut_cross_entropy/__init__.py#L87-L110",
+    ceConflict: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/schemas/validation.py#L1006-L1034",
+    computeLoss: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/core/trainers/base.py#L376-L451",
+    cceLlama: "https://github.com/axolotl-ai-cloud/ml-cross-entropy/blob/5f0c7a7778b5b17d37738fae10065ed3034373af/cut_cross_entropy/transformers/llama.py#L62-L96",
+    cceUtils: "https://github.com/axolotl-ai-cloud/ml-cross-entropy/blob/5f0c7a7778b5b17d37738fae10065ed3034373af/cut_cross_entropy/transformers/utils.py#L97-L165",
+    cceVpLse: "https://github.com/axolotl-ai-cloud/ml-cross-entropy/blob/5f0c7a7778b5b17d37738fae10065ed3034373af/cut_cross_entropy/vocab_parallel/utils.py#L47-L54",
+    cceVpLogit: "https://github.com/axolotl-ai-cloud/ml-cross-entropy/blob/5f0c7a7778b5b17d37738fae10065ed3034373af/cut_cross_entropy/vocab_parallel/utils.py#L57-L65",
+    cceVpGrad: "https://github.com/axolotl-ai-cloud/ml-cross-entropy/blob/5f0c7a7778b5b17d37738fae10065ed3034373af/cut_cross_entropy/vocab_parallel/utils.py#L68-L76",
+    execTrain: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/train.py#L213-L228",
+    evalHook: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/ctx_managers/sequence_parallel.py#L305-L341",
+    ligerPlug: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/integrations/liger/plugin.py#L34-L103",
+    ligerBaseFwd: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/integrations/liger/models/base.py#L18-L118",
+    ligerHead: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/integrations/liger/models/base.py#L121-L156",
+    ligerArgs: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/integrations/liger/args.py#L95-L122",
+    ligerMoe: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/integrations/liger/models/qwen3_5_moe.py#L96-L109",
+    muonOpt: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/core/builders/base.py#L314-L329",
+    muonVal: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/schemas/validation.py#L889-L903",
+    pyprojectMit: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/pyproject.toml#L71-L73",
+    hfPrepTrain: "https://github.com/huggingface/transformers/blob/a08ace4bbd97e721c98751deec37d87b026acadc/src/transformers/trainer.py#L1568-L1594",
+    accSwitch: "https://github.com/huggingface/accelerate/blob/e6ee1337014f6f97c3cf58f806aa28a0109f09a5/src/accelerate/utils/fsdp_utils.py#L557-L585",
+    fsdpSchema: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/schemas/fsdp.py#L45-L56",
+    fsdpPrefix: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/schemas/validation.py#L1085-L1103",
+    saveTrained: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/train.py#L262-L354",
+    saveCkpt: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/core/trainers/base.py#L866-L921",
+    accSaveModel: "https://github.com/huggingface/accelerate/blob/e6ee1337014f6f97c3cf58f806aa28a0109f09a5/src/accelerate/utils/fsdp_utils.py#L103-L158",
+    accSaveOpt: "https://github.com/huggingface/accelerate/blob/e6ee1337014f6f97c3cf58f806aa28a0109f09a5/src/accelerate/utils/fsdp_utils.py#L233-L278",
+    detLastCkpt: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/train.py#L11-L47",
+    hfLoadCkpt: "https://github.com/huggingface/transformers/blob/a08ace4bbd97e721c98751deec37d87b026acadc/src/transformers/trainer.py#L3312-L3355",
+    hfLoadOpt: "https://github.com/huggingface/transformers/blob/a08ace4bbd97e721c98751deec37d87b026acadc/src/transformers/trainer.py#L3592-L3690",
+    accLoadOpt: "https://github.com/huggingface/accelerate/blob/e6ee1337014f6f97c3cf58f806aa28a0109f09a5/src/accelerate/utils/fsdp_utils.py#L281-L335",
+    rngLoader: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/core/trainers/mixins/rng_state_loader.py#L24-L68",
+    patchGc: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/loaders/patch_manager.py#L752-L773",
+    valDisk: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/schemas/validation.py#L1436-L1442",
+    moeQuant: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/monkeypatch/moe_quant.py#L105-L142",
+    acWrap: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/loaders/model.py#L352-L378",
+    stubTest: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/tests/core/test_quantized_lora_checkpoint_resume.py#L1-L45",
+  };
+
+  const LIFE_NODES = [
+    { id: "cfg", plane: "cpu", x: 24, y: 56, w: 176, h: 48, kind: "entry", label: "配置与四路互斥", micro: "load_cfg · CE校验", status: "现行源码", url: URLS.ceConflict, file: "validation.py#L1006-L1034", detail: "load_cfg() 先 prepare_plugins 再校验；check_cross_entropy_conflicts() 强制 CCE/chunked/Liger CE/Liger FLCE 四选一。" },
+    { id: "cce_plug", plane: "cpu", x: 236, y: 56, w: 180, h: 48, kind: "terra", label: "CCE 插件补丁", micro: "pre_model_load·5f0c7a7", status: "现行源码", url: URLS.cceInit, file: "cut_cross_entropy/__init__.py#L87-L110", detail: "核查 AXOLOTL_CCE_FORK 后在 from_pretrained() 前调用 cce_patch() 替换模型 forward，要求 bf16/fp16。", drillView: "loss", drillLabel: "打开 Loss 显存账" },
+    { id: "liger_plug", plane: "cpu", x: 452, y: 56, w: 180, h: 48, kind: "slate", label: "Liger 路由分发", micro: "native/override/gen", status: "现行源码（含缺陷）", url: URLS.ligerPlug, file: "liger/plugin.py#L34-L103", detail: "按 model_type 分发 native/Qwen3.5 override/generic；LigerArgs 拒绝 TP>1；base.py:150 非 FSDP1 传错 self.lm_head。", drillView: "loss", drillLabel: "对照 Liger 边界" },
+    { id: "opt_fact", plane: "cpu", x: 668, y: 56, w: 186, h: 48, kind: "terra", label: "Muon 工厂分流", micro: "mesh -> DistMuon", status: "外部 sdist 0.0.6", url: URLS.muonOpt, file: "builders/base.py#L314-L329", detail: "build_parallelism_config() 返回 mesh 时选 DistMuonOptimizerFactory，否则走单卡 Muon；仅支持 1D dp_shard。", drillView: "muon", drillLabel: "查看 DistMuon 步内流转" },
+
+    { id: "acc_prep", plane: "cpu", x: 394, y: 168, w: 198, h: 50, kind: "slate", label: "FSDP2 参数切换", micro: "switch_opt_params", status: "上游 Accelerate v1.13.0", url: URLS.accSwitch, file: "fsdp_utils.py#L557-L585", detail: "FSDP2 下先 create_optimizer() 再 prepare()；Accelerate 原地将 optimizer.param_groups 切换到 DTensor shard。", drillView: "muon", drillLabel: "查看参数分片" },
+    { id: "ckpt_ctl", plane: "cpu", x: 638, y: 168, w: 216, h: 50, kind: "lavender", label: "保存告警与 RNG 入口", micro: "CheckpointSave/Rng", status: "含未修复 TODO", url: URLS.saveCkpt, file: "trainers/base.py#L866-L921", detail: "CheckpointSaveMixin 捕获 Opt 保存异常仅 warning；Axolotl 仅接管 RNG 恢复，Opt/Sched 恢复 100% 走 HF 原生。", drillView: "ckpt", drillLabel: "打开恢复矩阵" },
+
+    { id: "backbone", plane: "gpu", x: 24, y: 328, w: 138, h: 60, kind: "entry", label: "主干隐状态", micro: "[1, S/cp, 4096]", status: "现行源码", url: URLS.computeLoss, file: "trainers/base.py#L376-L451", detail: "Qwen3-8B 在 S=500K、bf16 下 hidden states 仅 3.81 GiB，比完整 logits（141.50 GiB）小约 37 倍。" },
+    { id: "loss_kern", plane: "gpu", x: 196, y: 328, w: 180, h: 60, kind: "terra", label: "无 Logits Loss", micro: "lse[N] · logits=None", status: "现行源码", url: URLS.cceUtils, file: "ml-cross-entropy utils.py#L97-L165", detail: "CCE 检测到 DTensor + TP 维即启用 Vocab-Parallel（前向 3×[N] AR，反向 dE AR）；训练分支 logits=None。", drillView: "loss", drillLabel: "调节 Loss 参数" },
+    { id: "muon_step", plane: "gpu", x: 410, y: 328, w: 180, h: 60, kind: "sage", label: "DistMuon 正交化", micro: "2×all_to_all + NS", status: "外部 sdist 0.0.6", url: URLS.pyprojectMit, file: "axolotl-contribs-mit==0.0.6", detail: "每 rank 临时拼出 1 个完整矩阵执行 Newton-Schulz，再切分 all_to_all 发回；仅 2D 非词表权重走 Muon。", drillView: "muon", drillLabel: "打开 Muon 分片网格" },
+    { id: "offload", plane: "gpu", x: 624, y: 328, w: 216, h: 60, kind: "slate", label: "Offload / MoE 量化", micro: "AC · Layer · 3D Quant", status: "含失配分支", url: URLS.patchGc, file: "patch_manager.py#L752-L773", detail: "AO=true 仅 full finetune wrap；AO=disk 因字符串失配未触发；MoE 3D 量化要求 param.is_cuda。", drillView: "ckpt", drillLabel: "排查显存开关边界" },
+
+    { id: "dcp_save", plane: "gpu", x: 140, y: 436, w: 264, h: 58, kind: "sage", label: "双格式 FSDP2 落盘", micro: "FULL.bin / SHARDED DCP", status: "现行源码", url: URLS.saveTrained, file: "train.py#L262-L354", detail: "SHARDED 写 pytorch_model_fsdp_0/ 与 optimizer_0/；最终保存时自动从最近 checkpoint 合并到 output_dir/merged。", drillView: "ckpt", drillLabel: "切换 FULL / SHARDED" },
+    { id: "resume_load", plane: "gpu", x: 478, y: 436, w: 276, h: 58, kind: "lavender", label: "四件套 Resume 恢复", micro: "Model+Opt+Sched+RNG", status: "缺真实 GPU e2e", url: URLS.hfLoadOpt, file: "transformers/trainer.py#L3592-L3690", detail: "determine_last_checkpoint 按数字后缀选目录；仅当 optimizer 与 scheduler.pt 同时存在才调 load_fsdp_optimizer()。", drillView: "ckpt", drillLabel: "核对恢复矩阵" },
+  ];
+
+  const EXTRA_NODE_DETAILS = {
+    loss_hidden: { title: "Hidden States [1, S/cp, H]", status: "形状口径理论值", file: "trainers/base.py#L376-L451", url: URLS.computeLoss, detail: "模型主体输出的最后一层隐状态；Qwen3-8B H=4096、bf16 下 S=8192 为 64.00 MiB，S=500K 为 3.81 GiB。" },
+    loss_lmhead: { title: "lm_head.weight [V, H]", status: "现行源码", file: "ml-cross-entropy utils.py#L97-L165", url: URLS.cceUtils, detail: "词表投影权重全量 1.16 GiB；TP=2 时每 rank 仅持 0.58 GiB shard，但标准 CE 默认 colwise_gather_output 拼回完整 logits。" },
+    loss_std: { title: "普通 CE：物化完整 Logits", status: "现行源码", file: "trainers/base.py#L376-L451", url: URLS.computeLoss, detail: "执行 self.lm_head(hidden_states) 物化 [1, S/cp, 151936] bf16（约为 hidden states 的 37 倍），TP 下前向需 all-gather 完整词表。" },
+    loss_cce: { title: "CCE Vocab-Parallel (5f0c7a7)", status: "现行源码", file: "vocab_parallel/utils.py#L47-L76", url: URLS.cceVpLse, detail: "不物化 [N, V] logits，仅保留 fp32 lse[N]；TP 下通过 DTensor.device_mesh.get_group('tp') 做 3×[N] 前向 AR + 1×[N,H] 反向 dE AR。" },
+    loss_liger: { title: "Liger FLCE 分发与限制", status: "含源码边界", file: "liger/models/base.py#L121-L156", url: URLS.ligerHead, detail: "配置层 LigerArgs 明确拒绝 TP>1；base.py:136 仅检查 FSDP1 包装类，且第 150 行在非 FSDP1 分支仍传 self.lm_head 而非解包后的 ModulesToSaveWrapper。" },
+    loss_comm: { title: "TP 通信 Payload 对照", status: "理论 Payload", file: "vocab_parallel/utils.py#L68-L76", url: URLS.cceVpGrad, detail: "按 N=S/cp、H=4096 估算，不含 NCCL 协议头与图编译 buffer；CCE 用极小 3×[N] + dE 通信换掉 [N,V] 显存与 all-gather。" },
+
+    mu_group: { title: "Muon vs AdamW 参数分组", status: "sdist 0.0.6", file: "builders/base.py#L314-L329", url: URLS.muonOpt, detail: "embed_tokens、lm_head、*modules_to_save.default.weight 与 ndim<2 归入 AdamW 组（momentum+variance）；其余 2D+ 参数归入 Muon 组（仅 momentum）。" },
+    mu_shards: { title: "稳态 1D dp_shard 分片", status: "sdist 0.0.6", file: "fsdp_utils.py#L557-L585", url: URLS.accSwitch, detail: "每个 rank 仅持有全部 W 个矩阵各自的 1/W 分片（如 [11008,4096] fp32 状态在 W=8 时每 rank 21.50 MiB）。仅支持 1D dp_shard，不支持 TP。" },
+    mu_a2a1: { title: "第一次 async all_to_all", status: "sdist 0.0.6", file: "pyproject.toml#L71-L73", url: URLS.pyprojectMit, detail: "dist_muon.py:370-383：按 batch_size == world_size 聚合，将「每卡持有所有矩阵 1/W」转置为「每卡临时持有 1 个完整矩阵」。" },
+    mu_ns: { title: "单卡本地 Newton-Schulz", status: "sdist 0.0.6", file: "pyproject.toml#L71-L73", url: URLS.pyprojectMit, detail: "各 rank 并行对自己负责的单个完整矩阵执行 muon_update_newton_schulz()，完整矩阵峰值仅在单个 rank 临时出现。" },
+    mu_a2a2: { title: "tensor_split + 第二次 all_to_all", status: "sdist 0.0.6", file: "pyproject.toml#L71-L73", url: URLS.pyprojectMit, detail: "正交化后沿 shard_dim 切成 W 份连续张量，异步 all_to_all 发回原属 rank 完成 post-update，与 FSDP2 梯度同步分离。" },
+    mu_state: { title: "惰性状态与 Resume 风险", status: "缺真实 e2e", file: "trainers/base.py#L866-L921", url: URLS.saveCkpt, detail: "state[param] 惰性创建 momentum（AdamW 另建 variance），step 存在 param_group['step']；若 FSDP2 保存跳过优化器，resume 后全部丢失。" },
+
+    ck_model: { title: "模型权重（Model Weights）", status: "现行源码", file: "train.py#L262-L354", url: URLS.saveTrained, detail: "FULL_STATE_DICT 由 rank0 写 pytorch_model_fsdp.bin；SHARDED 写 DCP 到 pytorch_model_fsdp_0/，最终保存自动从最近 checkpoint 合并到 output_dir/merged。" },
+    ck_opt: { title: "优化器状态（Optimizer State）", status: "含 TODO 风险", file: "accelerate fsdp_utils.py#L233-L278", url: URLS.accSaveOpt, detail: "SHARDED 写 optimizer_0/；CheckpointSaveMixin 捕获 NotImplementedError/KeyError 降级 warning，导致目录不可完整 resume。" },
+    ck_sched: { title: "学习率调度器（scheduler.pt）", status: "现行源码", file: "transformers/trainer.py#L3592-L3690", url: URLS.hfLoadOpt, detail: "两种格式均写普通 scheduler.pt；Transformers 要求 optimizer 文件与 scheduler.pt 同时存在才会执行 load_fsdp_optimizer()。" },
+    ck_rng: { title: "随机数状态（RNG State）", status: "现行源码", file: "rng_state_loader.py#L24-L68", url: URLS.rngLoader, detail: "多进程读写 rng_state_{rank}.pth；Axolotl 唯一接管的恢复逻辑，文件缺失时仅记 info 日志不阻断，不保证可复现。" },
+    ck_trainer: { title: "训练器元数据（trainer_state.json）", status: "现行源码", file: "utils/train.py#L11-L47", url: URLS.detLastCkpt, detail: "记录 global_step 与日志历史；auto_resume_from_checkpoints 仅按 checkpoint-* 数字后缀选最大目录，无模型或并行身份校验。" },
+    ck_offload: { title: "Offload / MoE 量化运行态", status: "含失配与缺口", file: "patch_manager.py#L752-L773", url: URLS.patchGc, detail: "运行态不落盘；AO=disk 校验写 'disk' 而 PatchManager 查 'offload_disk' 导致未触发；MoE 3D 量化要求 CUDA，非 rank0 meta 加载可能漏命中。" },
+  };
+
+  const STEPS = [
+    {
+      id: "s0", title: "四路 CE 配置互斥与插件预加载", sym: "load_cfg() · validation.py",
+      active: ["cfg"], context: ["cce_plug", "liger_plug"], edges: ["e-cfg-cce", "e-cfg-liger"],
+      snippet: "ce_val", hl: [5, 8, 9], badNote: "漏写 plugins -> 校验不生效",
+      summary: "结论：CCE、chunked CE、Liger CE 与 Liger FLCE 四者互斥，且必须在 plugins 中注册才能进 schema。",
+    },
+    {
+      id: "s1", title: "CCE 在加载前替换模型 forward", sym: "CutCrossEntropyPlugin.pre_model_load()",
+      active: ["cfg", "cce_plug", "loss_kern"], context: ["backbone"], edges: ["e-cfg-cce", "e-cce-loss"],
+      snippet: "cce_patch", hl: [3, 4, 8], badNote: "误装原版 CCE 缺 AXOLOTL_CCE_FORK",
+      summary: "结论：CCE 通过 Axolotl fork@5f0c7a7 在 from_pretrained() 前替换 forward，训练分支保持 logits=None。",
+    },
+    {
+      id: "s2", title: "Liger 路由分发并拒绝 TP>1", sym: "LigerPlugin.pre_model_load()",
+      active: ["cfg", "liger_plug", "loss_kern"], context: ["backbone"], edges: ["e-cfg-liger", "e-liger-loss"],
+      snippet: "liger_route", hl: [2, 6, 11], badNote: "base.py:150 非 FSDP1 传错 self.lm_head",
+      summary: "结论：Liger 按模型类型走 native/override/generic 分支，配置层拒绝 TP>1，不提供 vocab-parallel。",
+    },
+    {
+      id: "s3", title: "按 device_mesh 分流 DistMuon", sym: "_configure_optimizer()",
+      active: ["cfg", "opt_fact"], context: ["acc_prep", "muon_step"], edges: ["e-cfg-opt"],
+      snippet: "muon_fact", hl: [2, 4, 6], badNote: "仅支持 1D dp_shard，TP 会在 init 报错",
+      summary: "结论：有 device_mesh 才选 DistMuonOptimizerFactory；TP+Muon 未被 schema 拦截，会在外部 sdist 报错。",
+    },
+    {
+      id: "s4", title: "先建优化器，再由 Accelerate 切分片", sym: "fsdp2_switch_optimizer_parameters()",
+      active: ["opt_fact", "acc_prep", "muon_step"], context: ["cfg"], edges: ["e-opt-acc", "e-acc-muon"],
+      snippet: "acc_switch", hl: [2, 5, 6], badNote: "上游 prepare 流程耦合，升级易变形态",
+      summary: "结论：FSDP2 先建优化器再 prepare，Accelerate 原地将 param_groups 参数引用替换为 DTensor shard。",
+    },
+    {
+      id: "s5", title: "步内执行：无 Logits Loss 与 2×all_to_all", sym: "apply_lce() · DistMuon.step()",
+      active: ["backbone", "loss_kern", "muon_step", "offload"], context: ["cce_plug", "acc_prep"], edges: ["e-backbone-loss", "e-loss-muon", "e-muon-offload"],
+      snippet: "step_exec", hl: [3, 7, 9], badNote: "AO=disk 字符串失配，实际不走磁盘",
+      summary: "结论：CCE 用 3×[N]+dE 通信绕开 [N,V] logits；DistMuon 步内两次 all_to_all 换单卡本地正交化。",
+    },
+    {
+      id: "s6", title: "中间落盘与 Opt 失败告警降级", sym: "CheckpointSaveMixin._save_optimizer...",
+      active: ["ckpt_ctl", "dcp_save", "muon_step"], context: ["resume_load"], edges: ["e-ckpt-save", "e-muon-save"],
+      snippet: "ckpt_save", hl: [4, 5, 6], badNote: "TODO 未修复：捕获异常后静默不可恢复",
+      summary: "结论：CheckpointSaveMixin 捕获 Opt 保存异常仅打 warning，目录虽叫 checkpoint-* 却无法完整 resume。",
+    },
+    {
+      id: "s7", title: "SHARDED 自动 merge 与四件套恢复", sym: "save_trained_model() · _load_optimizer...",
+      active: ["ckpt_ctl", "dcp_save", "resume_load"], context: ["muon_step"], edges: ["e-ckpt-resume", "e-save-resume"],
+      snippet: "ckpt_resume", hl: [4, 8, 9], badNote: "关中间保存则无 merge 源；无身份校验",
+      summary: "结论：最终 SHARDED 需从最近 checkpoint merge；Resume 仅当 Opt 与 scheduler.pt 齐备才还原优化器。",
+    },
+  ];
+
+  const SNIPPETS = {
+    ce_val: {
+      label: "validation.py & cut_cross_entropy/args.py",
+      links: [
+        { text: "validation#L1006", url: URLS.ceConflict },
+        { text: "cce/args#L28", url: URLS.cceArgs },
+      ],
+      lines: [
+        { code: "# [validation.py#L1006-L1034]", nodes: ["cfg"] },
+        { code: "ce_opts = (", nodes: ["cfg"] },
+        { code: "    'cut_cross_entropy', 'chunked_cross_entropy',", nodes: ["cfg", "cce_plug"] },
+        { code: "    'liger_cross_entropy',", nodes: ["cfg", "liger_plug"] },
+        { code: "    'liger_fused_linear_cross_entropy',", nodes: ["cfg", "liger_plug"] },
+        { code: ")", nodes: ["cfg"] },
+        { code: "enabled = [k for k in ce_opts if data.get(k)]", nodes: ["cfg"] },
+        { code: "if len(enabled) > 1:", nodes: ["cfg", "cce_plug", "liger_plug"] },
+        { code: "    raise ValueError('Only one CE opt allowed')", nodes: ["cfg"] },
+        { code: "# [cce/args.py#L28-L54]: require bf16 or fp16", nodes: ["cce_plug"] },
+      ],
+    },
+    cce_patch: {
+      label: "cut_cross_entropy/__init__.py & llama.py",
+      links: [
+        { text: "cce/__init__#L87", url: URLS.cceInit },
+        { text: "llama.py#L62", url: URLS.cceLlama },
+      ],
+      lines: [
+        { code: "# [cut_cross_entropy/__init__.py#L87-L110]", nodes: ["cce_plug"] },
+        { code: "if cfg.cut_cross_entropy:", nodes: ["cfg", "cce_plug"] },
+        { code: "    self._check_requirements()  # AXOLOTL_CCE", nodes: ["cce_plug"] },
+        { code: "    cce_patch(cfg.model_config_type)", nodes: ["cce_plug", "loss_kern"] },
+        { code: "# [ml-cross-entropy@5f0c7a7 llama.py#L62-L96]", nodes: ["loss_kern"] },
+        { code: "logits = None", nodes: ["loss_kern"] },
+        { code: "if _PATCH_OPTS.use_lce(labels, self.training):", nodes: ["loss_kern"] },
+        { code: "    loss = apply_lce(h, self.lm_head.weight, y)", nodes: ["backbone", "loss_kern"] },
+      ],
+    },
+    liger_route: {
+      label: "liger/plugin.py, args.py & models/base.py",
+      links: [
+        { text: "plugin#L34", url: URLS.ligerPlug },
+        { text: "args#L95", url: URLS.ligerArgs },
+        { text: "base#L121", url: URLS.ligerHead },
+      ],
+      lines: [
+        { code: "# [liger/args.py#L95-L122]", nodes: ["cfg", "liger_plug"] },
+        { code: "if tp_size > 1 and liger_fused_linear_ce:", nodes: ["cfg", "liger_plug"] },
+        { code: "    raise ValueError('Liger FLCE rejects TP')", nodes: ["liger_plug"] },
+        { code: "# [liger/plugin.py#L34-L103]", nodes: ["liger_plug"] },
+        { code: "override = {'qwen3_5', 'qwen3_5_moe'}", nodes: ["liger_plug"] },
+        { code: "apply_liger_fn(fused_linear_cross_entropy=True)", nodes: ["liger_plug", "loss_kern"] },
+        { code: "# [liger/models/base.py#L130-L156]", nodes: ["loss_kern"] },
+        { code: "if isinstance(lm_head, FullyShardedDataParallel):", nodes: ["liger_plug", "loss_kern"] },
+        { code: "    loss = _FSDPForwardRedirection()(lm_head)", nodes: ["loss_kern"] },
+        { code: "else:", nodes: ["loss_kern"] },
+        { code: "    loss = _liger_for_causal_lm_loss(self.lm_head)", nodes: ["backbone", "loss_kern"] },
+      ],
+    },
+    muon_fact: {
+      label: "core/builders/base.py & validation.py",
+      links: [
+        { text: "builders#L314", url: URLS.muonOpt },
+        { text: "validation#L889", url: URLS.muonVal },
+      ],
+      lines: [
+        { code: "# [core/builders/base.py#L314-L329]", nodes: ["opt_fact"] },
+        { code: "if self.cfg.optimizer == 'muon':", nodes: ["cfg", "opt_fact"] },
+        { code: "    _, mesh = build_parallelism_config(self.cfg)", nodes: ["opt_fact"] },
+        { code: "    if mesh is not None:", nodes: ["opt_fact"] },
+        { code: "        optimizer_cls = DistMuonOptimizerFactory", nodes: ["opt_fact", "muon_step"] },
+        { code: "        optimizer_kwargs['device_mesh'] = mesh", nodes: ["opt_fact"] },
+        { code: "    else:", nodes: ["opt_fact"] },
+        { code: "        optimizer_cls = MuonOptimizerFactory", nodes: ["opt_fact"] },
+      ],
+    },
+    acc_switch: {
+      label: "transformers/trainer.py & accelerate/fsdp_utils.py",
+      links: [
+        { text: "trainer#L1568", url: URLS.hfPrepTrain },
+        { text: "fsdp_utils#L557", url: URLS.accSwitch },
+      ],
+      lines: [
+        { code: "# [transformers/trainer.py#L1568-L1594]", nodes: ["opt_fact", "acc_prep"] },
+        { code: "delay_optimizer_creation = False  # FSDP2", nodes: ["opt_fact", "acc_prep"] },
+        { code: "self.create_optimizer()", nodes: ["opt_fact"] },
+        { code: "# [accelerate/utils/fsdp_utils.py#L574-L585]", nodes: ["acc_prep"] },
+        { code: "for group in optimizer.param_groups:", nodes: ["acc_prep", "muon_step"] },
+        { code: "    group['params'] = [", nodes: ["acc_prep", "muon_step"] },
+        { code: "        mapping[p.data_ptr] for p in group['params']", nodes: ["acc_prep", "muon_step"] },
+        { code: "    ]", nodes: ["acc_prep"] },
+      ],
+    },
+    step_exec: {
+      label: "cce/utils.py, dist_muon(0.0.6) & patch_manager.py",
+      links: [
+        { text: "cce/utils#L97", url: URLS.cceUtils },
+        { text: "sdist 0.0.6", url: URLS.pyprojectMit },
+        { text: "patch_mgr#L752", url: URLS.patchGc },
+      ],
+      lines: [
+        { code: "# [ml-cross-entropy utils.py#L97-L165]", nodes: ["loss_kern"] },
+        { code: "if isinstance(c, DTensor):", nodes: ["loss_kern"] },
+        { code: "    pg = c.device_mesh.get_group('tp')", nodes: ["loss_kern"] },
+        { code: "loss = linear_cross_entropy(e, c.to_local(), y)", nodes: ["backbone", "loss_kern"] },
+        { code: "# [dist_muon.py:370-407 (sdist 0.0.6)]", nodes: ["muon_step"] },
+        { code: "work = dist.all_to_all(shards, U, group=pg)", nodes: ["muon_step"] },
+        { code: "mat = muon_update_newton_schulz(torch.cat(shards))", nodes: ["muon_step"] },
+        { code: "work = dist.all_to_all(U, split_shards, group=pg)", nodes: ["muon_step"] },
+        { code: "# [patch_manager.py#L752]: checks 'offload_disk'", nodes: ["offload"] },
+      ],
+    },
+    ckpt_save: {
+      label: "mixins/checkpoints.py & trainers/base.py",
+      links: [
+        { text: "trainers/base#L866", url: URLS.saveCkpt },
+        { text: "save_opt#L233", url: URLS.accSaveOpt },
+      ],
+      lines: [
+        { code: "# [mixins/checkpoints.py:10-22 (in readme)]", nodes: ["ckpt_ctl"] },
+        { code: "class CheckpointSaveMixin(Trainer):", nodes: ["ckpt_ctl"] },
+        { code: "    def _save_optimizer_and_scheduler(self, d):", nodes: ["ckpt_ctl", "dcp_save"] },
+        { code: "        try:", nodes: ["ckpt_ctl"] },
+        { code: "            super()._save_optimizer_and_scheduler(d)", nodes: ["dcp_save", "muon_step"] },
+        { code: "        except (NotImplementedError, KeyError):", nodes: ["ckpt_ctl"] },
+        { code: "            # TODO: fix fsdp2 optimizer saving", nodes: ["ckpt_ctl"] },
+        { code: "            LOG.warning_once('Opt/Sched not saved')", nodes: ["ckpt_ctl", "dcp_save"] },
+      ],
+    },
+    ckpt_resume: {
+      label: "axolotl/train.py & transformers/trainer.py",
+      links: [
+        { text: "train.py#L262", url: URLS.saveTrained },
+        { text: "load_opt#L3592", url: URLS.hfLoadOpt },
+        { text: "rng_loader#L24", url: URLS.rngLoader },
+      ],
+      lines: [
+        { code: "# [axolotl/train.py#L327-L354]", nodes: ["dcp_save"] },
+        { code: "if state_dict_type == 'SHARDED_STATE_DICT':", nodes: ["dcp_save"] },
+        { code: "    fsdp_dir = ckpt_dir / 'pytorch_model_fsdp_0'", nodes: ["dcp_save"] },
+        { code: "    merge_fsdp_weights(str(fsdp_dir), merged)", nodes: ["dcp_save"] },
+        { code: "# [transformers/trainer.py#L3608-L3629]", nodes: ["resume_load"] },
+        { code: "has_opt = has_opt_file_or_dir(checkpoint)", nodes: ["resume_load"] },
+        { code: "has_sched = isfile(join(ckpt, SCHEDULER_NAME))", nodes: ["resume_load"] },
+        { code: "if has_opt and has_sched and is_fsdp_enabled:", nodes: ["ckpt_ctl", "resume_load"] },
+        { code: "    load_fsdp_optimizer(acc, model, opt, ckpt)", nodes: ["resume_load"] },
+      ],
+    },
+  };
+
+  const VIEW_SNIPPETS = {
+    loss_liger: {
+      view: "loss",
+      label: "liger/args.py & models/base.py",
+      links: [{ text: "args#L95", url: URLS.ligerArgs }, { text: "base#L121", url: URLS.ligerHead }],
+      lines: [
+        { code: "# [liger/args.py#L95-L122]", nodes: ["loss_liger", "loss_comm"] },
+        { code: "if tp_size > 1 and liger_fused_linear_ce:", nodes: ["loss_liger", "loss_comm"] },
+        { code: "    raise ValueError('Liger rejects TP > 1')", nodes: ["loss_liger"] },
+        { code: "# [liger/models/base.py#L121-L156]", nodes: ["loss_liger"] },
+        { code: "if isinstance(lm_head, ModulesToSaveWrapper):", nodes: ["loss_lmhead", "loss_liger"] },
+        { code: "    lm_head = lm_head.modules_to_save.default", nodes: ["loss_lmhead", "loss_liger"] },
+        { code: "if isinstance(lm_head, FullyShardedDataParallel):", nodes: ["loss_liger"] },
+        { code: "    loss = _FSDPForwardRedirection()(lm_head)", nodes: ["loss_liger"] },
+        { code: "else:", nodes: ["loss_liger"] },
+        { code: "    loss = _liger_for_causal_lm_loss(self.lm_head)", nodes: ["loss_hidden", "loss_liger"] },
+      ],
+    },
+    loss_std: {
+      view: "loss",
+      label: "trainers/base.py & llama.py (else branch)",
+      links: [{ text: "base#L376", url: URLS.computeLoss }, { text: "llama#L62", url: URLS.cceLlama }],
+      lines: [
+        { code: "# [core/trainers/base.py#L446-L451]", nodes: ["loss_std"] },
+        { code: "out = super().compute_loss(", nodes: ["loss_std"] },
+        { code: "    model, inputs, return_outputs=ret_out,", nodes: ["loss_hidden", "loss_std"] },
+        { code: "    num_items_in_batch=num_items,", nodes: ["loss_std"] },
+        { code: ")", nodes: ["loss_std"] },
+        { code: "# [llama.py#L86-L95]: standard CE path", nodes: ["loss_lmhead", "loss_std"] },
+        { code: "logits = self.lm_head(hidden_states)  # [B,S,V]", nodes: ["loss_lmhead", "loss_std", "loss_comm"] },
+        { code: "loss = self.loss_function(logits, labels)", nodes: ["loss_std"] },
+      ],
+    },
+    loss_cce: {
+      view: "loss",
+      label: "ml-cross-entropy@5f0c7a7 utils & vocab_parallel",
+      links: [{ text: "utils#L97", url: URLS.cceUtils }, { text: "vp_utils#L47", url: URLS.cceVpLse }],
+      lines: [
+        { code: "# [transformers/utils.py#L97-L165]", nodes: ["loss_cce", "loss_lmhead"] },
+        { code: "if isinstance(c, DTensor):", nodes: ["loss_lmhead", "loss_cce"] },
+        { code: "    pg = c.device_mesh.get_group('tp')", nodes: ["loss_cce", "loss_comm"] },
+        { code: "    c_local = c.to_local()", nodes: ["loss_lmhead", "loss_cce"] },
+        { code: "# [vocab_parallel/utils.py#L47-L76]", nodes: ["loss_comm"] },
+        { code: "all_reduce(lse_max, op=ReduceOp.MAX, group=pg)", nodes: ["loss_cce", "loss_comm"] },
+        { code: "all_reduce(lse_exp_sum, group=pg)", nodes: ["loss_cce", "loss_comm"] },
+        { code: "all_reduce(correct_logit, group=pg)", nodes: ["loss_cce", "loss_comm"] },
+        { code: "all_reduce(e_grad.float(), group=pg)", nodes: ["loss_hidden", "loss_comm"] },
+      ],
+    },
+    muon: {
+      view: "muon",
+      label: "dist_muon.py (sdist) & builders/base.py",
+      links: [{ text: "pyproject#L71", url: URLS.pyprojectMit }, { text: "builders#L314", url: URLS.muonOpt }],
+      lines: [
+        { code: "# [dist_muon.py:370-407 (sdist 0.0.6)]", nodes: ["mu_shards"] },
+        { code: "def _orth_step(X, U, pg, shard_dim, W):", nodes: ["mu_shards"] },
+        { code: "    assert len(X) == W  # 1D dp_shard only", nodes: ["mu_shards"] },
+        { code: "    shards = [torch.empty_like(u) for u in U]", nodes: ["mu_shards", "mu_a2a1"] },
+        { code: "    work = dist.all_to_all(shards, U, group=pg)", nodes: ["mu_a2a1"] },
+        { code: "    yield; work.wait()", nodes: ["mu_a2a1"] },
+        { code: "    mat = torch.cat(shards, dim=shard_dim)", nodes: ["mu_a2a1", "mu_ns"] },
+        { code: "    mat = muon_update_newton_schulz(mat)", nodes: ["mu_ns"] },
+        { code: "    sp = list(torch.tensor_split(mat, W, shard_dim))", nodes: ["mu_a2a2"] },
+        { code: "    work = dist.all_to_all(U, sp, group=pg)", nodes: ["mu_a2a2", "mu_group", "mu_state"] },
+      ],
+    },
+    ckpt: {
+      view: "ckpt",
+      label: "checkpoints.py, trainer.py & patch_manager.py",
+      links: [
+        { text: "save_ckpt#L866", url: URLS.saveCkpt },
+        { text: "load_opt#L3592", url: URLS.hfLoadOpt },
+        { text: "val_disk#L1436", url: URLS.valDisk },
+      ],
+      lines: [
+        { code: "# [mixins/checkpoints.py:10-22]", nodes: ["ck_opt"] },
+        { code: "try:", nodes: ["ck_opt"] },
+        { code: "    super()._save_optimizer_and_scheduler(out)", nodes: ["ck_opt", "ck_sched"] },
+        { code: "except (NotImplementedError, KeyError):", nodes: ["ck_opt"] },
+        { code: "    LOG.warning_once('Opt/Sched not saved')", nodes: ["ck_opt", "ck_sched"] },
+        { code: "# [transformers/trainer.py#L3608-L3629]", nodes: ["ck_opt", "ck_sched"] },
+        { code: "if checkpoint_file_exists and has_scheduler:", nodes: ["ck_opt", "ck_sched"] },
+        { code: "    load_fsdp_optimizer(acc, model, opt, ckpt)", nodes: ["ck_opt"] },
+        { code: "# [rng_state_loader.py#L24-L68]", nodes: ["ck_rng"] },
+        { code: "load_rng_state(f'rng_state_{rank}.pth')", nodes: ["ck_rng", "ck_trainer"] },
+        { code: "# [patch_manager.py#L752] != val 'disk'", nodes: ["ck_offload", "ck_model"] },
+      ],
+    },
+  };
+
+  const FAULTS = [
+    { id: "f0", cat: "hard_broken", target: ["ck_offload"], status: "源码失配/未触发", combo: "activation_offloading: disk", url: URLS.valDisk, file: "validation.py#L1436 & patch_manager.py#L752", reason: "validation 把 offload_disk 改写为 'disk'，但 PatchManager 检查的是 'offload_disk'，磁盘 wrapper 从未触发。", fix: "不要依赖 disk 模式；按需改用 true 或 hidden_states（并确认 use_reentrant）。" },
+    { id: "f1", cat: "hard_broken", target: ["ck_opt"], status: "TODO 未修复", combo: "FSDP2 Opt 保存失败降级 warning", url: URLS.saveCkpt, file: "checkpoints.py:10-22 & trainers/base.py#L866", reason: "CheckpointSaveMixin 捕获 NotImplementedError/KeyError 仅打 warning_once，目录仍叫 checkpoint-* 却不可恢复。", fix: "检查日志是否有 'not be possible' 告警，并验证 optimizer_0/ 目录非空。" },
+    { id: "f2", cat: "hard_broken", target: ["ck_model", "ck_opt"], status: "窄分支降级", combo: "量化 base + LoRA 的 FSDP2 落盘", url: URLS.saveCkpt, file: "trainers/base.py#L866-L921", reason: "NVFP4/FP8/MXTensor 的 DTensor 子类无法通过 DCP global plan，仅 gather adapter 并尽量写 Opt/Sched/RNG；若这些保存也失败，则降级 warning 为 adapter-only。", fix: "训练前运行 smoke test 核验是否生成 optimizer 状态，或接受仅保 adapter。" },
+    { id: "f3", cat: "hard_broken", target: ["ck_model"], status: "校验拒绝", combo: "Liger FLCE + TP > 1", url: URLS.ligerArgs, file: "liger/args.py#L95-L122", reason: "LigerArgs 显式禁止 tensor_parallel_size > 1 与 liger_fused_linear_cross_entropy / liger_rms_norm 同开。", fix: "需要 TP + 大词表无 logits loss 时改用 CutCrossEntropyPlugin。" },
+
+    { id: "f4", cat: "silent_drift", target: ["ck_opt", "ck_sched", "ck_rng"], status: "静默跳过", combo: "save_only_model: true", url: URLS.hfLoadOpt, file: "transformers/trainer.py#L3100-L3118", reason: "Transformers 跳过 optimizer/scheduler/scaler/RNG 保存；resume 后优化器从零冷启且 LR 步数错位。", fix: "需要续训时务必保持 save_only_model: false。" },
+    { id: "f5", cat: "silent_drift", target: ["ck_opt", "ck_sched"], status: "目录误用", combo: "拿最终 output_dir 当 resume 目录", url: URLS.saveTrained, file: "axolotl/train.py#L262-L354", reason: "最终 save_trained_model() 只写模型权重与 config，不含 optimizer/scheduler/RNG。", fix: "resume_from_checkpoint 必须指向具体 checkpoint-* 子目录。" },
+    { id: "f6", cat: "silent_drift", target: ["ck_model"], status: "缺失输入", combo: "SHARDED_STATE_DICT 关闭中间保存", url: URLS.saveTrained, file: "axolotl/train.py#L327-L354", reason: "最终自动 merge 依赖最近 checkpoint-*/pytorch_model_fsdp_0/；无中间 checkpoint 则最终目录缺少 HF 权重。", fix: "保持至少一次中间保存，或设置 final_state_dict_type: FULL_STATE_DICT。" },
+    { id: "f7", cat: "silent_drift", target: ["ck_trainer"], status: "无身份校验", combo: "auto_resume 复用旧 output_dir", url: URLS.detLastCkpt, file: "utils/train.py#L11-L47", reason: "determine_last_checkpoint() 仅按 checkpoint-* 数字后缀排序，不核对模型类型或并行配置。", fix: "更换模型或并行度时切换新 output_dir，或显式指定路径。" },
+    { id: "f8", cat: "silent_drift", target: ["ck_model"], status: "废弃字段", combo: "只写顶层 fsdp_final_state_dict_type", url: URLS.fsdpSchema, file: "schemas/fsdp.py#L45-L56", reason: "顶层字段在 schema 已标 deprecated，主保存路径只读 fsdp_config.final_state_dict_type。", fix: "统一写入 fsdp_config.final_state_dict_type。" },
+    { id: "f9", cat: "silent_drift", target: ["ck_opt"], status: "缺真实 e2e", combo: "DistMuon + FSDP2 Resume", url: URLS.muonOpt, file: "builders/base.py#L314 & sdist 0.0.6", reason: "Axolotl 未为 DistMuon 补齐自定义保存/恢复测试，momentum、variance 与 group['step'] 可能丢失。", fix: "长训前先做短步数 save+resume，核对 loss 曲线与 param_group['step'] 连续性。" },
+
+    { id: "f10", cat: "boundary_gap", target: ["ck_offload"], status: "条件过滤漏命中", combo: "quantize_moe_experts + meta 加载", url: URLS.moeQuant, file: "monkeypatch/moe_quant.py#L105-L142", reason: "量化 patch 过滤条件要求 param_value.is_cuda；FSDP2 非 rank0 设 device_map='meta' 时可能命中不到。", fix: "确认 expert 参数实际设备与量化 parametrization 生效，不要把量化误当成 EP dispatch。" },
+    { id: "f11", cat: "boundary_gap", target: ["ck_offload"], status: "分支不对称", combo: "AO=true / hidden_states / layer 边界", url: URLS.acWrap, file: "loaders/model.py#L352-L378", reason: "AO=true 仅 full finetune 调 ac_wrap_hf_model；hidden_states 加载期仅 use_reentrant=True；layer_offloading 仅处理 frozen 参数且不摘 hook。", fix: "按全参 vs LoRA 与 use_reentrant 核对实际命中的 offload 路径，勿与 fsdp_config.activation_checkpointing 混用。" },
+  ];
+
+  // --- Pure Domain Calculations ---
+  function computeLossLedger(seqLen, cp, tp, mode) {
+    const localSeq = seqLen / cp;
+    const hiddenBytes = localSeq * QWEN3_8B.hiddenSize * QWEN3_8B.bf16Bytes;
+    const fullLogitsBytes = localSeq * QWEN3_8B.vocabSize * QWEN3_8B.bf16Bytes;
+    const tpShardLogitsBytes = fullLogitsBytes / tp;
+    const fullLmHeadBytes = QWEN3_8B.vocabSize * QWEN3_8B.hiddenSize * QWEN3_8B.bf16Bytes;
+    const localLmHeadBytes = fullLmHeadBytes / tp;
+    const lseBytes = localSeq * QWEN3_8B.fp32Bytes;
+    const dEBytes = hiddenBytes;
+
+    const ligerTpBlocked = mode === "liger" && tp > 1;
+    const logitsPeakBytes = mode === "std" ? fullLogitsBytes : 0;
+    const lossAuxBytes = mode === "cce" ? lseBytes : (mode === "liger" ? 0 : fullLogitsBytes);
+
+    let fwdCommBytes = 0;
+    let bwdCommBytes = 0;
+    let commNote = "TP=1 无词表维集合通信";
+    if (tp > 1) {
+      if (mode === "std") {
+        fwdCommBytes = fullLogitsBytes;
+        bwdCommBytes = 0;
+        commNote = "colwise_gather_output 前向 AG 完整词表";
+      } else if (mode === "cce") {
+        fwdCommBytes = 3 * lseBytes;
+        bwdCommBytes = dEBytes;
+        commNote = "3×[N] fp32 AR + 1×[N,H] bf16 dE AR";
+      } else {
+        fwdCommBytes = 0;
+        bwdCommBytes = 0;
+        commNote = "LigerArgs 配置校验直接拒绝 TP > 1";
+      }
+    }
+
+    return {
+      seqLen, cp, tp, mode, localSeq,
+      vocabHiddenRatio: QWEN3_8B.vocabSize / QWEN3_8B.hiddenSize,
+      hiddenMiB: hiddenBytes / MIB,
+      hiddenGiB: hiddenBytes / GIB,
+      fullLogitsGiB: fullLogitsBytes / GIB,
+      tpShardLogitsGiB: tpShardLogitsBytes / GIB,
+      fullLmHeadGiB: fullLmHeadBytes / GIB,
+      localLmHeadGiB: localLmHeadBytes / GIB,
+      lseKiB: lseBytes / KIB,
+      lseMiB: lseBytes / MIB,
+      dEMiB: dEBytes / MIB,
+      dEGiB: dEBytes / GIB,
+      logitsPeakGiB: logitsPeakBytes / GIB,
+      lossAuxMiB: lossAuxBytes / MIB,
+      fwdCommKiB: fwdCommBytes / KIB,
+      fwdCommGiB: fwdCommBytes / GIB,
+      bwdCommMiB: bwdCommBytes / MIB,
+      bwdCommGiB: bwdCommBytes / GIB,
+      ligerTpBlocked,
+      logitsIsNone: mode !== "std",
+      commNote,
+    };
+  }
+
+  function computeMuonMetrics(worldSize, shapeKey) {
+    const sh = MUON_SHAPES[shapeKey] || MUON_SHAPES.mlp;
+    const elems = sh.rows * sh.cols;
+    const fullFp32MiB = (elems * 4) / MIB;
+    const fullBf16MiB = (elems * 2) / MIB;
+    const shardFp32MiB = fullFp32MiB / worldSize;
+    const shardBf16MiB = fullBf16MiB / worldSize;
+    const rowsPerRank = sh.rows / worldSize;
+    // Per rank in one batch of W matrices: sends (W-1)/W of one full matrix in each all_to_all
+    const a2aOneWayFp32MiB = fullFp32MiB * ((worldSize - 1) / worldSize);
+    const a2aRoundTripFp32MiB = a2aOneWayFp32MiB * 2;
+    return {
+      worldSize,
+      shapeKey: sh.id,
+      shapeLabel: sh.label,
+      shapeTag: sh.tag,
+      rows: sh.rows,
+      cols: sh.cols,
+      rowsPerRank,
+      fullFp32MiB,
+      fullBf16MiB,
+      shardFp32MiB,
+      shardBf16MiB,
+      peakTempFp32MiB: fullFp32MiB,
+      a2aOneWayFp32MiB,
+      a2aRoundTripFp32MiB,
+      divisible: sh.rows % worldSize === 0,
+    };
+  }
+
+  function computeCkptMatrix(format, saveOnlyModel, optSaveFailed) {
+    const isSharded = format === "SHARDED_STATE_DICT";
+    const optSaved = !saveOnlyModel && !optSaveFailed;
+    const schedSaved = !saveOnlyModel;
+    const rngSaved = !saveOnlyModel;
+    return {
+      format,
+      saveOnlyModel,
+      optSaveFailed,
+      resumable: optSaved && schedSaved,
+      rows: [
+        {
+          id: "ck_model", name: "Model 权重",
+          train: "DTensor 分片",
+          mid: isSharded ? "pytorch_model_fsdp_0/" : "pytorch_model_fsdp.bin",
+          fin: isSharded ? "需从 ckpt 自动 merge" : "rank0 写 HF safetensors",
+          resume: "load_fsdp_model()",
+          ok: true,
+        },
+        {
+          id: "ck_opt", name: "Optimizer 状态",
+          train: "分片 momentum/var",
+          mid: saveOnlyModel ? "跳过 (save_only)" : (optSaveFailed ? "异常降级 warning" : (isSharded ? "optimizer_0/" : "optimizer.bin")),
+          fin: "不保存",
+          resume: optSaved && schedSaved ? "load_fsdp_optimizer()" : "缺失 -> 冷启动",
+          ok: optSaved && schedSaved,
+        },
+        {
+          id: "ck_sched", name: "LR Scheduler",
+          train: "本地步数/LR",
+          mid: saveOnlyModel ? "跳过 (save_only)" : "scheduler.pt",
+          fin: "不保存",
+          resume: schedSaved ? "与 Opt 联动恢复" : "缺失 -> 步数错位",
+          ok: schedSaved,
+        },
+        {
+          id: "ck_rng", name: "RNG 随机数",
+          train: "每 rank 独立种子",
+          mid: saveOnlyModel ? "跳过 (save_only)" : "rng_state_{rank}.pth",
+          fin: "不保存",
+          resume: rngSaved ? "RngLoaderMixin" : "仅 info 日志",
+          ok: rngSaved,
+        },
+        {
+          id: "ck_trainer", name: "Trainer 元数据",
+          train: "step / epoch 计数",
+          mid: "trainer_state.json",
+          fin: "仅权重与 config",
+          resume: "按数字后缀选 ckpt",
+          ok: true,
+        },
+        {
+          id: "ck_offload", name: "Offload / MoE 态",
+          train: "CPU pinned / 3D 量化",
+          mid: "运行态不落盘",
+          fin: "运行态不落盘",
+          resume: "启动期重建 patch",
+          ok: true,
+        },
+      ],
+    };
+  }
+
+  function computeLossBadOverlay(m) {
+    const leftText = m.tp > 1
+      ? `痛点：TP=${m.tp} 普通 CE 仍 AG 完整 ${m.fullLogitsGiB.toFixed(2)} GiB Logits`
+      : `痛点：普通 CE 单卡直出完整 ${m.fullLogitsGiB.toFixed(2)} GiB Logits`;
+    const rightText = m.mode === "std"
+      ? "痛点：未启用 Loss 插件，训练/eval 均物化完整 Logits"
+      : (m.mode === "liger"
+          ? "源码缺陷：base.py:150 传 self.lm_head 绕开 PEFT 解包"
+          : "边界：训练/eval logits=None 易断下游 callback；GRPO gather 抵消 CP");
+    return { leftText, rightText };
+  }
+
+  function computeLossBarSpec(valGiB, maxGiB, minPct = 0.5) {
+    const rawPct = maxGiB > 0 ? (valGiB / maxGiB) * 100 : 0;
+    const clamped = valGiB > 0 && rawPct < minPct;
+    return {
+      pct: clamped ? minPct : Math.min(100, rawPct),
+      rawPct,
+      clamped,
+    };
+  }
+
+  globalThis.__VISUAL_MODEL__ = {
+    VIEWS: ["lifecycle", "loss", "muon", "ckpt"],
+    LIFE_NODES,
+    EXTRA_NODE_DETAILS,
+    STEPS,
+    SNIPPETS,
+    VIEW_SNIPPETS,
+    FAULTS,
+    URLS,
+    QWEN3_8B,
+    MUON_SHAPES,
+    computeLossLedger,
+    computeLossBadOverlay,
+    computeLossBarSpec,
+    computeMuonMetrics,
+    computeCkptMatrix,
+  };
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  function fmtSize(gib, mib, kib) {
+    if (gib >= 1) return `${gib.toFixed(2)} GiB`;
+    if (mib >= 1) return `${mib.toFixed(2)} MiB`;
+    return `${kib.toFixed(1)} KiB`;
+  }
+
+  const state = {
+    view: "lifecycle",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    seq: 8192,
+    cp: 1,
+    tp: 2,
+    lossMode: "cce",
+    muonW: 8,
+    muonShape: "mlp",
+    muonStage: 1,
+    ckptFmt: "SHARDED_STATE_DICT",
+    saveOnly: false,
+    faultIdx: 1,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (["lifecycle", "loss", "muon", "ckpt"].includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if ([8192, 65536, 500000].includes(Number(q.get("s")))) state.seq = Number(q.get("s"));
+    if ([1, 4, 8].includes(Number(q.get("cp")))) state.cp = Number(q.get("cp"));
+    if ([1, 2, 4].includes(Number(q.get("tp")))) state.tp = Number(q.get("tp"));
+    if (["std", "cce", "liger"].includes(q.get("lm"))) state.lossMode = q.get("lm");
+    if ([4, 8].includes(Number(q.get("w")))) state.muonW = Number(q.get("w"));
+    if (["mlp", "attn"].includes(q.get("shape"))) state.muonShape = q.get("shape");
+    if (q.has("ms")) state.muonStage = Math.max(0, Math.min(3, Number(q.get("ms")) || 0));
+    if (["SHARDED_STATE_DICT", "FULL_STATE_DICT"].includes(q.get("fmt"))) state.ckptFmt = q.get("fmt");
+    if (q.get("so") === "1") state.saveOnly = true;
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "跳转对应视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>应对建议：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2400);
+    render();
+  }
+
+  function renderCodeWindow(label, links, lines, hlSet) {
+    const linkHtml = links.map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.text)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>${esc(label)}</span>
+          <span class="code-links">${linkHtml}</span>
+        </div>
+        ${lines.map((item, i) => `<div class="code-line ${hlSet && hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  // --- VIEW 1: Lifecycle Theater ---
+  function renderLifecycleSvg(activeList, contextList, edgeList) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edges = [
+      { id: "e-cfg-cce", d: "M 200 80 L 236 80" },
+      { id: "e-cfg-liger", d: "M 172 56 L 172 45 L 542 45 L 542 56" },
+      { id: "e-cfg-opt", d: "M 132 56 L 132 36 L 761 36 L 761 56" },
+      { id: "e-opt-acc", d: "M 761 104 L 761 142 L 554 142 L 554 168" },
+      { id: "e-cce-loss", d: "M 252 104 L 252 328" },
+      { id: "e-liger-loss", d: "M 462 104 L 462 142 L 338 142 L 338 328" },
+      { id: "e-acc-muon", d: "M 500 218 L 500 328" },
+      { id: "e-backbone-loss", d: "M 162 358 L 196 358" },
+      { id: "e-loss-muon", d: "M 376 358 L 410 358" },
+      { id: "e-muon-offload", d: "M 590 358 L 624 358" },
+      { id: "e-ckpt-save", d: "M 638 193 L 608 193 L 608 422 L 360 422 L 360 436" },
+      { id: "e-ckpt-resume", d: "M 854 193 L 862 193 L 862 465 L 754 465" },
+      { id: "e-muon-save", d: "M 500 388 L 500 410 L 272 410 L 272 436" },
+      { id: "e-save-resume", d: "M 404 465 L 478 465" },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? "#B5765C" : "#849D87";
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3.0 : 1.8}" opacity="${on ? 1 : 0.3}" class="${on ? "flow-line" : ""}" marker-end="url(#arr-${on ? "on" : "dim"})"/>`;
+    }).join("");
+
+    const badBugs = state.bad ? [
+      { x: 264, y: 110, w: 178, txt: "漏写 plugins -> 静默走原生 CE" },
+      { x: 472, y: 110, w: 178, txt: "base.py:150 传错 self.lm_head" },
+      { x: 638, y: 224, w: 216, txt: "Opt 保存失败仅 warning 不中断" },
+      { x: 624, y: 393, w: 216, txt: "disk vs offload_disk 失配未触发" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="17" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 11.8}" text-anchor="middle" font-size="9.2" font-weight="700" fill="#FFFFFF">${b.txt}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = LIFE_NODES.map((n) => {
+      const col = PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet);
+      const tkey = regTip(`ln_${n.id}`, n.label, [["状态", n.status], ["符号", n.micro], ["定位", n.file]]);
+      const ty1 = n.h > 52 ? n.y + 25 : n.y + 21;
+      const ty2 = n.h > 52 ? n.y + 43 : n.y + 38;
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${ty1}" text-anchor="middle" font-size="11.6" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${ty2}" text-anchor="middle" font-size="9.3" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 516" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+        </defs>
+        <rect x="10" y="8" width="860" height="246" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="25" font-size="11.2" font-weight="700" fill="#172B1C">CPU 控制面 · 配置校验 / 插件补丁 / 优化器分流 / 恢复入口</text>
+
+        <rect x="10" y="274" width="860" height="234" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="294" font-size="11.2" font-weight="700" fill="#0C1E11">GPU 执行面 · 算子与状态</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBugs}
+      </svg>
+    `;
+  }
+
+  function renderLifecycleView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderLifecycleSvg(st.active, st.context, st.edges);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const sn = SNIPPETS[st.snippet];
+    const hlSet = new Set(st.hl);
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>接管分步剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮画布</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(sn.label, sn.links, sn.lines, hlSet)}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  // --- VIEW 2: Loss VRAM & Comm Split-Screen Comparator ---
+  function renderLossView() {
+    const m = computeLossLedger(state.seq, state.cp, state.tp, state.lossMode);
+    const modeLabel = { std: "普通 CE", cce: "CCE (5f0c7a7)", liger: "Liger FLCE" }[state.lossMode];
+    const seqK = state.seq === 500000 ? "500K" : `${state.seq / 1024}K`;
+
+    document.getElementById("canvas-l0").textContent = m.ligerTpBlocked
+      ? `Liger FLCE 拒绝 TP=${state.tp}，大词表 TP 须用 CCE`
+      : (state.lossMode === "std"
+          ? `Logits 约为 Hidden 的 37×，普通 CE 完整物化`
+          : `Logits 约为 Hidden 的 37×，${modeLabel} 截断物化`);
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">Qwen3-8B · S=${seqK} · CP=${state.cp} · TP=${state.tp}</span>`,
+      `<span class="badge ${m.ligerTpBlocked ? "rust" : (state.lossMode === "std" ? "rust" : "sage")}">Logits 峰值 ${m.logitsPeakGiB.toFixed(2)} GiB</span>`,
+      `<span class="badge terra">形状口径理论值</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = m.ligerTpBlocked
+      ? `结论：LigerArgs 显式拒绝 TP=${state.tp} + Liger FLCE；请切换 CCE（前向 ${fmtSize(m.fwdCommGiB, m.fwdCommKiB / 1024, m.fwdCommKiB)} AR + 反向 ${fmtSize(m.bwdCommGiB, m.bwdCommMiB, m.bwdCommMiB * 1024)} dE AR）。`
+      : `结论：本地序列 N=${Math.round(m.localSeq)} 时，完整 Logits 需 ${m.fullLogitsGiB.toFixed(2)} GiB，而 hidden 仅 ${fmtSize(m.hiddenGiB, m.hiddenMiB, m.hiddenMiB * 1024)}、LSE 仅 ${fmtSize(m.lseMiB / 1024, m.lseMiB, m.lseKiB)}。`;
+
+    const tkHid = regTip("lh", "hidden_states", [["Shape", `[1, ${Math.round(m.localSeq)}, 4096]`], ["bf16 体积", fmtSize(m.hiddenGiB, m.hiddenMiB, m.hiddenMiB * 1024)], ["口径", "不含重算与碎片"]]);
+    const tkW = regTip("lw", "lm_head.weight", [["全量 [V,H]", `${m.fullLmHeadGiB.toFixed(2)} GiB`], [`TP=${state.tp} 本地`, `${m.localLmHeadGiB.toFixed(2)} GiB`], ["说明", "TP 切权重不切默认 logits"]]);
+    const tkStd = regTip("lstd", "普通 CE 完整 Logits", [["Shape", `[1, ${Math.round(m.localSeq)}, 151936]`], ["bf16 体积", `${m.fullLogitsGiB.toFixed(2)} GiB`], ["倍率", `${m.vocabHiddenRatio.toFixed(1)}× hidden`]]);
+    const tkCce = regTip("lcce", "CCE Vocab-Parallel", [["logits 返回", "None（训练）"], ["lse fp32", fmtSize(m.lseMiB / 1024, m.lseMiB, m.lseKiB)], ["TP 发现", "DTensor mesh['tp']"]]);
+    const tkLig = regTip("llig", "Liger FLCE", [["TP > 1", "LigerArgs 直接报错"], ["base.py:136", "仅检 FSDP1 非 FSDP2"], ["base.py:150", "非 FSDP1 传错 self.lm_head"]]);
+    const tkComm = regTip("lcom", "TP 集合通信理论 Payload", [["模式", modeLabel], ["说明", m.commNote]]);
+
+    const cceOn = state.lossMode === "cce";
+    const ligOn = state.lossMode === "liger";
+    const stdOn = state.lossMode === "std";
+
+    const rightTitle = ligOn
+      ? (m.ligerTpBlocked ? "右侧：Liger FLCE（配置校验阻断）" : "右侧：Liger FLCE（仅单卡 / FSDP2）")
+      : (cceOn ? "右侧：CCE fork@5f0c7a7（支持 TP Vocab-Parallel）" : "右侧：未启用 Loss 插件（普通 HF CE）");
+
+    const rightBoxColor = m.ligerTpBlocked ? PAL.rust : (cceOn ? PAL.sage : (ligOn ? PAL.slate : PAL.terra));
+    const rightNodeId = ligOn ? "loss_liger" : (cceOn ? "loss_cce" : "loss_std");
+    const rightTip = ligOn ? tkLig : (cceOn ? tkCce : tkStd);
+
+    const badInfo = computeLossBadOverlay(m);
+    const badOverlays = state.bad ? `
+      <g class="fault-pulse">
+        <rect x="24" y="294" width="398" height="24" rx="5" fill="#91381E"/>
+        <text x="223" y="310" text-anchor="middle" font-size="10.2" font-weight="700" fill="#FFFFFF">${esc(badInfo.leftText)}</text>
+        <rect x="456" y="294" width="400" height="24" rx="5" fill="#91381E"/>
+        <text x="656" y="310" text-anchor="middle" font-size="10.2" font-weight="700" fill="#FFFFFF">${esc(badInfo.rightText)}</text>
+      </g>
+    ` : "";
+
+    const svg = `
+      <svg viewBox="0 0 880 330" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="la-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="la-rust" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+        </defs>
+
+        <!-- Left Baseline Panel -->
+        <rect x="14" y="12" width="418" height="272" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="28" y="33" font-size="11.5" font-weight="700" fill="#91381E">左侧对照：普通 CE（物化 [1, S/cp, V]）</text>
+
+        <g class="fx-node fx-active" data-node-id="loss_hidden" data-tip="${tkHid}">
+          <rect x="28" y="48" width="160" height="58" rx="7" fill="#EBECE4" stroke="#829C84" stroke-width="1.6"/>
+          <text x="108" y="70" text-anchor="middle" font-size="11.2" font-weight="700" fill="#172B1C">hidden_states</text>
+          <text x="108" y="90" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">${fmtSize(m.hiddenGiB, m.hiddenMiB, m.hiddenMiB * 1024)}</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="loss_lmhead" data-tip="${tkW}">
+          <rect x="28" y="120" width="160" height="58" rx="7" fill="#768C98" stroke="#5F7480" stroke-width="1.6"/>
+          <text x="108" y="142" text-anchor="middle" font-size="11.2" font-weight="700" fill="#FFFFFF">lm_head.weight</text>
+          <text x="108" y="162" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="#EAF0F2">TP/${state.tp}: ${m.localLmHeadGiB.toFixed(2)} GiB</text>
+        </g>
+
+        <path d="M 188 77 L 222 77 L 222 108 L 244 108" fill="none" stroke="#91381E" stroke-width="2.4" class="flow-line" marker-end="url(#la-rust)"/>
+        <path d="M 188 149 L 222 149 L 222 126 L 244 126" fill="none" stroke="#91381E" stroke-width="2.4" class="flow-line" marker-end="url(#la-rust)"/>
+
+        <g class="fx-node fx-active" data-node-id="loss_std" data-tip="${tkStd}">
+          <rect x="246" y="54" width="172" height="122" rx="8" fill="#91381E" stroke="#732914" stroke-width="2"/>
+          <text x="332" y="84" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF">完整 Logits</text>
+          <text x="332" y="108" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">${m.fullLogitsGiB.toFixed(2)} GiB</text>
+          <text x="332" y="132" text-anchor="middle" font-size="9.6" font-family="ui-monospace, monospace" fill="#FBEAE4">[1, ${Math.round(m.localSeq)}, 151936]</text>
+          <text x="332" y="156" text-anchor="middle" font-size="9.5" fill="#FBEAE4">${state.tp > 1 ? `AG 回全词表 (shard ${m.tpShardLogitsGiB.toFixed(2)}G)` : "单卡直出完整词表"}</text>
+        </g>
+
+        <rect x="28" y="196" width="390" height="74" rx="7" fill="#EBECE4" stroke="#D9DFD2"/>
+        <text x="42" y="217" font-size="11" font-weight="700" fill="#172B1C">为何 OOM 爆发在 Loss 端？</text>
+        <text x="42" y="238" font-size="10.4" font-family="ui-monospace, monospace" fill="#91381E">V / H = 151936 / 4096 = 37.1× (logits / hidden)</text>
+        <text x="42" y="257" font-size="10.2" fill="#4D6552">CP=${state.cp} 按 1/${state.cp} 缩序列；TP 默认 colwise_gather_output 不省 logits</text>
+
+        <!-- Right Active Strategy Panel -->
+        <rect x="446" y="12" width="420" height="272" rx="10" fill="#E4E8DE" stroke="${m.ligerTpBlocked ? "#91381E" : "#829C84"}" stroke-width="1.8"/>
+        <text x="460" y="33" font-size="11.5" font-weight="700" fill="${m.ligerTpBlocked ? "#91381E" : "#0C1E11"}">${rightTitle}</text>
+
+        <g class="fx-node fx-active" data-node-id="${rightNodeId}" data-tip="${rightTip}">
+          <rect x="462" y="48" width="388" height="128" rx="8" fill="${rightBoxColor.fill}" stroke="${rightBoxColor.stroke}" stroke-width="2"/>
+          <text x="656" y="76" text-anchor="middle" font-size="12.5" font-weight="700" fill="${rightBoxColor.text}">${m.ligerTpBlocked ? "配置校验拦截：ValueError" : (cceOn ? "CCE Fused Kernel · 不物化 Logits" : (ligOn ? "LigerForCausalLMLoss · 跳过 Logits" : "标准 HF loss_function"))}</text>
+          <text x="656" y="102" text-anchor="middle" font-size="11.2" font-family="ui-monospace, monospace" fill="${rightBoxColor.text}">${m.ligerTpBlocked ? `tensor_parallel_size=${state.tp} 与 liger_fused_linear_ce 冲突` : (cceOn ? `logits=None | lse[N] = ${fmtSize(m.lseMiB / 1024, m.lseMiB, m.lseKiB)} | dE = ${fmtSize(m.dEGiB, m.dEMiB, m.dEMiB * 1024)}` : (ligOn ? `logits=None | hidden=${fmtSize(m.hiddenGiB, m.hiddenMiB, m.hiddenMiB * 1024)} | 保留 MoE aux` : `物化 ${m.fullLogitsGiB.toFixed(2)} GiB Logits`))}</text>
+          <text x="656" y="128" text-anchor="middle" font-size="10.2" fill="${rightBoxColor.sub}">${cceOn ? (state.tp > 1 ? "通过 DTensor.device_mesh.get_group('tp') 自动走 Vocab-Parallel" : "TP=1：纯本地分块计算 logsumexp 与 neg_dot") : (ligOn ? "base.py:136 仅判 FSDP1；FSDP2 兼容性未在源码完整覆盖" : "AxolotlTrainer.compute_loss() 直接委托 super()")}</text>
+          <text x="656" y="154" text-anchor="middle" font-size="9.8" font-family="ui-monospace, monospace" fill="${rightBoxColor.sub}">${cceOn ? "依赖：axolotl-ai-cloud/ml-cross-entropy@5f0c7a7" : (ligOn ? "依赖：liger-kernel==0.8.0（Qwen3.5 走本地 override）" : "四路 CE 互斥：切 CCE / Liger 须先关其他 CE 开关")}</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="loss_comm" data-tip="${tkComm}">
+          <rect x="462" y="192" width="388" height="78" rx="7" fill="#EBECE4" stroke="#B5765C" stroke-width="1.6"/>
+          <text x="476" y="214" font-size="11.2" font-weight="700" fill="#172B1C">TP=${state.tp} 词表维通信理论 Payload（${modeLabel}）</text>
+          <text x="476" y="236" font-size="10.6" font-family="ui-monospace, monospace" fill="#B5765C" font-weight="700">前向：${state.tp > 1 ? (m.ligerTpBlocked ? "已阻断" : fmtSize(m.fwdCommGiB, m.fwdCommKiB / 1024, m.fwdCommKiB)) : "0 B"}   |   反向：${state.tp > 1 ? (m.ligerTpBlocked ? "已阻断" : fmtSize(m.bwdCommGiB, m.bwdCommMiB, m.bwdCommMiB * 1024)) : "0 B"}</text>
+          <text x="476" y="257" font-size="10.1" fill="#4D6552">${esc(m.commNote)}（不含 NCCL 协议头）</text>
+        </g>
+
+        ${badOverlays}
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+
+    const maxGiB = Math.max(m.fullLogitsGiB, m.fullLmHeadGiB, 0.5);
+    const barRows = [
+      { label: "普通 CE Logits", val: m.fullLogitsGiB, text: `${m.fullLogitsGiB.toFixed(2)} GiB`, bg: "#91381E", tc: "#91381E" },
+      { label: "hidden / dE", val: m.hiddenGiB, text: fmtSize(m.hiddenGiB, m.hiddenMiB, m.hiddenMiB * 1024), bg: "#768C98", tc: "#172B1C" },
+      { label: `lm_head (TP/${state.tp})`, val: m.localLmHeadGiB, text: `${m.localLmHeadGiB.toFixed(2)} GiB`, bg: "#778F7A", tc: "#172B1C" },
+      { label: "CCE lse (fp32)", val: m.lseMiB / 1024, text: fmtSize(m.lseMiB / 1024, m.lseMiB, m.lseKiB), bg: "#B5765C", tc: "#4D6552" },
+    ];
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="grid-mem-bars">
+        ${barRows.map((row) => {
+          const bs = computeLossBarSpec(row.val, maxGiB, 0.5);
+          const clampTag = bs.clamped ? `<span style="font-size:9.6px;font-weight:400;color:#4D6552">（最小可见宽）</span>` : "";
+          return `
+            <div class="gbar-row">
+              <span><b>${esc(row.label)}</b></span>
+              <div class="gbar-track"><div class="gbar-fill" style="width:${bs.pct.toFixed(2)}%;min-width:${bs.clamped ? "2px" : "0"};background:${row.bg}"></div></div>
+              <span style="font-family:var(--font-mono);font-weight:700;color:${row.tc};text-align:right;white-space:nowrap">${esc(row.text)}${clampTag}</span>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+
+    const lossCode = state.lossMode === "liger"
+      ? { ...VIEW_SNIPPETS.loss_liger, hl: new Set(m.ligerTpBlocked ? [2, 3] : [6, 7, 10]) }
+      : (state.lossMode === "std"
+          ? { ...VIEW_SNIPPETS.loss_std, hl: new Set([7, 8]) }
+          : { ...VIEW_SNIPPETS.loss_cce, hl: new Set(state.tp > 1 ? [2, 3, 6, 9] : [1, 4]) });
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>Qwen3-8B 形状与并行微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>Loss 路径 <span>${modeLabel}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn rust ${state.lossMode === "std" ? "active" : ""}" data-lm="std">普通 CE</button>
+              <button class="mini-btn ${state.lossMode === "cce" ? "active" : ""}" data-lm="cce">CCE</button>
+              <button class="mini-btn slate ${state.lossMode === "liger" ? "active" : ""}" data-lm="liger">Liger FLCE</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>序列长度 S <span>${seqK}</span></label>
+            <div class="btn-row">
+              ${[8192, 65536, 500000].map((v) => `<button class="mini-btn slate ${state.seq === v ? "active" : ""}" data-s="${v}">${v === 500000 ? "500K" : `${v / 1024}K`}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>Context Parallel (CP) <span>CP=${state.cp}</span></label>
+            <div class="btn-row">
+              ${[1, 4, 8].map((v) => `<button class="mini-btn terra ${state.cp === v ? "active" : ""}" data-cp="${v}">CP=${v}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>Tensor Parallel (TP) <span>TP=${state.tp}</span></label>
+            <div class="btn-row">
+              ${[1, 2, 4].map((v) => `<button class="mini-btn slate ${state.tp === v ? "active" : ""}" data-tp="${v}">TP=${v}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>Loss 路径骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮节点</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(lossCode.label, lossCode.links, lossCode.lines, lossCode.hl)}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-lm]").forEach((b) => b.addEventListener("click", () => { state.lossMode = b.getAttribute("data-lm"); render(); }));
+    document.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { state.seq = Number(b.getAttribute("data-s")); render(); }));
+    document.querySelectorAll("[data-cp]").forEach((b) => b.addEventListener("click", () => { state.cp = Number(b.getAttribute("data-cp")); render(); }));
+    document.querySelectorAll("[data-tp]").forEach((b) => b.addEventListener("click", () => { state.tp = Number(b.getAttribute("data-tp")); render(); }));
+  }
+
+  // --- VIEW 3: Distributed Muon Shard Grid + Step Gantt ---
+  function renderMuonView() {
+    const mm = computeMuonMetrics(state.muonW, state.muonShape);
+    const stages = [
+      { id: 0, name: "1. 稳态分片", desc: `每卡持 W 个矩阵各 1/${mm.worldSize} (${mm.shardFp32MiB.toFixed(1)} MiB)` },
+      { id: 1, name: "2. all_to_all #1", desc: `异步转置：每卡拼出 1 个完整矩阵 (${mm.peakTempFp32MiB.toFixed(1)} MiB)` },
+      { id: 2, name: "3. 本地 NS 正交化", desc: "每卡并行执行 muon_update_newton_schulz()" },
+      { id: 3, name: "4. split + all_to_all #2", desc: "tensor_split 切回 W 份发回，更新本地 shard" },
+    ];
+    const cur = stages[state.muonStage];
+
+    document.getElementById("canvas-l0").textContent = `DistMuon (W=${mm.worldSize})：两次 all_to_all 换单卡完整正交`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">${mm.shapeLabel} · ${mm.shapeTag}</span>`,
+      `<span class="badge slate">稳态 shard ${mm.shardFp32MiB.toFixed(1)} MiB</span>`,
+      `<span class="badge terra">步内单卡峰 ${mm.peakTempFp32MiB.toFixed(1)} MiB</span>`,
+      `<span class="badge lav">仅 1D dp_shard</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `结论：${mm.shapeLabel} fp32 在 dp_shard=${mm.worldSize} 下每卡稳态仅 ${mm.shardFp32MiB.toFixed(1)} MiB；步内通过两次 all_to_all（往返 ${mm.a2aRoundTripFp32MiB.toFixed(1)} MiB/卡）临时在单卡聚出完整矩阵。`;
+
+    const W = mm.worldSize;
+    const cellW = W === 8 ? 38 : 78;
+    const cellH = 22;
+    const sx = 64, sy = 76;
+    const rankColors = ["#778F7A", "#768C98", "#B5765C", "#829C84", "#6B828E", "#9F6B56", "#6E8570", "#8B819B"];
+
+    // Build Left Matrix Ownership Grid (Ranks x Matrices)
+    const gridCells = [];
+    for (let r = 0; r < W; r++) {
+      const y = sy + r * (cellH + 3);
+      gridCells.push(`<text x="56" y="${y + 15}" text-anchor="end" font-size="9.8" font-family="ui-monospace, monospace" font-weight="700" fill="#172B1C">R${r}</text>`);
+      for (let m = 0; m < W; m++) {
+        const x = sx + m * (cellW + 3);
+        const isGathered = state.muonStage === 1 || state.muonStage === 2;
+        const fill = isGathered ? rankColors[r % rankColors.length] : rankColors[m % rankColors.length];
+        const lbl = isGathered
+          ? (W === 8 ? `M${r}[${m}]` : `M${r}·s${m}`)
+          : (W === 8 ? `M${m}[${r}]` : `M${m}·s${r}`);
+        const opacity = (state.muonStage === 2 && m === r) ? 1 : (isGathered ? 0.92 : 0.85);
+        gridCells.push(`<rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="3" fill="${fill}" opacity="${opacity}"/>`);
+        gridCells.push(`<text x="${x + cellW / 2}" y="${y + 14.5}" text-anchor="middle" font-size="${W === 8 ? 8.3 : 9.5}" font-family="ui-monospace, monospace" font-weight="700" fill="#FFFFFF">${lbl}</text>`);
+      }
+    }
+
+    const colHeaders = Array.from({ length: W }).map((_, i) => {
+      const x = sx + i * (cellW + 3) + cellW / 2;
+      const lbl = (state.muonStage === 1 || state.muonStage === 2) ? `s${i}` : `M${i}`;
+      return `<text x="${x}" y="68" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" font-weight="700" fill="#4D6552">${lbl}</text>`;
+    }).join("");
+
+    // Right Gantt tracks for 1 step
+    const ganttX = 436;
+    const ganttBlocks = [
+      { idx: 0, id: "mu_shards", x: ganttX, w: 72, label: "pre-orth", sub: `${mm.shardFp32MiB.toFixed(1)}M`, col: "#778F7A" },
+      { idx: 1, id: "mu_a2a1", x: ganttX + 78, w: 94, label: "all_to_all #1", sub: `${mm.a2aOneWayFp32MiB.toFixed(0)}M/卡`, col: "#B5765C" },
+      { idx: 2, id: "mu_ns", x: ganttX + 178, w: 92, label: "本地 NS", sub: `${mm.peakTempFp32MiB.toFixed(0)}M 整阵`, col: "#768C98" },
+      { idx: 3, id: "mu_a2a2", x: ganttX + 276, w: 146, label: "split + all_to_all #2", sub: "post-update", col: "#B5765C" },
+    ];
+
+    const ganttSvg = ganttBlocks.map((b) => {
+      const on = b.idx === state.muonStage;
+      const tk = regTip(`mg_${b.id}`, b.label, [["阶段", `Step ${b.idx + 1}/4`], ["内存/流量", b.sub]]);
+      return `
+        <g class="fx-node ${on ? "fx-active" : "fx-context"}" data-node-id="${b.id}" data-tip="${tk}">
+          <rect x="${b.x}" y="76" width="${b.w}" height="48" rx="6" fill="${b.col}" stroke="${on ? "#172B1C" : "none"}" stroke-width="${on ? 2.4 : 0}"/>
+          <text x="${b.x + b.w / 2}" y="97" text-anchor="middle" font-size="10.2" font-weight="700" fill="#FFFFFF">${b.label}</text>
+          <text x="${b.x + b.w / 2}" y="114" text-anchor="middle" font-size="9" font-family="ui-monospace, monospace" fill="#F1F1EB">${b.sub}</text>
+        </g>
+      `;
+    }).join("");
+
+    const badBanner = state.bad ? `
+      <g class="fx-node fx-active fault-pulse" data-node-id="mu_state" data-tip="${regTip("ms_bad", "DistMuon 坏状态对照", [["TP+Muon", "dist_muon init 抛错"], ["Opt 丢失", "momentum/variance/step 归零"]])}">
+        <rect x="436" y="256" width="422" height="58" rx="7" fill="#91381E"/>
+        <text x="450" y="276" font-size="10.8" font-weight="700" fill="#FFFFFF">坏状态 1：TP+Muon 未被 schema 拦住 -> dist_muon init 抛错</text>
+        <text x="450" y="294" font-size="10.2" fill="#FBEAE4">多维 DeviceMesh 报错；多 sharded dim 抛 NotImplementedError</text>
+        <text x="450" y="308" font-size="9.8" fill="#FBEAE4">坏状态 2：Opt 保存降级 warning -> momentum / variance / step 全丢</text>
+      </g>
+    ` : `
+      <g class="fx-node fx-active" data-node-id="mu_state" data-tip="${regTip("ms_st", "惰性 State 与 Resume", [["Muon state", "momentum (DTensor)"], ["AdamW state", "momentum + variance"], ["step 位置", "param_group['step']"]])}">
+        <rect x="436" y="256" width="422" height="58" rx="7" fill="#E8E6EC" stroke="#9489A6" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <text x="450" y="277" font-size="11" font-weight="700" fill="#2A2433">惰性状态边界（sdist 0.0.6 · dist_muon.py:156, 323）</text>
+        <text x="450" y="296" font-size="9.8" font-family="ui-monospace, monospace" fill="#5E556B">state[p]: momentum (+AdamW variance) | group['step']</text>
+        <text x="450" y="309" font-size="9.5" fill="#5E556B">通信仅发生于 optimizer.step()，与 FSDP2 梯度同步分离</text>
+      </g>
+    `;
+
+    const svg = `
+      <svg viewBox="0 0 880 330" xmlns="http://www.w3.org/2000/svg">
+        <!-- Left Ownership Grid -->
+        <rect x="14" y="12" width="398" height="304" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="28" y="33" font-size="11.5" font-weight="700" fill="#172B1C">1D dp_shard (W=${W}) 矩阵所有权网格</text>
+        <text x="28" y="50" font-size="10.2" fill="#4D6552">${cur.name} · ${cur.desc}</text>
+        ${colHeaders}
+        <g class="fx-node fx-active" data-node-id="${state.muonStage === 0 ? "mu_shards" : (state.muonStage === 2 ? "mu_ns" : "mu_a2a1")}" data-tip="${regTip("mgrid", `dp_shard=${W} 所有权`, [["每卡稳态", `${mm.shardFp32MiB.toFixed(1)} MiB (fp32)`], ["单矩阵完整", `${mm.fullFp32MiB.toFixed(1)} MiB (fp32)`], ["每卡行切片", `${mm.rowsPerRank} × ${mm.cols}`]])}">
+          ${gridCells.join("")}
+        </g>
+        <text x="28" y="302" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">batch_size == world_size (${W}) | 完整矩阵仅临时现于负责它的单卡</text>
+
+        <!-- Right Gantt + Param Routing -->
+        <rect x="424" y="12" width="444" height="304" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="436" y="33" font-size="11.5" font-weight="700" fill="#0C1E11">单次 DistMuon.step() 阶段轨与参数分流</text>
+        <text x="436" y="52" font-size="10" fill="#4D6552">FSDP2 梯度同步完成后执行（独立于 fwd/bwd 通信）</text>
+        ${ganttSvg}
+
+        <!-- Param Routing Split -->
+        <g class="fx-node fx-active" data-node-id="mu_group" data-tip="${regTip("mgrp", "参数分组规则", [["Muon 组", "其余 ndim>=2 线性层"], ["AdamW 组", "embed / lm_head / modules_to_save / 1D"]])}">
+          <rect x="436" y="142" width="206" height="98" rx="7" fill="#778F7A" stroke="#617764" stroke-width="1.5"/>
+          <text x="448" y="163" font-size="11.2" font-weight="700" fill="#FFFFFF">Muon 正交化组</text>
+          <text x="448" y="182" font-size="9.6" font-family="ui-monospace, monospace" fill="#EDF2EE">ndim &gt;= 2 非词表矩阵</text>
+          <text x="448" y="200" font-size="9.6" font-family="ui-monospace, monospace" fill="#EDF2EE">bf16 权重: ${mm.fullBf16MiB.toFixed(1)} MiB</text>
+          <text x="448" y="218" font-size="9.6" font-family="ui-monospace, monospace" fill="#EDF2EE">仅存 momentum (DTensor)</text>
+
+          <rect x="652" y="142" width="206" height="98" rx="7" fill="#EBECE4" stroke="#829C84" stroke-width="1.5"/>
+          <text x="664" y="163" font-size="11.2" font-weight="700" fill="#172B1C">AdamW Fallback 组</text>
+          <text x="664" y="182" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">embed_tokens / lm_head</text>
+          <text x="664" y="200" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">*modules_to_save.weight</text>
+          <text x="664" y="218" font-size="9.6" font-family="ui-monospace, monospace" fill="#4D6552">ndim &lt; 2 | momentum+var</text>
+        </g>
+
+        ${badBanner}
+      </svg>
+    `;
+    document.getElementById("canvas-stage").innerHTML = svg;
+    document.getElementById("canvas-extra").innerHTML = "";
+
+    const muonSn = VIEW_SNIPPETS.muon;
+    const hlMap = { 0: [3, 4], 1: [5, 6, 7], 2: [7, 8], 3: [9, 10] };
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>DistMuon 步内微调器</span></div>
+        <div class="rc-body">
+          <div class="slider-row">
+            <label>步内阶段 <span>${cur.name}</span></label>
+            <div class="btn-row">
+              ${stages.map((s) => `<button class="mini-btn terra ${state.muonStage === s.id ? "active" : ""}" data-ms="${s.id}">${s.name}</button>`).join("")}
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>1D dp_shard 规模 W <span>W=${state.muonW}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn slate ${state.muonW === 4 ? "active" : ""}" data-mw="4">W=4</button>
+              <button class="mini-btn slate ${state.muonW === 8 ? "active" : ""}" data-mw="8">W=8 (文中案例)</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label>矩阵形状 <span>${mm.shapeLabel}</span></label>
+            <div class="btn-row">
+              <button class="mini-btn ${state.muonShape === "mlp" ? "active" : ""}" data-msh="mlp">MLP [11008,4096]</button>
+              <button class="mini-btn ${state.muonShape === "attn" ? "active" : ""}" data-msh="attn">Attn [4096,4096] 示意</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>DistMuon 核心源码（0.0.6）</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮阶段</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(muonSn.label, muonSn.links, muonSn.lines, new Set(hlMap[state.muonStage]))}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-ms]").forEach((b) => b.addEventListener("click", () => { state.muonStage = Number(b.getAttribute("data-ms")); render(); }));
+    document.querySelectorAll("[data-mw]").forEach((b) => b.addEventListener("click", () => { state.muonW = Number(b.getAttribute("data-mw")); render(); }));
+    document.querySelectorAll("[data-msh]").forEach((b) => b.addEventListener("click", () => { state.muonShape = b.getAttribute("data-msh"); render(); }));
+  }
+
+  // --- VIEW 4: FSDP2 Checkpoint Resume Matrix & Boundary Sandbox ---
+  function renderCkptView() {
+    const f = FAULTS[state.faultIdx];
+    const optFailed = state.bad || f.id === "f1" || f.id === "f2";
+    const saveOnlyEffective = state.saveOnly || f.id === "f4";
+    const mat = computeCkptMatrix(state.ckptFmt, saveOnlyEffective, optFailed);
+    const catName = { hard_broken: "硬阻断/缺陷", silent_drift: "静默漂移", boundary_gap: "开关边界" };
+    const focusSet = new Set(f.target);
+
+    document.getElementById("canvas-l0").textContent = `${catName[f.cat]}：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge slate">${state.ckptFmt === "SHARDED_STATE_DICT" ? "SHARDED DCP" : "FULL_STATE_DICT"}</span>`,
+      `<span class="badge ${mat.resumable ? "sage" : "rust"}">${mat.resumable ? "可完整 Resume" : "不可完整 Resume"}</span>`,
+      `<span class="badge ${f.cat === "hard_broken" ? "rust" : (f.cat === "silent_drift" ? "terra" : "lav")}">${f.status}</span>`,
+    ].join("");
+    document.getElementById("summary-bar").textContent = `排查：${f.combo} —— ${f.fix}`.replace("——", "；");
+
+    const colX = [18, 166, 336, 514, 692];
+    const colW = [142, 164, 172, 172, 170];
+    const headers = ["状态对象", "训练态 (GPU/CPU)", "中间 checkpoint-*", "最终 output_dir", "Resume 恢复"];
+    const headerSvg = headers.map((h, i) => `
+      <rect x="${colX[i]}" y="16" width="${colW[i]}" height="28" rx="6" fill="${i === 0 ? "#768C98" : "#778F7A"}"/>
+      <text x="${colX[i] + colW[i] / 2}" y="34" text-anchor="middle" font-size="10.8" font-weight="700" fill="#FFFFFF">${h}</text>
+    `).join("");
+
+    const rowsSvg = mat.rows.map((r, idx) => {
+      const y = 52 + idx * 44;
+      const isHit = focusSet.has(r.id);
+      const isBadRow = !r.ok || (isHit && (f.cat === "hard_broken" || state.bad));
+      const rowStroke = isBadRow ? "#91381E" : (isHit ? "#B5765C" : "#D9DFD2");
+      const rowFill = isBadRow ? "#F5E9E4" : (isHit ? "#F2ECE4" : "#EBECE4");
+      const tk = regTip(`ckr_${r.id}`, r.name, [["中间落盘", r.mid], ["最终输出", r.fin], ["恢复路径", r.resume]]);
+      const vals = [r.name, r.train, r.mid, r.fin, r.resume];
+      return `
+        <g class="fx-node fx-active" data-node-id="${r.id}" data-tip="${tk}">
+          <rect x="14" y="${y}" width="852" height="38" rx="6" fill="${rowFill}" stroke="${rowStroke}" stroke-width="${isHit || isBadRow ? 2.1 : 1.2}"/>
+          ${vals.map((v, ci) => {
+            const color = ci === 0
+              ? (isBadRow ? "#91381E" : "#172B1C")
+              : ((ci === 2 || ci === 4) && !r.ok ? "#91381E" : "#2F4534");
+            return `<text x="${colX[ci] + 8}" y="${y + 23}" font-size="${ci === 0 ? 11 : 10}" font-weight="${ci === 0 || !r.ok ? 700 : 400}" font-family="${ci >= 2 ? "ui-monospace, monospace" : "inherit"}" fill="${color}">${esc(v)}</text>`;
+          }).join("")}
+        </g>
+      `;
+    }).join("");
+
+    document.getElementById("canvas-stage").innerHTML = `
+      <svg viewBox="0 0 880 326" xmlns="http://www.w3.org/2000/svg">
+        ${headerSvg}
+        ${rowsSvg}
+      </svg>
+    `;
+
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="status-strip warn mute-hide">
+        <span><b style="color:#91381E">${esc(f.status)}：</b>${esc(f.reason)}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">真源码 ↗</a>
+      </div>
+    `;
+
+    const ckptSn = VIEW_SNIPPETS.ckpt;
+
+    const groups = ["hard_broken", "silent_drift", "boundary_gap"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>落盘格式与恢复开关</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn slate ${state.ckptFmt === "SHARDED_STATE_DICT" ? "active" : ""}" data-fmt="SHARDED_STATE_DICT">SHARDED DCP</button>
+            <button class="mini-btn slate ${state.ckptFmt === "FULL_STATE_DICT" ? "active" : ""}" data-fmt="FULL_STATE_DICT">FULL_STATE_DICT</button>
+            <button class="mini-btn rust ${state.saveOnly ? "active" : ""}" id="ck-so">save_only_model: ${state.saveOnly ? "true" : "false"}</button>
+          </div>
+          ${renderCodeWindow(ckptSn.label, ckptSn.links, ckptSn.lines, new Set(optFailed ? [4, 5, 7] : [7, 8, 10]))}
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra"><span>注入真实缺口与开关边界（12 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : "inactive-dim"}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fmt]").forEach((b) => b.addEventListener("click", () => { state.ckptFmt = b.getAttribute("data-fmt"); render(); }));
+    document.getElementById("ck-so").addEventListener("click", () => { state.saveOnly = !state.saveOnly; render(); });
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({
+          title: sel.combo,
+          kv: [["分类", catName[sel.cat]], ["实现状态", sel.status], ["坐标", sel.file]],
+          text: sel.reason,
+          fix: sel.fix,
+          url: sel.url,
+          file: sel.file,
+        });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const ln = LIFE_NODES.find((x) => x.id === id);
+        if (ln) {
+          openDrawer({
+            title: ln.label,
+            kv: [["平面", ln.plane.toUpperCase()], ["实现状态", ln.status], ["符号", ln.micro], ["定位", ln.file]],
+            text: ln.detail,
+            url: ln.url,
+            file: ln.file,
+            drillView: ln.drillView,
+            drillLabel: ln.drillLabel,
+          });
+          return;
+        }
+        const ex = EXTRA_NODE_DETAILS[id];
+        if (ex) {
+          openDrawer({
+            title: ex.title,
+            kv: [["实现状态", ex.status], ["定位", ex.file]],
+            text: ex.detail,
+            url: ex.url,
+            file: ex.file,
+          });
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+      el.addEventListener("click", () => {
+        const first = ids[0];
+        const target = document.querySelector(`[data-node-id="${first}"]`);
+        if (target) target.dispatchEvent(new Event("click"));
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "lifecycle") renderLifecycleView();
+    else if (state.view === "loss") renderLossView();
+    else if (state.view === "muon") renderMuonView();
+    else renderCkptView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "lifecycle" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "lifecycle" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "lifecycle" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sequence Packing：NeMo AutoModel 与 Axolotl 源码图解</title>
+<style>
+  :root {
+    --bg: #F1F1EB;
+    --plate: #E4E8DE;
+    --card-a: #E7EAE1;
+    --card-b: #E5E7DE;
+    --summary: #E5E8DF;
+    --divider: #D9DFD2;
+    --node-light: #EBECE4;
+
+    --ink: #172B1C;
+    --ink-deep: #0C1E11;
+    --ink-summary: #0F2114;
+    --ink-sub: #4D6552;
+
+    --sage: #748B76;
+    --sage-solid: #778F7A;
+    --sage-entry: #829C84;
+    --sage-prep: #819D85;
+    --sage-arrow: #849D87;
+
+    --slate: #768C98;
+    --terra: #B5765C;
+    --terra-bar: #C68E74;
+    --rust: #91381E;
+    --lavender: #9489A6;
+
+    --font-serif: "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --radius: 12px;
+    --ease: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.46;
+    overflow-x: hidden;
+  }
+
+  body.mute-mode .mute-hide { display: none !important; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--bg);
+    border-bottom: 1.5px solid var(--divider);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .tb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tb-home {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1.4px solid var(--sage-entry);
+    background: var(--node-light);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tb-home:hover { background: var(--plate); border-color: var(--sage-solid); }
+  .tb-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--sage);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .tb-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .tb-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .tab-btn {
+    padding: 4px 11px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-a);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .tab-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .tab-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .switch-btn {
+    padding: 4px 10px;
+    border: 1.5px solid var(--divider);
+    border-radius: 999px;
+    background: var(--card-b);
+    color: var(--ink-sub);
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .switch-btn:hover { border-color: var(--sage-entry); color: var(--ink); }
+  .switch-btn.bad.active {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+  .switch-btn.mute.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 2.42fr) minmax(320px, 1fr);
+    gap: 13px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 12px 16px 8px;
+    align-items: start;
+  }
+
+  .canvas-col {
+    position: sticky;
+    top: 58px;
+    background: var(--plate);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .canvas-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--divider);
+  }
+  .l0-headline {
+    font-size: 14.8px;
+    font-weight: 700;
+    color: var(--ink-deep);
+  }
+  .canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1.2px solid var(--divider);
+    background: var(--node-light);
+    color: var(--ink-sub);
+    white-space: nowrap;
+  }
+  .badge.slate { color: #FFFFFF; background: var(--slate); border-color: var(--slate); }
+  .badge.sage { color: #FFFFFF; background: var(--sage-solid); border-color: var(--sage-solid); }
+  .badge.terra { color: #FFFFFF; background: var(--terra); border-color: var(--terra); }
+  .badge.rust { color: #FFFFFF; background: var(--rust); border-color: var(--rust); }
+  .badge.lavender { color: #FFFFFF; background: var(--lavender); border-color: var(--lavender); }
+
+  .svg-stage {
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 13px;
+    font-size: 11.2px;
+    color: var(--ink-sub);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .sw.dash {
+    background: var(--node-light);
+    border: 1.8px dashed var(--lavender);
+  }
+
+  .rail-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rail-card {
+    background: var(--card-a);
+    border: 1.5px solid var(--divider);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rail-card.warm { background: var(--card-b); }
+  .rc-header {
+    padding: 6px 11px;
+    background: var(--slate);
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rc-header.terra { background: var(--terra); }
+  .rc-header.sage { background: var(--sage-solid); }
+  .rc-body {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .step-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    padding: 3px 8px;
+    border: 1.2px solid var(--sage-entry);
+    border-radius: 6px;
+    background: var(--node-light);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--ease);
+  }
+  .mini-btn:hover { background: var(--plate); }
+  .mini-btn.active {
+    background: var(--sage-solid);
+    border-color: var(--sage-solid);
+    color: #FFFFFF;
+  }
+  .mini-btn.terra.active { background: var(--terra); border-color: var(--terra); }
+  .mini-btn.slate.active { background: var(--slate); border-color: var(--slate); }
+  .mini-btn.rust.active { background: var(--rust); border-color: var(--rust); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .step-card {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    background: var(--node-light);
+    cursor: pointer;
+    transition: var(--ease);
+  }
+  .step-card:hover { border-color: var(--sage-entry); }
+  .step-card.active {
+    border-color: var(--terra);
+    background: #F4EFE8;
+    border-left: 4px solid var(--terra);
+  }
+  .step-idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--plate);
+    color: var(--ink-sub);
+  }
+  .step-card.active .step-idx {
+    background: var(--terra);
+    color: #FFFFFF;
+  }
+  .step-l0 {
+    font-size: 11.8px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .step-sym {
+    font-family: var(--font-mono);
+    font-size: 9.8px;
+    color: var(--ink-sub);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-win {
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--node-light);
+    font-family: var(--font-mono);
+    font-size: 10.4px;
+    line-height: 1.48;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    background: var(--plate);
+    border-bottom: 1.2px solid var(--divider);
+    font-size: 10px;
+    color: var(--ink-sub);
+  }
+  .code-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .code-head a {
+    color: var(--ink-sub);
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .code-head a:hover { color: var(--ink); text-decoration: underline; }
+  .code-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 7px 0 3px;
+    white-space: pre;
+    overflow-x: auto;
+    border-left: 3px solid transparent;
+    color: var(--ink-sub);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .code-line:hover {
+    background: #DFE4D8;
+    color: var(--ink);
+  }
+  .code-line.hl {
+    background: #E2DDD4;
+    border-left-color: var(--terra);
+    color: var(--ink-deep);
+    font-weight: 700;
+  }
+  .code-ln {
+    color: var(--sage);
+    font-size: 9.5px;
+    text-align: right;
+    padding-right: 5px;
+    user-select: none;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.4px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .slider-row label span {
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--terra);
+    cursor: pointer;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .metric-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .metric-box {
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    border-radius: 8px;
+    padding: 6px 9px;
+  }
+  .metric-k {
+    font-size: 10.2px;
+    color: var(--ink-sub);
+    font-weight: 700;
+  }
+  .metric-v {
+    font-family: var(--font-mono);
+    font-size: 12.2px;
+    font-weight: 700;
+    color: var(--ink-deep);
+    margin-top: 1px;
+    word-break: break-all;
+  }
+  .metric-v.warn { color: var(--rust); }
+  .metric-v.good { color: var(--sage-solid); }
+  .metric-v.terra { color: var(--terra); }
+
+  .fault-group-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    margin: 3px 0 1px;
+  }
+  .fault-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fault-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 1.2px solid var(--divider);
+    border-left: 4px solid var(--lavender);
+    border-radius: 6px;
+    background: var(--node-light);
+    font-family: var(--font-serif);
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: var(--ease);
+    opacity: 0.72;
+  }
+  .fault-item:hover { opacity: 1; border-color: var(--sage-entry); }
+  .fault-item.hard_error { border-left-color: var(--rust); }
+  .fault-item.silent_shift { border-left-color: var(--terra); }
+  .fault-item.blind_spot { border-left-color: var(--lavender); }
+  .fault-item.active {
+    opacity: 1;
+    background: #EFE4DF;
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .fault-item.silent_shift.active {
+    background: #F1E8E0;
+    border-color: var(--terra);
+    color: #7D4B37;
+  }
+  .fault-item.blind_spot.active {
+    background: #ECE9F0;
+    border-color: var(--lavender);
+    color: #463D54;
+  }
+  .fault-pill {
+    font-size: 9px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    opacity: 0.55;
+    transition: var(--ease);
+  }
+  .fault-item.active .fault-pill,
+  .fault-item:hover .fault-pill { opacity: 1; }
+  .fault-pill.hard_error { background: var(--rust); color: #FFFFFF; }
+  .fault-pill.silent_shift { background: var(--terra); color: #FFFFFF; }
+  .fault-pill.blind_spot { background: var(--lavender); color: #FFFFFF; }
+
+  .pick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .pick-box {
+    border: 1.2px solid var(--sage-entry);
+    background: var(--node-light);
+    border-radius: 7px;
+    padding: 5px 7px;
+    font-size: 10.6px;
+  }
+  .pick-box b { display: block; color: var(--ink); }
+  .pick-box code { font-family: var(--font-mono); font-size: 9.8px; color: var(--sage-solid); font-weight: 700; }
+
+  .status-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--node-light);
+    border: 1.2px solid var(--divider);
+    font-size: 11.4px;
+    color: var(--ink);
+  }
+  .status-strip.warn { border-color: var(--rust); background: #F4EBE6; }
+
+  .summary-wrap {
+    max-width: 1520px;
+    margin: 2px auto 14px;
+    padding: 0 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary-accent {
+    width: 10px;
+    border-radius: 999px;
+    background: var(--terra-bar);
+    flex-shrink: 0;
+  }
+  .summary-bar {
+    flex: 1;
+    background: var(--summary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-summary);
+  }
+
+  .fx-node {
+    transition: var(--ease);
+    cursor: pointer;
+  }
+  .fx-active { opacity: 1; filter: none; }
+  .fx-context { opacity: 0.32; filter: none; }
+  .fx-dim { opacity: 0.15; filter: grayscale(0.85); }
+  .fx-node.code-linked {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .fx-node.code-linked > rect:first-of-type {
+    stroke: var(--terra) !important;
+    stroke-width: 3px !important;
+  }
+
+  @keyframes flowDash {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  .flow-line {
+    stroke-dasharray: 7 5;
+    animation: flowDash 1.2s linear infinite;
+  }
+
+  @keyframes pulseRust {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.42; }
+  }
+  .fault-pulse {
+    animation: pulseRust 1.2s ease-in-out infinite;
+  }
+
+  #tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    max-width: 290px;
+    background: var(--ink-deep);
+    color: #F1F1EB;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-family: var(--font-serif);
+    font-size: 11.4px;
+    line-height: 1.4;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .tt-t { font-weight: 700; color: #FFFFFF; font-family: var(--font-mono); margin-bottom: 3px; }
+  #tooltip .tt-r { display: flex; justify-content: space-between; gap: 10px; }
+  #tooltip .tt-k { color: #C6CEC2; }
+  #tooltip .tt-v { font-family: var(--font-mono); font-weight: 700; color: #FFFFFF; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 30, 17, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 100;
+    width: 400px;
+    max-width: 92vw;
+    height: 100vh;
+    background: var(--bg);
+    border-left: 2px solid var(--sage);
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 11px 14px;
+    background: var(--sage);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+  .drawer-body {
+    padding: 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.8px;
+    color: var(--ink);
+  }
+  .drawer-kv {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 4px 8px;
+    background: var(--card-a);
+    border: 1.2px solid var(--divider);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+  }
+  .drawer-kv span.k { color: var(--ink-sub); font-weight: 700; }
+  .drawer-kv span.v { font-family: var(--font-mono); color: var(--ink); font-weight: 700; word-break: break-all; }
+  .drawer-link {
+    display: inline-block;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--node-light);
+    border: 1.2px solid var(--sage-entry);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 10.8px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--ease);
+  }
+  .drawer-link:hover { background: var(--plate); border-color: var(--terra); }
+
+  @media (max-width: 1120px) {
+    .topbar { flex-wrap: wrap; }
+    .shell { grid-template-columns: 1fr; }
+    .canvas-col { position: static; }
+    .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-brand">
+    <a class="tb-home" href="../../index.html">← 总览</a>
+    <span class="tb-pill">AutoModel · Axolotl</span>
+    <h1>Sequence Packing 对照</h1>
+  </div>
+  <nav class="tb-tabs" id="view-tabs" aria-label="视图切换">
+    <button class="tab-btn active" data-view="pipeline">双泳道剧场</button>
+    <button class="tab-btn" data-view="layout">张量与双边界</button>
+    <button class="tab-btn" data-view="algo">装箱与隔离</button>
+    <button class="tab-btn" data-view="fault">正确性沙盒</button>
+  </nav>
+  <div class="tb-actions">
+    <button class="switch-btn bad" id="btn-bad" title="在同画布标出真实失败与退化模式">坏状态对照</button>
+    <button class="switch-btn mute" id="btn-mute" title="隐藏解释文本，检验纯视觉可读性">静音测试</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="canvas-col" aria-label="固定可视化画布">
+    <div class="canvas-head">
+      <div class="l0-headline" id="canvas-l0">两套框架在装箱层与边界持有者上完全分叉</div>
+      <div class="canvas-meta" id="canvas-badges"></div>
+    </div>
+    <div class="svg-stage" id="canvas-stage"></div>
+    <div id="canvas-extra"></div>
+    <div class="legend-bar">
+      <span class="lg"><i class="sw" style="background:#829C84"></i>入口/数据</span>
+      <span class="lg"><i class="sw" style="background:#768C98"></i>Collator/形态</span>
+      <span class="lg"><i class="sw" style="background:#778F7A"></i>THD/边界/Loss</span>
+      <span class="lg"><i class="sw" style="background:#B5765C"></i>核心装箱/隔离</span>
+      <span class="lg"><i class="sw dash"></i>替代/兼容路</span>
+      <span class="lg"><i class="sw" style="background:#91381E"></i>故障/越界</span>
+      <span class="lg mute-hide" style="margin-left:auto">悬停代码联亮节点 · 点击节点开抽屉</span>
+    </div>
+  </section>
+
+  <aside class="rail-col" id="rail-col" aria-label="交互控制轨"></aside>
+</main>
+
+<div class="summary-wrap mute-hide">
+  <div class="summary-accent" aria-hidden="true"></div>
+  <div class="summary-bar" id="summary-bar">结论：AutoModel 将 pack 物化进 Dataset 并输出 cu_seqlens；Axolotl 留在 BatchSampler 装箱并主走 position_ids 重置。</div>
+</div>
+
+<div id="tooltip" role="tooltip"></div>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="详情抽屉">
+  <div class="drawer-head">
+    <h3 id="drawer-title">节点详情</h3>
+    <button class="mini-btn" id="drawer-close">关闭</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script>
+(() => {
+  "use strict";
+
+  const URLS = {
+    amPack: "https://github.com/NVIDIA-NeMo/Automodel/blob/cdd19fc5fbf78cb4058b98dc455e2d7ee9af38e6/nemo_automodel/components/datasets/llm/packed_sequence.py#L268-L393",
+    amPad: "https://github.com/NVIDIA-NeMo/Automodel/blob/cdd19fc5fbf78cb4058b98dc455e2d7ee9af38e6/nemo_automodel/components/datasets/llm/packed_sequence.py#L103-L265",
+    amCol: "https://github.com/NVIDIA-NeMo/Automodel/blob/cdd19fc5fbf78cb4058b98dc455e2d7ee9af38e6/nemo_automodel/components/datasets/utils.py#L279-L399",
+    amThd: "https://github.com/NVIDIA-NeMo/Automodel/blob/cdd19fc5fbf78cb4058b98dc455e2d7ee9af38e6/nemo_automodel/components/distributed/thd_utils.py#L85-L283",
+    amCp: "https://github.com/NVIDIA-NeMo/Automodel/blob/cdd19fc5fbf78cb4058b98dc455e2d7ee9af38e6/nemo_automodel/components/distributed/context_parallel/utils.py#L675-L875",
+    amLoader: "https://github.com/NVIDIA-NeMo/Automodel/blob/cdd19fc5fbf78cb4058b98dc455e2d7ee9af38e6/nemo_automodel/components/datasets/loader.py#L192-L267",
+    amNeat: "https://github.com/NVIDIA-NeMo/Automodel/blob/cdd19fc5fbf78cb4058b98dc455e2d7ee9af38e6/nemo_automodel/components/datasets/llm/neat_packing.py#L38-L241",
+    amLoss: "https://github.com/NVIDIA-NeMo/Automodel/blob/cdd19fc5fbf78cb4058b98dc455e2d7ee9af38e6/nemo_automodel/components/loss/masked_ce.py#L21-L89",
+    axPrep: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/trainer.py#L92-L128",
+    axAlgo: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/samplers/multipack.py#L24-L241",
+    axSamp: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/samplers/multipack.py#L310-L473",
+    axFetch: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/monkeypatch/data/batch_dataset_fetcher.py#L12-L96",
+    axCol: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/collators/batching.py#L128-L196",
+    axCausalA: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/core/builders/causal.py#L270-L300",
+    axCausalB: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/core/builders/causal.py#L520-L533",
+    axBaseA: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/core/trainers/base.py#L141-L180",
+    axBaseB: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/core/trainers/base.py#L316-L346",
+    axUnpad: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/monkeypatch/utils.py#L12-L57",
+    axPatch: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/monkeypatch/multipack.py#L71-L95",
+    axEnums: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/schemas/enums.py#L134-L146",
+    axValWarn: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/schemas/validation.py#L186-L203",
+    axValCp: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/src/axolotl/utils/schemas/validation.py#L1634-L1663",
+    axTestShape: "https://github.com/axolotl-ai-cloud/axolotl/blob/c8440999d34f0b4a2c4f4383f4fd84067c9aba44/tests/test_packed_dataset.py#L35-L106",
+  };
+
+  const PIPELINE_NODES = [
+    { id: "am_loader", lane: "AutoModel", status: "当前主路径", x: 24, y: 46, w: 138, h: 54, kind: "entry", label: "ThdPackingConfig", micro: "shuffle→pack", url: URLS.amLoader, file: "datasets/loader.py#L192-L267", detail: "先按 seed 打乱 dataset，再调 pack_dataset 物化 packed Dataset，最后用 StatefulDistributedSampler 按 DP rank 分片。未传 drop_long_samples，默认静默跳过超长样本。" },
+    { id: "am_pack", lane: "AutoModel", status: "当前主路径", x: 194, y: 46, w: 156, h: 54, kind: "terra", label: "pack_dataset()", micro: "O(n) + 2*cp 补齐", url: URLS.amPack, file: "packed_sequence.py#L268-L393", detail: "单遍顺序缓冲装箱，不排序。cp_size>1 时先将每条样本补到 2*cp_size 倍数；溢出按 previous_sample_boundary 切出整 pack，_pad_pack 补尾 pad 并累加到末项 seq_lens_padded。", drillView: "layout", drillLabel: "查看张量与双边界" },
+    { id: "am_col", lane: "AutoModel", status: "当前主路径", x: 382, y: 46, w: 152, h: 54, kind: "slate", label: "thd_collater", micro: "stack[B,S] · -1000", url: URLS.amCol, file: "datasets/utils.py#L279-L399", detail: "保留 batch 维 [B,S] 以支持 PP 切 microbatch；变长 seq_lens/seq_lens_padded 用哨兵 -1000 补成矩形，标记 qkv_format='thd'，不生成 attention_mask。" },
+    { id: "am_thd", lane: "AutoModel", status: "当前主路径", x: 566, y: 46, w: 146, h: 54, kind: "sage", label: "process_input_for_thd", micro: "cu_seqlens 双边界", url: URLS.amThd, file: "thd_utils.py#L85-L283", detail: "分别由 seq_lens 与 seq_lens_padded 计算 cu_seqlens 和 cu_seqlens_padded。cp=1 仅尾部 pad 时吸收进 cu_seqlens[-1] 并省略 padded 数组；padding_mask 优先按布局推导。", drillView: "layout", drillLabel: "核对双边界实测值" },
+    { id: "am_cp", lane: "AutoModel", status: "当前主路径", x: 742, y: 46, w: 116, h: 54, kind: "terra", label: "make_cp_batch", micro: "TE zigzag 切分", url: URLS.amCp, file: "context_parallel/utils.py#L675-L875", detail: "调用 tex.thd_get_partitioned_indices 按 filtered_cu_seqlens_padded 给各 CP rank 取首尾对称段；输出仍传整包 cu_seqlens_padded + cp_size/cp_rank 给 TE。" },
+    { id: "am_neat", lane: "AutoModel", status: "替代路径", x: 194, y: 154, w: 178, h: 52, kind: "lavender", label: "NeatPackingConfig", micro: "min-heap · 弃 CP", url: URLS.amNeat, file: "neat_packing.py#L38-L241", detail: "替代策略：按长度降序用最小堆执行 greedy_knapsack，装箱率更高；显式丢弃 cp_size 与 supports_seq_lens，collator 返回编号 mask 或 4D block mask。", drillView: "algo", drillLabel: "对比装箱效率" },
+    { id: "am_loss", lane: "AutoModel", status: "当前主路径", x: 566, y: 154, w: 292, h: 52, kind: "sage", label: "MaskedCrossEntropy", micro: "ignore=-100 · PP 传 cu_seqlens", url: URLS.amLoss, file: "loss/masked_ce.py#L21-L89", detail: "pack 尾 pad、CP 补齐与 loss_mask==0 都在打包前写为 labels=-100；MaskedCrossEntropy 默认 ignore_index=-100。PP+THD 额外传 cu_seqlens 作边界 fallback。", drillView: "algo", drillLabel: "检查 Loss 与隔离矩阵" },
+
+    { id: "ax_prep", lane: "Axolotl", status: "当前主路径", x: 24, y: 290, w: 138, h: 54, kind: "entry", label: "add_position_ids", micro: "length + pos=0..L-1", url: URLS.axPrep, file: "utils/trainer.py#L92-L128", detail: "保持单样本 Dataset 行结构，只补充 length 与每条独立的 position_ids=range(L)，并过滤 labels 全为 -100 的无监督样本。" },
+    { id: "ax_samp", lane: "Axolotl", status: "当前主路径", x: 194, y: 290, w: 156, h: 54, kind: "terra", label: "MultipackSampler", micro: "first-fit · 跨rank截断", url: URLS.axSamp, file: "samplers/multipack.py#L310-L473", detail: "输出嵌套索引 [[i0,i1],[i2]]。实际走输入顺序 first-fit（非 FFD，ffd_check 未调用）；set_epoch 清缓存支持重排；__len__ 跨 rank 取最短 batch 数截断。", drillView: "algo", drillLabel: "验证 First-Fit vs FFD" },
+    { id: "ax_fetch", lane: "Axolotl", status: "全局 Patch", x: 382, y: 290, w: 152, h: 54, kind: "slate", label: "_MapDatasetFetcher", micro: "全局 patch 嵌套索引", url: URLS.axFetch, file: "batch_dataset_fetcher.py#L12-L96", detail: "进程级替换 PyTorch DataLoader 私有 fetcher，遇嵌套列表逐 bin 调 dataset.__getitems__。训练结束不会自动调用 remove_multipack_dataloader_patch。" },
+    { id: "ax_col", lane: "Axolotl", status: "当前主路径", x: 566, y: 290, w: 146, h: 54, kind: "sage", label: "V2 Collator", micro: "concat · 删 mask", url: URLS.axCol, file: "collators/batching.py#L128-L196", detail: "把 bin 内样本拼接，有 mask 时按样本序号编 1,2,3...；但支持 packing 的 backend 会先删 dataset 的 attention_mask 列，保留重置的 position_ids。", drillView: "layout", drillLabel: "查看编号 Mask 与 Shape" },
+    { id: "ax_attn", lane: "Axolotl", status: "当前主路径", x: 742, y: 290, w: 116, h: 54, kind: "terra", label: "HF 原生检测", micro: "pos_diff != 1", url: URLS.axPatch, file: "monkeypatch/multipack.py#L71-L95", detail: "in-tree HF 模型通过 find_packed_sequence_indices 检测 position_ids 差分 != 1 自动切段，不再依赖 _get_unpad_data 覆盖（2D mask 会先转 bool）。", drillView: "algo", drillLabel: "打开注意力隔离矩阵" },
+    { id: "ax_shape", lane: "Axolotl", status: "当前主路径", x: 194, y: 398, w: 340, h: 52, kind: "slate", label: "Batch Shape 分叉", micro: "[1, mbs*S] vs [mbs, S] · CP限mbs=1", url: URLS.axBaseA, file: "trainers/base.py#L141-L180", detail: "multipack_real_batches 默认取 not attn_supports_packing：Flash 类为 False，mbs=8,S=1024 得 (1,8192)；True 时保 (8,1024)。CP+packing 硬要求 mbs=1。注：max_packed_sequence_len 已废弃（设真值抛 DeprecationWarning），容量由 sequence_len、mbs 与 real_batches 共同决定。", drillView: "layout", drillLabel: "切换实测 Batch Shape" },
+    { id: "ax_unpad", lane: "Axolotl", status: "兼容路径", x: 566, y: 398, w: 146, h: 52, kind: "lavender", label: "get_unpad_data", micro: "仅 remote code", url: URLS.axUnpad, file: "monkeypatch/utils.py#L12-L57", detail: "仅 has_remote_code=True 时注入。用相邻编号跳变 + seg_start[:,0]=True 切段，避免编号求和出错或跨行合并。", drillView: "layout", drillLabel: "运行 get_unpad_data 追踪" },
+    { id: "ax_loss", lane: "Axolotl", status: "当前主路径", x: 742, y: 398, w: 116, h: 52, kind: "sage", label: "CausalLM Loss", micro: "labels=-100", url: URLS.axBaseB, file: "trainers/base.py#L316-L346", detail: "无专用 cu_seqlens loss 函数；依赖数据准备与 collator 将忽略位写为 -100，照常走模型 causal LM loss。include_tkps 仅做吞吐统计。" },
+  ];
+
+  const EXTRA_NODES = {
+    ly_ids: { label: "input_ids 槽位流", lane: "View 2 · 张量排布", status: "实测 CPU 几何", micro: "token_id + pad=0", url: URLS.amPack, file: "packed_sequence.py#L268-L393", detail: "AutoModel cp=1 时 pad 只出现在 pack 尾；cp=2 时每条样本先补齐到 2*cp_size=4 倍数，0 同时代表 CP pad 与 pack 尾 pad。" },
+    ly_pos: { label: "position_ids 重置轨", lane: "View 2 · 边界信号", status: "实测 CPU 几何", micro: "每条从 0 重置", url: URLS.axCol, file: "collators/batching.py#L128-L196", detail: "AutoModel 样本开头归 0，CP/尾部 pad 续增（如 Pack 2 走到 9）。Axolotl 默认保留拼后重置；若开 squash_position_ids=True 会重写成 0..N-1 破坏隔离。" },
+    ly_lbl: { label: "labels & Loss 分母", lane: "View 2 · Loss 边界", status: "实测 CPU 几何", micro: "ignore_index=-100", url: URLS.amLoss, file: "loss/masked_ce.py#L21-L89", detail: "所有 CP 补齐、pack 尾补齐及 loss_mask==0 位置均写成 -100，保证交叉熵分母 num_label_tokens 只统计真实监督 token。" },
+    ly_cu: { label: "双边界与 padding_mask", lane: "View 2 · THD/Unpad", status: "实测 CPU 几何", micro: "cu_seqlens vs padded", url: URLS.amThd, file: "thd_utils.py#L85-L283", detail: "AutoModel cp=1 将尾部 1 pad 吸收进 cu_seqlens[-1]=10 并省略 cu_seqlens_padded；cp=2 同时输出 [0,3,8,10,16] 与 [0,4,12,16,24]。Axolotl unpad 输出 [0,3,5,9]。" },
+    ly_cp: { label: "Zigzag CP 分片 / Batch Shape", lane: "View 2 · 并行映射", status: "源码级路径 · GPU 端到端未实测", micro: "thd_get_partitioned_indices", url: URLS.amCp, file: "context_parallel/utils.py#L675-L875", detail: "AutoModel cp=2 对每段 padded 序列切 2*cp=4 份，Rank 0 拿首尾对称块，Rank 1 拿中间块（GPU 端到端 TE/CP/PP 未实测）。Axolotl Flash 类默认合并为 (1, mbs*S)；max_packed_sequence_len 已废弃并触发 DeprecationWarning。" },
+    al_ff: { label: "Axolotl pack_group (First-Fit)", lane: "View 3 · 装箱对照", status: "实测 CPU 行为", micro: "不排序 · 按输入顺序", url: URLS.axAlgo, file: "samplers/multipack.py#L24-L241", detail: "docstring 虽写 First-Fit Decreasing，但源码不排序；对 [1,4,8,8] 容量 12 需 3 个 bin（58.3%）。同文件 ffd_check 从未被调用。" },
+    al_ffd: { label: "排序 FFD / AutoModel NEAT", lane: "View 3 · 装箱对照", status: "NEAT 已实现 / FFD 未调用", micro: "降序 + min-heap", url: URLS.amNeat, file: "neat_packing.py#L38-L241", detail: "按长度降序装入最不满 bin（NEAT greedy_knapsack），对 [1,4,8,8] 仅需 2 个 bin（87.5%），但 NEAT 显式放弃 CP 与 THD 链路。" },
+    al_attn: { label: "Attention 隔离矩阵", lane: "View 3 · 契约 2", status: "机制验证", micro: "causal vs block-causal", url: URLS.axPatch, file: "monkeypatch/multipack.py#L71-L95", detail: "标准 causal mask 仅遮未来，允许 B0 看到 A 全部过去（对 [3,4,2]+1pad 须屏蔽 36/55=65.5%，含跨样本 26 对 + pad 行 10 对）；必须靠 cu_seqlens 或 pos_diff!=1 切为块对角。" },
+    al_loss: { label: "Loss 拼接边界审计", lane: "View 3 · 契约 3", status: "源码核对", micro: "labels=-100 + PP fallback", url: URLS.amLoss, file: "loss/masked_ce.py#L21-L89", detail: "两侧主路径依赖 labels=-100 屏蔽 pad 与 prompt；AutoModel 在 PP+THD 下额外向 loss 传入 cu_seqlens 作为跨序列边界遮罩 fallback。" },
+  };
+
+  const STEPS = [
+    {
+      id: "s0", title: "三份契约：排布、隔离与 Loss", sym: "Dataset 物化 vs BatchSampler",
+      active: ["am_loader", "ax_prep"], context: ["am_pack", "ax_samp"], edges: ["e-am-lp", "e-ax-ps"],
+      snippet: "contract", hl: [2, 6], badNote: "只拼 input_ids 会跨样本泄漏",
+      summary: "结论：两套框架的根本分叉不在装箱公式，而在边界元数据由 Dataset 物化还是由 BatchSampler 动态生成。",
+    },
+    {
+      id: "s1", title: "AutoModel 顺序装箱 + 2*cp 补齐", sym: "pack_dataset() + _pad_pack()",
+      active: ["am_loader", "am_pack"], context: ["am_col", "am_neat"], edges: ["e-am-lp"],
+      snippet: "am_pack", hl: [2, 4, 8], badNote: "默认 drop_long_samples=True 静默丢样本",
+      summary: "结论：pack_dataset 单遍 O(n) 装箱，cp>1 先补 2*cp 倍数，seq_lens 始终保留真实长度。",
+    },
+    {
+      id: "s2", title: "THD Collator 保 [B,S] 与 -1000", sym: "packed_sequence_thd_collater",
+      active: ["am_pack", "am_col"], context: ["am_thd"], edges: ["e-am-pc"],
+      snippet: "am_col", hl: [2, 5, 7], badNote: "collator 不造 4D mask，依赖下游 THD",
+      summary: "结论：THD collator 用 stack 保留 batch 维以兼容 PP，用哨兵 -1000 对齐变长 seq_lens。",
+    },
+    {
+      id: "s3", title: "双边界分离：cu_seqlens 与 padded", sym: "process_input_for_thd()",
+      active: ["am_col", "am_thd", "am_loss"], context: ["am_cp"], edges: ["e-am-ct", "e-am-tl"],
+      snippet: "am_thd", hl: [2, 5, 8], badNote: "cp>1 若丢 padded 会抹掉 CP 补位",
+      summary: "结论：cp=1 将尾 pad 吸收进 cu_seqlens[-1] 走快路径；cp>1 双数组并存且 padding_mask 按布局推导。",
+    },
+    {
+      id: "s4", title: "Zigzag CP 分片与 NEAT 替代路", sym: "make_cp_batch_for_te / neat",
+      active: ["am_thd", "am_cp", "am_neat"], context: ["am_loader", "am_loss"], edges: ["e-am-tc", "e-am-ln", "e-am-cl"],
+      snippet: "am_cp", hl: [2, 5, 8], badNote: "NEAT 显式丢弃 cp_size，不走 THD",
+      summary: "结论：AutoModel 将 CP 切分原生耦合进 THD；若追求装箱率可换 NEAT min-heap，但须放弃 CP。",
+    },
+    {
+      id: "s5", title: "Axolotl Sampler：顺序 First-Fit", sym: "MultipackBatchSampler",
+      active: ["ax_prep", "ax_samp", "ax_shape"], context: ["ax_fetch"], edges: ["e-ax-ps", "e-ax-ss"],
+      snippet: "ax_samp", hl: [2, 5, 8], badNote: "pack_group 未排序，非 docstring 所称 FFD",
+      summary: "结论：Axolotl 保持单样本 Dataset 并按 epoch 重排，但 pack_group 实为输入顺序 first-fit，且跨 rank 截最短步数。",
+    },
+    {
+      id: "s6", title: "Fetcher Patch 与 V2 编号拼接", sym: "_MapDatasetFetcher + V2Collator",
+      active: ["ax_samp", "ax_fetch", "ax_col"], context: ["ax_attn", "ax_unpad"], edges: ["e-ax-sf", "e-ax-fc"],
+      snippet: "ax_fetch", hl: [2, 6, 8], badNote: "全局 fetcher patch 结束后不自动撤销",
+      summary: "结论：为支持嵌套 bin 索引，Axolotl 进程级 patch DataLoader fetcher，并由 V2 collator 拼接样本。",
+    },
+    {
+      id: "s7", title: "删 mask 走 pos_diff；remote 走 unpad", sym: "patch_for_multipack / get_unpad_data",
+      active: ["ax_col", "ax_attn", "ax_unpad", "ax_loss"], context: ["ax_shape"], edges: ["e-ax-ca", "e-ax-cu", "e-ax-al", "e-ax-ul"],
+      snippet: "ax_attn", hl: [2, 5, 8], badNote: "无 packing backend 仅打 warning 不拦截",
+      summary: "结论：in-tree HF 模型删 mask 后靠 position_ids 差分!=1 隔离；_get_unpad_data 仅服务 remote code。",
+    },
+  ];
+
+  const SNIPPETS = {
+    contract: {
+      links: [
+        { label: "loader.py#L192-L267", url: URLS.amLoader },
+        { label: "trainer.py#L92-L128", url: URLS.axPrep },
+      ],
+      lines: [
+        { code: "# [AutoModel loader.py#L219-L230]", nodes: ["am_loader"] },
+        { code: "dataset = pack_dataset(dataset, cp_size=cp)", nodes: ["am_loader", "am_pack"] },
+        { code: "return dataset, packed_sequence_thd_collater", nodes: ["am_loader", "am_col"] },
+        { code: "# [Axolotl trainer.py#L92-L128]", nodes: ["ax_prep"] },
+        { code: "sample['position_ids'] = list(range(seq_len))", nodes: ["ax_prep"] },
+        { code: "sample['length'] = seq_len  # 单样本行不变", nodes: ["ax_prep", "ax_samp"] },
+      ],
+    },
+    am_pack: {
+      links: [
+        { label: "packed_sequence.py#L268-L393", url: URLS.amPack },
+        { label: "packed_sequence.py#L103-L265", url: URLS.amPad },
+      ],
+      lines: [
+        { code: "# [packed_sequence.py#L334-L367]", nodes: ["am_pack"] },
+        { code: "if cp_size > 1:  # d = 2 * cp_size", nodes: ["am_pack"] },
+        { code: "    cp_len = ((seq_len + d - 1) // d) * d", nodes: ["am_pack"] },
+        { code: "    labels += [-100] * (cp_len - seq_len)", nodes: ["am_pack", "am_loss"] },
+        { code: "cur['position_ids'] += range(len(input_ids))", nodes: ["am_pack"] },
+        { code: "cur['seq_lens'] += [seq_len]  # 保留原长", nodes: ["am_pack", "am_thd"] },
+        { code: "if len(cur['input_ids']) > packed_size:", nodes: ["am_pack"] },
+        { code: "    cur = _split_and_add_pack(cur, prev_bnd)", nodes: ["am_pack"] },
+      ],
+    },
+    am_col: {
+      links: [
+        { label: "datasets/utils.py#L279-L399", url: URLS.amCol },
+      ],
+      lines: [
+        { code: "# [datasets/utils.py#L385-L399]", nodes: ["am_col"] },
+        { code: "tokens = batchify(torch.stack(input_ids))", nodes: ["am_col"] },
+        { code: "labels = batchify(torch.stack(label_list))", nodes: ["am_col", "am_loss"] },
+        { code: "pos = batchify(torch.stack(position_ids))", nodes: ["am_col"] },
+        { code: "seq_lens = pad_within_micro(lens, -1000)", nodes: ["am_col", "am_thd"] },
+        { code: "padded = pad_within_micro(pad_lens, -1000)", nodes: ["am_col", "am_thd"] },
+        { code: "return {'input_ids': tokens, 'qkv_format': 'thd'}", nodes: ["am_col", "am_thd"] },
+      ],
+    },
+    am_thd: {
+      links: [
+        { label: "thd_utils.py#L85-L283", url: URLS.amThd },
+        { label: "masked_ce.py#L21-L89", url: URLS.amLoss },
+      ],
+      lines: [
+        { code: "# [thd_utils.py#L204-L248]", nodes: ["am_thd"] },
+        { code: "valid = seq_lens[seq_lens != -1000]", nodes: ["am_col", "am_thd"] },
+        { code: "cu = cat([0, cumsum(valid, dim=0)])", nodes: ["am_thd"] },
+        { code: "cu_pad = cat([0, cumsum(valid_pad, dim=0)])", nodes: ["am_thd"] },
+        { code: "if equal(cu[:-1], cu_pad[:-1]):", nodes: ["am_thd"] },
+        { code: "    cu[-1] = total_tokens  # 吸收尾部 pad", nodes: ["am_thd"] },
+        { code: "max_seqlen = (cu[1:] - cu[:-1]).max()", nodes: ["am_thd"] },
+        { code: "# [masked_ce.py] ignore_index = -100", nodes: ["am_loss"] },
+      ],
+    },
+    am_cp: {
+      links: [
+        { label: "cp/utils.py#L675-L875", url: URLS.amCp },
+        { label: "neat_packing.py#L38-L241", url: URLS.amNeat },
+      ],
+      lines: [
+        { code: "# [context_parallel/utils.py#L832-L858]", nodes: ["am_cp"] },
+        { code: "idx = tex.thd_get_partitioned_indices(", nodes: ["am_thd", "am_cp"] },
+        { code: "    cu_seqlens_padded, total, cp_size, cp_rank)", nodes: ["am_cp"] },
+        { code: "for k in ('input_ids', 'labels', 'position_ids'):", nodes: ["am_cp", "am_loss"] },
+        { code: "    batch[k] = batch[k].index_select(0, idx)", nodes: ["am_cp"] },
+        { code: "out['cu_seqlens'] = cu_seqlens_padded  # 整包", nodes: ["am_cp"] },
+        { code: "# [neat_packing.py#L52-L77] 替代策略(无CP)", nodes: ["am_neat"] },
+        { code: "fill, b = heapq.heappop(heap)  # 最不满 bin", nodes: ["am_neat"] },
+      ],
+    },
+    ax_samp: {
+      links: [
+        { label: "multipack.py#L310-L473", url: URLS.axSamp },
+        { label: "trainers/base.py#L141-L180", url: URLS.axBaseA },
+      ],
+      lines: [
+        { code: "# [samplers/multipack.py#L323-L365]", nodes: ["ax_samp"] },
+        { code: "lengths = self.lengths[indices]  # 不排序", nodes: ["ax_prep", "ax_samp"] },
+        { code: "bins = pack_parallel(lengths, batch_max_len)", nodes: ["ax_samp"] },
+        { code: "batches = chunk(bins, self.batch_size)", nodes: ["ax_samp", "ax_shape"] },
+        { code: "self._len_across_ranks = min_across_ranks()", nodes: ["ax_samp"] },
+        { code: "# [trainers/base.py#L155-L164]", nodes: ["ax_shape"] },
+        { code: "if not multipack_real_batches:", nodes: ["ax_shape"] },
+        { code: "    bsz, max_len = 1, train_bsz * seq_len", nodes: ["ax_shape"] },
+      ],
+    },
+    ax_fetch: {
+      links: [
+        { label: "fetcher.py#L12-L96", url: URLS.axFetch },
+        { label: "batching.py#L128-L196", url: URLS.axCol },
+      ],
+      lines: [
+        { code: "# [batch_dataset_fetcher.py#L18-L42]", nodes: ["ax_fetch"] },
+        { code: "if isinstance(batched_idx[0], list):", nodes: ["ax_samp", "ax_fetch"] },
+        { code: "    data = [ds.__getitems__(b) for b in idx]", nodes: ["ax_fetch"] },
+        { code: "return self.collate_fn(data)", nodes: ["ax_fetch", "ax_col"] },
+        { code: "# [collators/batching.py#L170-L196]", nodes: ["ax_col"] },
+        { code: "if k == 'attention_mask':", nodes: ["ax_col"] },
+        { code: "    arr = [(j+1)*x[k] for j,x in enumerate(fs)]", nodes: ["ax_col", "ax_unpad"] },
+        { code: "out[k] = np.concatenate(arr)", nodes: ["ax_col", "ax_attn"] },
+      ],
+    },
+    ax_attn: {
+      links: [
+        { label: "multipack.py#L71-L95", url: URLS.axPatch },
+        { label: "utils.py#L12-L57", url: URLS.axUnpad },
+      ],
+      lines: [
+        { code: "# [trainers/base.py#L325-L332]", nodes: ["ax_col"] },
+        { code: "ds = ds.remove_columns(['attention_mask'])", nodes: ["ax_col", "ax_attn"] },
+        { code: "# [monkeypatch/multipack.py#L71-L82]", nodes: ["ax_attn"] },
+        { code: "if has_remote_code: patch_remote(model_name)", nodes: ["ax_unpad"] },
+        { code: "# [monkeypatch/utils.py#L25-L57]", nodes: ["ax_unpad"] },
+        { code: "seg_start[1:] = flat[1:] != flat[:-1]", nodes: ["ax_unpad"] },
+        { code: "seg_start.view(bsz, slen)[:, 0] = True", nodes: ["ax_unpad"] },
+        { code: "cu = pad(cumsum(seqlens[id != 0]), (1, 0))", nodes: ["ax_unpad", "ax_loss"] },
+      ],
+    },
+  };
+
+  const FAULTS = [
+    { cat: "hard_error", combo: "AutoModel drop_long_samples=False 超长", target: ["am_pack"], url: URLS.amPack, reason: "显式关闭 drop_long_samples 时，单条样本 seq_len > packed_sequence_size 直接抛 ValueError。", fix: "保持默认跳过或在预 tokenize 阶段先截断/过滤超长样本。" },
+    { cat: "hard_error", combo: "AutoModel 无 seq_lens 且 pad_id == 内容", target: ["am_thd"], url: URLS.amThd, reason: "缺少 seq_lens 回退到 thd_padding_mask_from_token_ids 时，检测到 pad_token_id 作为内容出现会抛 ValueError。", fix: "走 packed_sequence_thd_collater 保留 seq_lens 按布局推导 padding_mask。" },
+    { cat: "hard_error", combo: "Axolotl CP + sample_packing + mbs > 1", target: ["ax_samp", "ax_shape"], url: URLS.axValCp, reason: "validation.py 强制要求 context_parallel_size > 1 且开 sample_packing 时 micro_batch_size 必须为 1。", fix: "设置 micro_batch_size: 1 并用 gradient_accumulation_steps 补全局批次。" },
+    { cat: "hard_error", combo: "Axolotl CP > 1 未配 FlashAttn 库", target: ["ax_attn", "ax_shape"], url: URLS.axValCp, reason: "context_parallel_size > 1 依赖 ring-flash-attn，不满足 attn_uses_flash_lib 时校验阶段直接报错。", fix: "启用 flash_attention backend 并安装配套 flash/ring 依赖。" },
+    { cat: "silent_shift", combo: "Axolotl 无去污染 attention backend", target: ["ax_attn"], url: URLS.axValWarn, reason: "check_sample_packing_without_attention 对不支持去污染的 backend 仅打 warning，样本拼接照常发生但跨样本隔离缺失。", fix: "核对 ATTN_IMPLS_SUPPORTING_PACKING 或 sdpa/eager 与 position_ids 状态。" },
+    { cat: "silent_shift", combo: "Axolotl squash_position_ids=True 毁重置", target: ["ax_col", "ax_attn"], url: URLS.axCol, reason: "V2 collator 会将整条 packed row 重写为连续 0..total-1，抹除样本开头重置为 0 的边界信号。", fix: "保持 squash_position_ids=False（默认），仅在显式需要连续位置的后端开启。" },
+    { cat: "silent_shift", combo: "AutoModel 混用 cu_seqlens_padded 当真界", target: ["am_thd", "am_cp"], url: URLS.amThd, reason: "cp_size>1 时用 cu_seqlens_padded 做真实边界会抹除 CP 补齐槽位与真实长度差异，影响 padding_mask 与 PP fallback。", fix: "真实长度查 cu_seqlens，CP 分区与 TE pad_between_seqs 查 cu_seqlens_padded。" },
+    { cat: "silent_shift", combo: "AutoModel 默认静默丢弃超长样本", target: ["am_loader", "am_pack"], url: URLS.amLoader, reason: "ThdPackingConfig.build 未传递 drop_long_samples，沿用默认 True；若全部超长才抛 No packs were produced。", fix: "装箱前统计长度分布，或按需显式设置 packed_sequence_size。" },
+    { cat: "silent_shift", combo: "Axolotl 多 rank 截断最短 batch 数", target: ["ax_samp"], url: URLS.axSamp, reason: "MultipackBatchSampler.__len__ 通过 gather_len_batches 取全局最小值，多出的本地 bins 被静默截掉。", fix: "理解 epoch 级步数以最短 rank 为准；必要时调整 group_size 或种子。" },
+    { cat: "blind_spot", combo: "Axolotl pack_group 非 FFD / 进程截 4", target: ["ax_samp"], url: URLS.axAlgo, reason: "pack_group 注释误写 FFD，实际按输入顺序 first-fit，ffd_check 从未调用；trainer 主路径进程数上限为 4。", fix: "不要把 docstring 当实测行为；需要高填充率须离线评估或排序重排。" },
+    { cat: "blind_spot", combo: "Axolotl in-tree 模型不走 _get_unpad_data", target: ["ax_col", "ax_unpad"], url: URLS.axPatch, reason: "in-tree HF 模型会把 2D mask 转成 bool 并直接用 position_ids 切段，patch_for_multipack 仅在 has_remote_code 时改写。", fix: "排查隔离问题先检查 dataset 是否保留 position_ids，而非假定必走编号 mask。" },
+    { cat: "blind_spot", combo: "Axolotl Fetcher 全局 patch 不自动卸载", target: ["ax_fetch"], url: URLS.axFetch, reason: "apply_multipack_dataloader_patch 替换 PyTorch 私有 _MapDatasetFetcher，训练结束后主路径不自动还原。", fix: "同进程内再跑非 packed DataLoader 前手动调用 remove_multipack_dataloader_patch()。" },
+  ];
+
+  // --- Pure domain calculations (exported on globalThis.__VISUAL_MODEL__) ---
+
+  function simulateAutoModelPack(lengths, packedSize, cpSize) {
+    const cp = Math.max(1, Number(cpSize) || 1);
+    const cap = Math.max(4, Number(packedSize) || 10);
+    const cpDiv = cp > 1 ? 2 * cp : 1;
+    const packs = [];
+    let dropped = 0;
+    let nextTok = 1;
+
+    let cur = { input_ids: [], labels: [], position_ids: [], seq_lens: [] };
+    let prevBoundary = 0;
+
+    function padPack(packObj) {
+      const nPad = cap - packObj.input_ids.length;
+      const input_ids = packObj.input_ids.concat(Array(nPad).fill(0));
+      const labels = packObj.labels.concat(Array(nPad).fill(-100));
+      const lastPos = packObj.position_ids.length ? packObj.position_ids[packObj.position_ids.length - 1] : -1;
+      const tailPos = Array.from({ length: nPad }, (_, k) => Math.min(cap - 1, lastPos + 1 + k));
+      const position_ids = packObj.position_ids.concat(tailPos);
+      const seq_lens = packObj.seq_lens.slice();
+      const seq_lens_padded = seq_lens.map((L) => (cp > 1 ? Math.ceil(L / cpDiv) * cpDiv : L));
+      if (seq_lens_padded.length > 0 && nPad > 0) {
+        seq_lens_padded[seq_lens_padded.length - 1] += nPad;
+      }
+      return { input_ids, labels, position_ids, seq_lens, seq_lens_padded };
+    }
+
+    for (const seqLen of lengths) {
+      const cpPaddedLen = cp > 1 ? Math.ceil(seqLen / cpDiv) * cpDiv : seqLen;
+      if (cpPaddedLen > cap) {
+        dropped += 1;
+        nextTok += seqLen;
+        continue;
+      }
+      const cpPad = cpPaddedLen - seqLen;
+      const ids = [];
+      const lbls = [];
+      for (let i = 0; i < seqLen; i++) {
+        ids.push(nextTok);
+        lbls.push(nextTok);
+        nextTok += 1;
+      }
+      for (let i = 0; i < cpPad; i++) {
+        ids.push(0);
+        lbls.push(-100);
+      }
+      const pos = Array.from({ length: cpPaddedLen }, (_, i) => i % cap);
+
+      cur.input_ids.push(...ids);
+      cur.labels.push(...lbls);
+      cur.position_ids.push(...pos);
+      cur.seq_lens.push(seqLen);
+
+      if (cur.input_ids.length > cap) {
+        const fin = {
+          input_ids: cur.input_ids.slice(0, prevBoundary),
+          labels: cur.labels.slice(0, prevBoundary),
+          position_ids: cur.position_ids.slice(0, prevBoundary),
+          seq_lens: cur.seq_lens.slice(0, -1),
+        };
+        if (fin.input_ids.length > 0) packs.push(padPack(fin));
+        cur = {
+          input_ids: cur.input_ids.slice(prevBoundary),
+          labels: cur.labels.slice(prevBoundary),
+          position_ids: cur.position_ids.slice(prevBoundary),
+          seq_lens: cur.seq_lens.slice(-1),
+        };
+      }
+      prevBoundary = cur.input_ids.length;
+    }
+    if (cur.input_ids.length > 0) packs.push(padPack(cur));
+
+    function buildThd(packList) {
+      const flatIds = [];
+      const flatLabels = [];
+      const flatPos = [];
+      const realLens = [];
+      const paddedLens = [];
+      for (const p of packList) {
+        flatIds.push(...p.input_ids);
+        flatLabels.push(...p.labels);
+        flatPos.push(...p.position_ids);
+        realLens.push(...p.seq_lens);
+        paddedLens.push(...p.seq_lens_padded);
+      }
+      const totalTokens = flatIds.length;
+      const cuRaw = [0];
+      const cuPadRaw = [0];
+      for (const L of realLens) cuRaw.push(cuRaw[cuRaw.length - 1] + L);
+      for (const L of paddedLens) cuPadRaw.push(cuPadRaw[cuPadRaw.length - 1] + L);
+
+      const paddingMask = Array(totalTokens).fill(true);
+      let cursor = 0;
+      for (let i = 0; i < realLens.length; i++) {
+        for (let k = 0; k < realLens[i] && cursor + k < totalTokens; k++) {
+          paddingMask[cursor + k] = false;
+        }
+        cursor += paddedLens[i];
+      }
+
+      let cuSeqlens = cuRaw.slice();
+      let emitsCuSeqlensPadded = true;
+      const prefixSame = cuRaw.length === cuPadRaw.length && cuRaw.length > 1 &&
+        cuRaw.slice(0, -1).every((v, idx) => v === cuPadRaw[idx]);
+      if (prefixSame) {
+        if (cuSeqlens[cuSeqlens.length - 1] < totalTokens) {
+          cuSeqlens[cuSeqlens.length - 1] = totalTokens;
+        }
+        emitsCuSeqlensPadded = false;
+      }
+
+      let maxSeqlen = 0;
+      for (let i = 1; i < cuSeqlens.length; i++) {
+        maxSeqlen = Math.max(maxSeqlen, cuSeqlens[i] - cuSeqlens[i - 1]);
+      }
+      let teCpMaxSeqlen = 0;
+      for (let i = 1; i < cuPadRaw.length; i++) {
+        teCpMaxSeqlen = Math.max(teCpMaxSeqlen, cuPadRaw[i] - cuPadRaw[i - 1]);
+      }
+
+      const cpRankIndices = [];
+      if (cp > 1) {
+        for (let r = 0; r < cp; r++) {
+          const idxs = [];
+          for (let i = 0; i < cuPadRaw.length - 1; i++) {
+            const s = cuPadRaw[i], e = cuPadRaw[i + 1];
+            const chunk = Math.floor((e - s) / (2 * cp));
+            for (let k = 0; k < chunk; k++) idxs.push(s + r * chunk + k);
+            for (let k = 0; k < chunk; k++) idxs.push(e - (r + 1) * chunk + k);
+          }
+          cpRankIndices.push(idxs);
+        }
+      }
+
+      return {
+        totalTokens,
+        flatIds,
+        flatLabels,
+        flatPos,
+        realLens,
+        paddedLens,
+        cuSeqlens,
+        cuSeqlensPadded: cuPadRaw,
+        emitsCuSeqlensPadded,
+        maxSeqlen,
+        teCpMaxSeqlen,
+        paddingMask,
+        cpRankIndices,
+      };
+    }
+
+    const thdFirst = packs.length ? buildThd([packs[0]]) : null;
+    const thdAll = buildThd(packs);
+    return { packs, dropped, cpSize: cp, packedSize: cap, thdFirst, thdAll };
+  }
+
+  function computeAxolotlUnpad(mask2d) {
+    const bsz = mask2d.length;
+    const slen = bsz ? mask2d[0].length : 0;
+    const flat = [];
+    for (let r = 0; r < bsz; r++) {
+      for (let c = 0; c < slen; c++) flat.push(mask2d[r][c]);
+    }
+    const segStart = Array(flat.length).fill(false);
+    for (let i = 0; i < flat.length; i++) {
+      if (i === 0 || flat[i] !== flat[i - 1] || i % slen === 0) segStart[i] = true;
+    }
+    const starts = [];
+    for (let i = 0; i < flat.length; i++) if (segStart[i]) starts.push(i);
+    const seqlens = [];
+    for (let k = 0; k < starts.length; k++) {
+      const s = starts[k];
+      const e = k + 1 < starts.length ? starts[k + 1] : flat.length;
+      if (flat[s] !== 0) seqlens.push(e - s);
+    }
+    const cuSeqlens = [0];
+    for (const L of seqlens) cuSeqlens.push(cuSeqlens[cuSeqlens.length - 1] + L);
+    const indices = [];
+    for (let i = 0; i < flat.length; i++) if (flat[i] !== 0) indices.push(i);
+    const maxSeqlen = seqlens.length ? Math.max(...seqlens) : 0;
+    const naiveSumBug = flat.reduce((a, b) => a + b, 0);
+    return { seqlens, cuSeqlens, maxSeqlen, indices, naiveSumBug };
+  }
+
+  function computeAxolotlBatchShape(microBatchSize, seqLen, realBatches) {
+    return realBatches ? [microBatchSize, seqLen] : [1, microBatchSize * seqLen];
+  }
+
+  function packFirstFit(lengths, capacity, binSize) {
+    const cap = Math.max(1, capacity);
+    const maxItems = binSize || cap;
+    const bins = [];
+    const rem = [];
+    for (let i = 0; i < lengths.length; i++) {
+      const L = lengths[i];
+      if (L > cap) continue;
+      let placed = false;
+      for (let b = 0; b < bins.length; b++) {
+        if (rem[b] >= L && bins[b].length < maxItems) {
+          bins[b].push(i);
+          rem[b] -= L;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        bins.push([i]);
+        rem.push(cap - L);
+      }
+    }
+    const used = bins.reduce((acc, b) => acc + b.reduce((s, idx) => s + lengths[idx], 0), 0);
+    const slots = bins.length * cap;
+    return { bins, used, slots, efficiency: slots ? used / slots : 0 };
+  }
+
+  function packFFD(lengths, capacity, binSize) {
+    const order = lengths.map((L, i) => ({ L, i })).sort((a, b) => b.L - a.L || a.i - b.i);
+    const sortedLens = order.map((o) => o.L);
+    const res = packFirstFit(sortedLens, capacity, binSize);
+    const origBins = res.bins.map((b) => b.map((pos) => order[pos].i));
+    return { bins: origBins, used: res.used, slots: res.slots, efficiency: res.efficiency };
+  }
+
+  function packNeatKnapsack(lengths, capacity) {
+    const cap = Math.max(1, capacity);
+    const order = lengths.map((L, i) => ({ L, i })).sort((a, b) => b.L - a.L || a.i - b.i);
+    const bins = [];
+    const fills = [];
+    for (const item of order) {
+      if (item.L > cap) continue;
+      let minIdx = -1;
+      let minFill = Infinity;
+      for (let b = 0; b < bins.length; b++) {
+        if (fills[b] < minFill) {
+          minFill = fills[b];
+          minIdx = b;
+        }
+      }
+      if (minIdx !== -1 && fills[minIdx] + item.L <= cap) {
+        bins[minIdx].push(item.i);
+        fills[minIdx] += item.L;
+      } else {
+        bins.push([item.i]);
+        fills.push(item.L);
+      }
+    }
+    const used = fills.reduce((a, b) => a + b, 0);
+    const slots = bins.length * cap;
+    return { bins, used, slots, efficiency: slots ? used / slots : 0 };
+  }
+
+  function packGreedySeq(lengths, capacity) {
+    const cap = Math.max(1, capacity);
+    const bins = [];
+    let cur = [];
+    let curLen = 0;
+    for (let i = 0; i < lengths.length; i++) {
+      const L = lengths[i];
+      if (L > cap) continue;
+      if (curLen + L > cap && cur.length > 0) {
+        bins.push(cur);
+        cur = [i];
+        curLen = L;
+      } else {
+        cur.push(i);
+        curLen += L;
+      }
+    }
+    if (cur.length > 0) bins.push(cur);
+    const used = bins.reduce((acc, b) => acc + b.reduce((s, idx) => s + lengths[idx], 0), 0);
+    const slots = bins.length * cap;
+    return { bins, used, slots, efficiency: slots ? used / slots : 0 };
+  }
+
+  const ALGO_DATASETS = {
+    order_sensitive: { name: "实测顺序敏感", tag: "实测 CPU", lengths: [1, 4, 8, 8], defaultCap: 12, binSize: 4 },
+    baseline_24:     { name: "实测基线",     tag: "实测 CPU", lengths: [10, 12, 8, 6], defaultCap: 24, binSize: 3 },
+    synth_sft:       { name: "短长混排",     tag: "示意数据", lengths: [2, 3, 7, 2, 8, 3, 6, 4], defaultCap: 12, binSize: 6 },
+  };
+  const CAP_SLIDER_MIN = Math.min(...Object.values(ALGO_DATASETS).map((d) => Math.max(...d.lengths)));
+  const CAP_SLIDER_MAX = 24;
+
+  function computeBinLayout(binCount, y0 = 64, cardY = 14, minCardH = 178) {
+    const n = Math.max(1, binCount);
+    const gapY = n > 4 ? 4 : 6;
+    const availH = minCardH - (y0 - cardY) - 10;
+    const barH = n > 4 ? 19 : Math.min(24, Math.floor((availH - gapY * (n - 1)) / n));
+    const totalH = n * barH + (n - 1) * gapY;
+    const cardH = Math.max(minCardH, (y0 - cardY) + totalH + 10);
+    const ys = Array.from({ length: n }, (_, idx) => y0 + idx * (barH + gapY));
+    return { barH, gapY, cardH, ys };
+  }
+
+  function computeAttentionIsolation(seqLens, totalLen) {
+    const n = Math.max(1, totalLen);
+    const causalPairs = (n * (n + 1)) / 2;
+    const validBlockPairs = seqLens.reduce((acc, L) => acc + (L * (L + 1)) / 2, 0);
+    const validLossTokens = seqLens.reduce((a, b) => a + b, 0);
+    const padTokens = Math.max(0, n - validLossTokens);
+    const realCausalPairs = (validLossTokens * (validLossTokens + 1)) / 2;
+    const crossSamplePairs = Math.max(0, realCausalPairs - validBlockPairs);
+    const padCausalPairs = Math.max(0, causalPairs - realCausalPairs);
+    const leakedPairs = crossSamplePairs + padCausalPairs;
+    return {
+      totalLen: n,
+      causalPairs,
+      validBlockPairs,
+      crossSamplePairs,
+      padCausalPairs,
+      leakedPairs,
+      leakRatio: leakedPairs / causalPairs,
+      validLossTokens,
+      padTokens,
+    };
+  }
+
+  const ARTICLE_SPEC = {
+    VIEWS: ["pipeline", "layout", "algo", "fault"],
+    PIPELINE_NODES,
+    EXTRA_NODES,
+    STEPS,
+    SNIPPETS,
+    FAULTS,
+    URLS,
+    ALGO_DATASETS,
+    CAP_SLIDER_MIN,
+    CAP_SLIDER_MAX,
+    computeBinLayout,
+    simulateAutoModelPack,
+    computeAxolotlUnpad,
+    computeAxolotlBatchShape,
+    packFirstFit,
+    packFFD,
+    packNeatKnapsack,
+    packGreedySeq,
+    computeAttentionIsolation,
+  };
+
+  globalThis.__VISUAL_MODEL__ = ARTICLE_SPEC;
+
+  if (typeof document === "undefined") return;
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const state = {
+    view: "pipeline",
+    step: 0,
+    playing: false,
+    playTimer: null,
+    bad: false,
+    mute: false,
+    layoutMode: "am_cp1", // am_cp1 | am_cp2 | ax_mask
+    packIdx: 0,           // 0 | 1 (for am_cp1) or 0 | 1 | 2(all) for am_cp2
+    realBatches: false,
+    mbs: 8,
+    squashPos: false,
+    algoDataset: "order_sensitive", // order_sensitive | baseline_24 | synth_sft
+    algoCap: 12,
+    faultIdx: 4,
+    tips: new Map(),
+  };
+
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (ARTICLE_SPEC.VIEWS.includes(q.get("view"))) state.view = q.get("view");
+    if (q.has("step")) state.step = Math.max(0, Math.min(STEPS.length - 1, Number(q.get("step")) || 0));
+    if (q.get("bad") === "1") state.bad = true;
+    if (q.get("mute") === "1") state.mute = true;
+    if (["am_cp1", "am_cp2", "ax_mask"].includes(q.get("lm"))) state.layoutMode = q.get("lm");
+    if (q.has("pack")) state.packIdx = Math.max(0, Math.min(2, Number(q.get("pack")) || 0));
+    if (q.get("rb") === "1") state.realBatches = true;
+    if ([1, 4, 8].includes(Number(q.get("mbs")))) state.mbs = Number(q.get("mbs"));
+    if (q.get("squash") === "1") state.squashPos = true;
+    if (["order_sensitive", "baseline_24", "synth_sft"].includes(q.get("ds"))) state.algoDataset = q.get("ds");
+    if (q.has("cap")) state.algoCap = Math.max(CAP_SLIDER_MIN, Math.min(CAP_SLIDER_MAX, Number(q.get("cap")) || 12));
+    if (q.has("fault")) state.faultIdx = Math.max(0, Math.min(FAULTS.length - 1, Number(q.get("fault")) || 0));
+  } catch (_e) { /* file:// query fallback */ }
+
+  const PAL = {
+    entry:    { fill: "#E7EAE1", stroke: "#829C84", text: "#172B1C", sub: "#4D6552" },
+    slate:    { fill: "#768C98", stroke: "#5F7480", text: "#FFFFFF", sub: "#EAF0F2" },
+    sage:     { fill: "#778F7A", stroke: "#617764", text: "#FFFFFF", sub: "#EDF2EE" },
+    terra:    { fill: "#B5765C", stroke: "#996048", text: "#FFFFFF", sub: "#F8ECE6" },
+    rust:     { fill: "#91381E", stroke: "#732914", text: "#FFFFFF", sub: "#FBEAE4" },
+    lavender: { fill: "#E8E6EC", stroke: "#9489A6", text: "#2A2433", sub: "#5E556B" },
+  };
+
+  function regTip(k, title, rows) {
+    state.tips.set(k, { title, rows });
+    return k;
+  }
+
+  function openDrawer(item) {
+    document.getElementById("drawer-title").textContent = item.title || "源码细节";
+    const rows = (item.kv || []).map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`).join("");
+    const drillBtn = item.drillView
+      ? `<button class="mini-btn terra active" id="drawer-drill">${esc(item.drillLabel || "打开对应视图")}</button>`
+      : "";
+    document.getElementById("drawer-body").innerHTML = `
+      ${rows ? `<div class="drawer-kv">${rows}</div>` : ""}
+      ${item.text ? `<div>${esc(item.text)}</div>` : ""}
+      ${item.fix ? `<div style="padding:8px 10px;border-radius:7px;background:#E7EAE1;border:1.2px solid #829C84;color:#172B1C"><b>修法：</b>${esc(item.fix)}</div>` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        ${item.url ? `<a class="drawer-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">固定 commit 源码：${esc(item.file || "GitHub")}</a>` : ""}
+        ${drillBtn}
+      </div>
+    `;
+    if (item.drillView) {
+      document.getElementById("drawer-drill").addEventListener("click", () => {
+        stopPlay();
+        closeDrawer();
+        state.view = item.drillView;
+        render();
+      });
+    }
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      render();
+      return;
+    }
+    state.playing = true;
+    state.playTimer = setInterval(() => {
+      state.step = (state.step + 1) % STEPS.length;
+      render();
+    }, 2400);
+    render();
+  }
+
+  function nodeClass(id, activeSet, contextSet) {
+    if (activeSet.has(id)) return "fx-node fx-active";
+    if (contextSet.has(id)) return "fx-node fx-context";
+    return "fx-node fx-dim";
+  }
+
+  function renderCodeWindow(sn, hlList) {
+    const hlSet = new Set(hlList || []);
+    const linksHtml = (sn.links || []).map((lk) => `<a href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">${esc(lk.label)} ↗</a>`).join("");
+    return `
+      <div class="code-win">
+        <div class="code-head">
+          <span>固定 Commit 源码</span>
+          <span class="code-links">${linksHtml}</span>
+        </div>
+        ${sn.lines.map((item, i) => `<div class="code-line ${hlSet.has(i + 1) ? "hl" : ""}" data-code-nodes="${item.nodes.join(",")}"><span class="code-ln">${i + 1}</span><span>${esc(item.code)}</span></div>`).join("")}
+      </div>
+    `;
+  }
+
+  function renderPipelineSvg(activeList, contextList, edgeList, faultMode) {
+    const activeSet = new Set(activeList);
+    const contextSet = new Set(contextList);
+    const edgeSet = new Set(edgeList);
+
+    const edges = [
+      { id: "e-am-lp", d: "M 162 73 L 194 73" },
+      { id: "e-am-pc", d: "M 350 73 L 382 73" },
+      { id: "e-am-ct", d: "M 534 73 L 566 73" },
+      { id: "e-am-tc", d: "M 712 73 L 742 73" },
+      { id: "e-am-ln", d: "M 93 100 L 93 180 L 194 180", dashed: true },
+      { id: "e-am-tl", d: "M 639 100 L 639 154" },
+      { id: "e-am-cl", d: "M 800 100 L 800 154" },
+
+      { id: "e-ax-ps", d: "M 162 317 L 194 317" },
+      { id: "e-ax-sf", d: "M 350 317 L 382 317" },
+      { id: "e-ax-fc", d: "M 534 317 L 566 317" },
+      { id: "e-ax-ca", d: "M 712 317 L 742 317" },
+      { id: "e-ax-ss", d: "M 272 344 L 272 398" },
+      { id: "e-ax-cu", d: "M 639 344 L 639 398", dashed: true },
+      { id: "e-ax-al", d: "M 800 344 L 800 398" },
+      { id: "e-ax-ul", d: "M 712 424 L 742 424", dashed: true },
+    ];
+
+    const edgeSvg = edges.map((e) => {
+      const on = edgeSet.has(e.id);
+      const color = on ? (faultMode ? "#91381E" : "#B5765C") : "#849D87";
+      const marker = on ? (faultMode ? "arr-bad" : "arr-on") : "arr-dim";
+      const dashAttr = on ? "" : (e.dashed ? 'stroke-dasharray="5 3"' : "");
+      return `<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${on ? 3 : 2}" opacity="${on ? 1 : (faultMode ? 0.18 : 0.35)}" ${dashAttr} class="${on ? "flow-line" : ""}" marker-end="url(#${marker})"/>`;
+    }).join("");
+
+    const badBadges = (state.bad && !faultMode) ? [
+      { x: 194, y: 108, w: 156, txt: "默认静默 drop 超长样本" },
+      { x: 382, y: 108, w: 152, txt: "无 mask · 混用 padded 越界" },
+      { x: 382, y: 352, w: 152, txt: "全局 patch 结束不自动撤" },
+      { x: 194, y: 458, w: 340, txt: "pack_group 非 FFD · 无去污染 backend 仅打 warning" },
+      { x: 566, y: 458, w: 146, txt: "in-tree 2D mask 转 bool" },
+    ].map((b) => `
+      <g class="fault-pulse">
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="19" rx="4" fill="#91381E"/>
+        <text x="${b.x + b.w / 2}" y="${b.y + 13}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">${esc(b.txt)}</text>
+      </g>
+    `).join("") : "";
+
+    const nodesSvg = PIPELINE_NODES.map((n) => {
+      const col = (faultMode && activeSet.has(n.id)) ? PAL.rust : PAL[n.kind];
+      const cls = nodeClass(n.id, activeSet, contextSet) + (faultMode && activeSet.has(n.id) ? " fault-pulse" : "");
+      const tkey = regTip(`pn_${n.id}`, n.label, [["路线", n.lane], ["状态", n.status], ["机制", n.micro], ["定位", n.file]]);
+      return `
+        <g class="${cls}" data-node-id="${n.id}" data-tip="${tkey}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${col.fill}" stroke="${col.stroke}" stroke-width="${activeSet.has(n.id) ? 2.6 : 1.5}" stroke-dasharray="${n.kind === "lavender" ? "4 3" : "none"}"/>
+          <text x="${n.x + n.w / 2}" y="${n.y + 22}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${col.text}">${esc(n.label)}</text>
+          <text x="${n.x + n.w / 2}" y="${n.y + 39}" text-anchor="middle" font-size="9.4" font-family="ui-monospace, monospace" fill="${col.sub}">${esc(n.micro)}</text>
+        </g>
+      `;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 880 494" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B5765C"/></marker>
+          <marker id="arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#849D87"/></marker>
+          <marker id="arr-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#91381E"/></marker>
+        </defs>
+        <rect x="10" y="10" width="860" height="232" rx="10" fill="#E7EAE1" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="30" font-size="11.4" font-weight="700" fill="#172B1C">NeMo AutoModel · Dataset 物化 Pack → THD 双边界 → TE Zigzag CP</text>
+        <text x="854" y="30" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">cdd19fc5 · 固定 Dataset 行</text>
+
+        <rect x="10" y="254" width="860" height="232" rx="10" fill="#E4E8DE" stroke="#D9DFD2" stroke-width="1.5"/>
+        <text x="24" y="274" font-size="11.4" font-weight="700" fill="#0C1E11">Axolotl · 单样本 Dataset → BatchSampler 装箱 → position_ids 原生隔离</text>
+        <text x="854" y="274" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">c8440999 · 按 Epoch 动态重排</text>
+
+        ${edgeSvg}
+        ${nodesSvg}
+        ${badBadges}
+      </svg>
+    `;
+  }
+
+  function renderPipelineView() {
+    const st = STEPS[state.step];
+    document.getElementById("canvas-l0").textContent = st.title;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge sage">步 ${state.step + 1} / ${STEPS.length}</span>`,
+      `<span class="badge slate">${esc(st.sym)}</span>`,
+      state.bad ? `<span class="badge rust">${esc(st.badNote)}</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderPipelineSvg(st.active, st.context, st.edges, false);
+    document.getElementById("canvas-extra").innerHTML = "";
+    document.getElementById("summary-bar").textContent = st.summary;
+
+    const sn = SNIPPETS[st.snippet];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header">
+          <span>分步剧场</span>
+          <div class="step-nav">
+            <button class="mini-btn" id="st-prev">上一步</button>
+            <button class="mini-btn terra ${state.playing ? "active" : ""}" id="st-play">${state.playing ? "暂停" : "播放"}</button>
+            <button class="mini-btn active" id="st-next">下一步</button>
+            <button class="mini-btn" id="st-reset">重置</button>
+          </div>
+        </div>
+        <div class="rc-body">
+          <div class="step-list">
+            ${STEPS.map((s, idx) => `
+              <div class="step-card ${idx === state.step ? "active" : ""}" data-step="${idx}">
+                <span class="step-idx">${idx + 1}</span>
+                <div style="min-width:0">
+                  <div class="step-l0">${esc(s.title)}</div>
+                  <div class="step-sym">${esc(s.sym)}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>蒸馏骨架源码</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮节点</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(sn, st.hl)}
+        </div>
+      </div>
+    `;
+
+    document.getElementById("st-prev").addEventListener("click", () => { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); });
+    document.getElementById("st-next").addEventListener("click", () => { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); });
+    document.getElementById("st-play").addEventListener("click", togglePlay);
+    document.getElementById("st-reset").addEventListener("click", () => { stopPlay(); state.step = 0; state.bad = false; render(); });
+    document.querySelectorAll(".step-card").forEach((el) => {
+      el.addEventListener("click", () => { stopPlay(); state.step = Number(el.getAttribute("data-step")); render(); });
+    });
+  }
+
+  function renderLayoutView() {
+    const sampleColors = ["#778F7A", "#768C98", "#B5765C", "#829C84"];
+    let svgHtml = "";
+    let metricsHtml = "";
+    let codeSn = null;
+    let codeHl = [];
+
+    if (state.layoutMode === "am_cp1" || state.layoutMode === "am_cp2") {
+      const isCp2 = state.layoutMode === "am_cp2";
+      const sim = isCp2
+        ? simulateAutoModelPack([3, 5, 2, 6], 12, 2)
+        : simulateAutoModelPack([3, 4, 2, 5], 10, 1);
+
+      const showAll = isCp2 && state.packIdx === 2;
+      const pIdx = Math.min(state.packIdx, sim.packs.length - 1);
+      const pack = sim.packs[pIdx];
+      const ids = showAll ? sim.thdAll.flatIds : pack.input_ids;
+      const pos = showAll ? sim.thdAll.flatPos : pack.position_ids;
+      const lbls = showAll ? sim.thdAll.flatLabels : pack.labels;
+      const seqLens = showAll ? sim.thdAll.realLens : pack.seq_lens;
+      const seqLensPad = showAll ? sim.thdAll.paddedLens : pack.seq_lens_padded;
+      const thd = showAll ? sim.thdAll : (pIdx === 0 ? sim.thdFirst : simulateAutoModelPack(pack.seq_lens, sim.packedSize, sim.cpSize).thdAll);
+
+      // Determine sample index for each token slot using seqLens / seqLensPad
+      const slotSample = [];
+      const slotIsPad = [];
+      let c = 0;
+      for (let s = 0; s < seqLens.length; s++) {
+        for (let k = 0; k < seqLensPad[s]; k++) {
+          slotSample.push(s);
+          slotIsPad.push(k >= seqLens[s]);
+          c += 1;
+        }
+      }
+      while (slotSample.length < ids.length) {
+        slotSample.push(-1);
+        slotIsPad.push(true);
+      }
+
+      const N = ids.length;
+      const leftX = 112;
+      const totalW = 744;
+      const gap = N > 14 ? 3 : 5;
+      const cw = Math.floor((totalW - gap * (N - 1)) / N);
+      const stepX = cw + gap;
+
+      const rowY = { ids: 54, pos: 112, lbl: 170, mask: 228 };
+
+      const idCells = ids.map((v, i) => {
+        const x = leftX + i * stepX;
+        const isPad = slotIsPad[i];
+        const sIdx = slotSample[i];
+        const fill = isPad ? "#E8E6EC" : sampleColors[sIdx % sampleColors.length];
+        const stroke = isPad ? "#9489A6" : "#4D6552";
+        const tc = isPad ? "#5E556B" : "#FFFFFF";
+        const tk = regTip(`tok_${i}`, `Slot ${i}`, [["input_ids", String(v)], ["position_ids", String(pos[i])], ["label", String(lbls[i])], ["类型", isPad ? (isCp2 ? "CP/尾 Pad" : "Pack 尾 Pad") : `样本 S${sIdx}`]]);
+        return `
+          <rect x="${x}" y="${rowY.ids}" width="${cw}" height="38" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="1.3" stroke-dasharray="${isPad ? "3 2" : "none"}" data-tip="${tk}"/>
+          <text x="${x + cw / 2}" y="${rowY.ids + 16}" text-anchor="middle" font-size="${N > 14 ? 9.5 : 11}" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">${v}</text>
+          <text x="${x + cw / 2}" y="${rowY.ids + 31}" text-anchor="middle" font-size="${N > 14 ? 7.8 : 9}" fill="${tc}">${isPad ? "pad" : `S${sIdx}`}</text>
+        `;
+      }).join("");
+
+      const posCells = pos.map((v, i) => {
+        const x = leftX + i * stepX;
+        const isReset = v === 0 && !slotIsPad[i];
+        const fill = isReset ? "#B5765C" : (slotIsPad[i] ? "#EBECE4" : "#E7EAE1");
+        const tc = isReset ? "#FFFFFF" : "#172B1C";
+        return `
+          <rect x="${x}" y="${rowY.pos}" width="${cw}" height="32" rx="4" fill="${fill}" stroke="${isReset ? "#996048" : "#D9DFD2"}" stroke-width="1.2"/>
+          <text x="${x + cw / 2}" y="${rowY.pos + 20}" text-anchor="middle" font-size="${N > 14 ? 9.5 : 11}" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">${v}</text>
+        `;
+      }).join("");
+
+      const lblCells = lbls.map((v, i) => {
+        const x = leftX + i * stepX;
+        const isIgn = v === -100;
+        const badIgn = state.bad && isIgn;
+        const fill = badIgn ? "#91381E" : (isIgn ? "#E8E6EC" : "#E4E8DE");
+        const tc = badIgn ? "#FFFFFF" : (isIgn ? "#5E556B" : "#172B1C");
+        const txt = badIgn ? "0!" : (isIgn ? "-100" : String(v));
+        return `
+          <rect x="${x}" y="${rowY.lbl}" width="${cw}" height="32" rx="4" fill="${fill}" stroke="${badIgn ? "#732914" : "#829C84"}" stroke-width="1.2"/>
+          <text x="${x + cw / 2}" y="${rowY.lbl + 20}" text-anchor="middle" font-size="${N > 14 ? 8.2 : 9.8}" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">${txt}</text>
+        `;
+      }).join("");
+
+      const maskCells = thd.paddingMask.slice(0, N).map((isPad, i) => {
+        const x = leftX + i * stepX;
+        const badPad = state.bad && !isPad && ids[i] === 1;
+        const fill = badPad ? "#91381E" : (isPad ? "#9489A6" : "#778F7A");
+        return `
+          <rect x="${x}" y="${rowY.mask}" width="${cw}" height="24" rx="4" fill="${fill}"/>
+          <text x="${x + cw / 2}" y="${rowY.mask + 15.5}" text-anchor="middle" font-size="${N > 14 ? 8 : 9.5}" font-weight="700" font-family="ui-monospace, monospace" fill="#FFFFFF">${isPad ? "T" : "F"}</text>
+        `;
+      }).join("");
+
+      // Boundary brackets for seq_lens vs seq_lens_padded
+      let bx = 0;
+      const brackets = [];
+      for (let s = 0; s < seqLens.length; s++) {
+        const x0 = leftX + bx * stepX;
+        const xReal = leftX + (bx + seqLens[s]) * stepX - gap;
+        const xPad = leftX + (bx + seqLensPad[s]) * stepX - gap;
+        brackets.push(`<rect x="${x0}" y="274" width="${Math.max(8, xReal - x0)}" height="20" rx="4" fill="#778F7A"/>
+                       <text x="${(x0 + xReal) / 2}" y="287.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">real=${seqLens[s]}</text>`);
+        const padCol = (state.bad && seqLensPad[s] !== seqLens[s]) ? "#91381E" : "#B5765C";
+        brackets.push(`<rect x="${x0}" y="300" width="${Math.max(8, xPad - x0)}" height="20" rx="4" fill="none" stroke="${padCol}" stroke-width="2" stroke-dasharray="4 2"/>
+                       <text x="${(x0 + xPad) / 2}" y="313.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="${padCol}">pad=${seqLensPad[s]}</text>`);
+        bx += seqLensPad[s];
+      }
+
+      // Bottom CP zigzag or absorption panel
+      let bottomPanel = "";
+      if (isCp2) {
+        const r0Set = new Set(sim.thdAll.cpRankIndices[0]);
+        const offset = showAll ? 0 : pIdx * 12;
+        const cpCells = ids.map((_, i) => {
+          const globalIdx = offset + i;
+          const isR0 = r0Set.has(globalIdx);
+          const x = leftX + i * stepX;
+          return `<rect x="${x}" y="366" width="${cw}" height="24" rx="4" fill="${isR0 ? "#768C98" : "#B5765C"}"/>
+                  <text x="${x + cw / 2}" y="381.5" text-anchor="middle" font-size="${N > 14 ? 8 : 9.5}" font-weight="700" fill="#FFFFFF">${isR0 ? "R0" : "R1"}</text>`;
+        }).join("");
+        bottomPanel = `
+          <g class="fx-node fx-active" data-node-id="ly_cp">
+            <rect x="18" y="338" width="844" height="66" rx="8" fill="#E7EAE1" stroke="#829C84" stroke-width="1.3"/>
+            <text x="30" y="356" font-size="10.8" font-weight="700" fill="#172B1C">Zigzag CP=2 分片 (tex.thd_get_partitioned_indices · 每段切 2×cp=4 块)</text>
+            <text x="848" y="356" text-anchor="end" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">R0=首尾对称 · R1=中间块 · TE max_seqlen=${sim.thdAll.teCpMaxSeqlen}</text>
+            <text x="28" y="382" font-size="10.2" font-weight="700" fill="#4D6552">CP Rank</text>
+            ${cpCells}
+          </g>
+        `;
+      } else {
+        bottomPanel = `
+          <g class="fx-node fx-active" data-node-id="ly_cp">
+            <rect x="18" y="338" width="844" height="66" rx="8" fill="#E7EAE1" stroke="${state.bad ? "#91381E" : "#829C84"}" stroke-width="1.4"/>
+            <text x="30" y="360" font-size="11" font-weight="700" fill="${state.bad ? "#91381E" : "#172B1C"}">${state.bad ? "坏状态：若无 seq_lens 且 pad_id==EOS，按 token 值判 pad 直接 ValueError" : "cp_size=1 尾部 Pad 吸收规则 (thd_utils.py#L225-L241)"}</text>
+            <text x="30" y="384" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">cu_seqlens = [${thd.cuSeqlens.join(",")}]  |  emits cu_seqlens_padded = ${thd.emitsCuSeqlensPadded}  |  max_seqlen = ${thd.maxSeqlen}</text>
+          </g>
+        `;
+      }
+
+      svgHtml = `
+        <svg viewBox="0 0 880 416" xmlns="http://www.w3.org/2000/svg">
+          <text x="20" y="26" font-size="11.5" font-weight="700" fill="#0C1E11">NeMo AutoModel 实测 CPU 几何：${isCp2 ? "cp_size=2, pack=12, lengths=[3,5,2,6]" : "cp_size=1, pack=10, lengths=[3,4,2,5]"} (${showAll ? "All Packs THD" : `Pack ${pIdx + 1}`})</text>
+          <text x="860" y="26" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">total_tokens=${N}</text>
+
+          <g class="fx-node fx-active" data-node-id="ly_ids">
+            <rect x="18" y="44" width="844" height="54" rx="7" fill="none" stroke="transparent"/>
+            <text x="26" y="76" font-size="10.8" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">input_ids</text>
+            ${idCells}
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="ly_pos">
+            <rect x="18" y="106" width="844" height="44" rx="7" fill="none" stroke="transparent"/>
+            <text x="26" y="132" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">position_ids</text>
+            ${posCells}
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="ly_lbl">
+            <rect x="18" y="164" width="844" height="44" rx="7" fill="none" stroke="transparent"/>
+            <text x="26" y="190" font-size="10.8" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">labels</text>
+            ${lblCells}
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="ly_cu">
+            <rect x="18" y="220" width="844" height="108" rx="7" fill="none" stroke="transparent"/>
+            <text x="26" y="244" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="#4D6552">padding_mask</text>
+            ${maskCells}
+            <text x="26" y="288" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="#4D6552">seq_lens</text>
+            <text x="26" y="314" font-size="9.6" font-weight="700" font-family="ui-monospace, monospace" fill="#B5765C">seq_lens_pad</text>
+            ${brackets.join("")}
+          </g>
+
+          ${bottomPanel}
+        </svg>
+      `;
+
+      const validCnt = lbls.filter((v) => v !== -100).length;
+      document.getElementById("canvas-l0").textContent = isCp2
+        ? "cp=2 双边界：真长与 CP 补齐分轨"
+        : "cp=1 尾 pad 吸收进 cu_seqlens[-1]";
+      document.getElementById("canvas-badges").innerHTML = [
+        `<span class="badge sage">实测 CPU 数据</span>`,
+        `<span class="badge slate">cu=[${thd.cuSeqlens.join(",")}]</span>`,
+        thd.emitsCuSeqlensPadded
+          ? `<span class="badge terra">padded=[${thd.cuSeqlensPadded.join(",")}]</span>`
+          : `<span class="badge lavender">省略 cu_seqlens_padded</span>`,
+        state.bad ? `<span class="badge rust">坏状态：pad 误入 loss / 边界混用</span>` : "",
+      ].join("");
+
+      metricsHtml = `
+        <div class="metric-strip">
+          <div class="metric-box"><div class="metric-k">cu_seqlens</div><div class="metric-v">[${thd.cuSeqlens.join(",")}]</div></div>
+          <div class="metric-box"><div class="metric-k">cu_seqlens_padded</div><div class="metric-v ${thd.emitsCuSeqlensPadded ? "terra" : ""}">${thd.emitsCuSeqlensPadded ? `[${thd.cuSeqlensPadded.join(",")}]` : "省略 (同 cu)"}</div></div>
+          <div class="metric-box"><div class="metric-k">max_seqlen (THD)</div><div class="metric-v">${thd.maxSeqlen}${isCp2 ? ` / TE:${thd.teCpMaxSeqlen}` : ""}</div></div>
+          <div class="metric-box"><div class="metric-k">有效 Loss Token</div><div class="metric-v ${state.bad ? "warn" : "good"}">${state.bad ? `${N}/${N} (错计 pad!)` : `${validCnt}/${N}`}</div></div>
+        </div>
+      `;
+      document.getElementById("summary-bar").textContent = isCp2
+        ? `结论：cp_size=2 下 seq_lens=[3,5,2,6] 与 padded=[4,8,4,8] 必须双轨并存，否则 TE 无法区分真实 token 与 CP 补位。`
+        : `结论：cp_size=1 时尾部 1 个 pad 被吸收进 cu_seqlens[-1]=10，pad 位置由 labels=-100 与布局推导的 padding_mask 屏蔽。`;
+
+      codeSn = {
+        links: [
+          { label: "thd_utils.py#L85-L283", url: URLS.amThd },
+          { label: "cp/utils.py#L675-L875", url: URLS.amCp },
+        ],
+        lines: [
+          { code: "# [thd_utils.py#L204-L248]", nodes: ["ly_cu"] },
+          { code: "cu = cat([0, cumsum(valid_seq_lens)])", nodes: ["ly_cu", "ly_ids"] },
+          { code: "cu_pad = cat([0, cumsum(valid_padded)])", nodes: ["ly_cu"] },
+          { code: "if equal(cu[:-1], cu_pad[:-1]):", nodes: ["ly_cu", "ly_cp"] },
+          { code: "    cu[-1] = total_tokens  # 仅尾 pad 吸收", nodes: ["ly_cu"] },
+          { code: "pad_mask = _thd_padding_mask(lens, padded)", nodes: ["ly_cu", "ly_lbl"] },
+          { code: "pos = [x % packed_size for x in range(L)]", nodes: ["ly_pos"] },
+          { code: "idx = tex.thd_get_partitioned_indices(cu_pad)", nodes: ["ly_cp"] },
+        ],
+      };
+      codeHl = isCp2 ? [2, 3, 8] : [2, 4, 5];
+    } else {
+      // Axolotl numbered attention_mask + position_ids + batch shape comparator
+      const maskRow = [1, 1, 1, 2, 2, 3, 3, 3, 3, 0, 0];
+      const unpad = computeAxolotlUnpad([maskRow]);
+      const posReset = [0, 1, 2, 0, 1, 0, 1, 2, 3, 0, 0];
+      const posSquash = Array.from({ length: maskRow.length }, (_, i) => i);
+      const posArr = (state.squashPos || state.bad) ? posSquash : posReset;
+      const lblArr = [11, 12, 13, 21, 22, 31, 32, 33, 34, -100, -100];
+      const shape = computeAxolotlBatchShape(state.mbs, 1024, state.realBatches);
+
+      const N = maskRow.length;
+      const leftX = 122;
+      const cw = 60, gap = 6, stepX = cw + gap;
+
+      const maskCells = maskRow.map((v, i) => {
+        const x = leftX + i * stepX;
+        const fill = v === 0 ? "#E8E6EC" : sampleColors[(v - 1) % sampleColors.length];
+        const tc = v === 0 ? "#5E556B" : "#FFFFFF";
+        const tk = regTip(`am_${i}`, `Slot ${i}`, [["mask 编号", String(v)], ["position_id", String(posArr[i])], ["label (示意数据)", String(lblArr[i])]]);
+        return `
+          <rect x="${x}" y="54" width="${cw}" height="38" rx="5" fill="${fill}" stroke="${v === 0 ? "#9489A6" : "#4D6552"}" stroke-dasharray="${v === 0 ? "3 2" : "none"}" data-tip="${tk}"/>
+          <text x="${x + cw / 2}" y="71" text-anchor="middle" font-size="12" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">${v}</text>
+          <text x="${x + cw / 2}" y="86" text-anchor="middle" font-size="9" fill="${tc}">${v === 0 ? "pad" : `doc#${v}`}</text>
+        `;
+      }).join("");
+
+      const posCells = posArr.map((v, i) => {
+        const x = leftX + i * stepX;
+        const diffJump = i > 0 && (posArr[i] - posArr[i - 1] !== 1) && maskRow[i] !== 0;
+        const broken = (state.squashPos || state.bad) && (i === 3 || i === 5);
+        const fill = broken ? "#91381E" : (diffJump ? "#B5765C" : (maskRow[i] === 0 ? "#EBECE4" : "#E7EAE1"));
+        const tc = (broken || diffJump) ? "#FFFFFF" : "#172B1C";
+        return `
+          <rect x="${x}" y="114" width="${cw}" height="34" rx="5" fill="${fill}" stroke="${broken ? "#732914" : "#D9DFD2"}"/>
+          <text x="${x + cw / 2}" y="135" text-anchor="middle" font-size="11.5" font-weight="700" font-family="ui-monospace, monospace" fill="${tc}">${v}${broken ? "!" : ""}</text>
+        `;
+      }).join("");
+
+      const lblCells = lblArr.map((v, i) => {
+        const x = leftX + i * stepX;
+        const isIgn = v === -100;
+        const ltk = regTip(`axlbl_${i}`, `Slot ${i} · labels (示意数据)`, [["示意值", String(v)], ["说明", isIgn ? "pad 位固定写 -100" : "非 check_packing_geometry.py 实测输出"]]);
+        return `
+          <rect x="${x}" y="168" width="${cw}" height="30" rx="4" fill="${isIgn ? "#E8E6EC" : "#E4E8DE"}" stroke="#829C84" data-tip="${ltk}"/>
+          <text x="${x + cw / 2}" y="187" text-anchor="middle" font-size="10.2" font-weight="700" font-family="ui-monospace, monospace" fill="${isIgn ? "#5E556B" : "#172B1C"}">${v}</text>
+        `;
+      }).join("");
+
+      const segRanges = [[0, 3, "seg0: len=3"], [3, 5, "seg1: len=2"], [5, 9, "seg2: len=4"]];
+      const unpadBars = segRanges.map(([s, e, txt], idx) => {
+        const x0 = leftX + s * stepX;
+        const w = (e - s) * stepX - gap;
+        return `<rect x="${x0}" y="222" width="${w}" height="24" rx="4" fill="${sampleColors[idx]}"/>
+                <text x="${x0 + w / 2}" y="238" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">${txt}</text>`;
+      }).join("");
+
+      const badSumBanner = state.bad ? `
+        <rect x="122" y="254" width="720" height="22" rx="4" fill="#91381E" class="fault-pulse"/>
+        <text x="482" y="269" text-anchor="middle" font-size="10.2" font-weight="700" fill="#FFFFFF">坏状态：对编号 mask 直接 sum() 得 ${unpad.naiveSumBug}（真实 token=9） · squash_position_ids 破坏 pos_diff!=1</text>
+      ` : `
+        <text x="122" y="269" font-size="10.2" font-family="ui-monospace, monospace" fill="#4D6552">get_unpad_data -> seqlens=[${unpad.seqlens.join(",")}]  cu_seqlens=[${unpad.cuSeqlens.join(",")}]  max_seqlen=${unpad.maxSeqlen}</text>
+      `;
+
+      svgHtml = `
+        <svg viewBox="0 0 880 404" xmlns="http://www.w3.org/2000/svg">
+          <text x="20" y="26" font-size="11.5" font-weight="700" fill="#0C1E11">Axolotl 实测编号 Mask 与位置重置：[[1,1,1,2,2,3,3,3,3,0,0]]</text>
+          <text x="860" y="26" text-anchor="end" font-size="10" font-family="ui-monospace, monospace" fill="#4D6552">in-tree 删 mask · remote 走 unpad</text>
+
+          <g class="fx-node fx-active" data-node-id="ly_ids">
+            <rect x="18" y="46" width="844" height="52" rx="7" fill="none" stroke="transparent"/>
+            <text x="24" y="76" font-size="10.4" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">attention_mask</text>
+            ${maskCells}
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="ly_pos">
+            <rect x="18" y="106" width="844" height="48" rx="7" fill="none" stroke="transparent"/>
+            <text x="24" y="135" font-size="10.4" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">position_ids</text>
+            ${posCells}
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="ly_lbl">
+            <rect x="18" y="162" width="844" height="42" rx="7" fill="none" stroke="transparent"/>
+            <text x="24" y="187" font-size="9.6" font-weight="700" font-family="ui-monospace, monospace" fill="#172B1C">labels (示意)</text>
+            ${lblCells}
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="ly_cu">
+            <rect x="18" y="214" width="844" height="68" rx="7" fill="none" stroke="transparent"/>
+            <text x="24" y="238" font-size="10.4" font-weight="700" font-family="ui-monospace, monospace" fill="#4D6552">unpad 切段</text>
+            ${unpadBars}
+            ${badSumBanner}
+          </g>
+
+          <g class="fx-node fx-active" data-node-id="ly_cp">
+            <rect x="18" y="294" width="844" height="96" rx="8" fill="#E7EAE1" stroke="#829C84" stroke-width="1.3"/>
+            <text x="32" y="316" font-size="11.2" font-weight="700" fill="#172B1C">Batch Shape 分叉（micro_batch_size=${state.mbs}, sequence_len=1024）</text>
+            <rect x="32" y="328" width="388" height="48" rx="6" fill="${!state.realBatches ? "#778F7A" : "#EBECE4"}" stroke="#617764" stroke-width="1.5"/>
+            <text x="226" y="348" text-anchor="middle" font-size="11" font-weight="700" fill="${!state.realBatches ? "#FFFFFF" : "#172B1C"}">multipack_real_batches=False (Flash 默认)</text>
+            <text x="226" y="366" text-anchor="middle" font-size="10.5" font-family="ui-monospace, monospace" fill="${!state.realBatches ? "#EDF2EE" : "#4D6552"}">shape = (1, ${state.mbs * 1024}) · 合并为 1 个超长 bin</text>
+
+            <rect x="448" y="328" width="398" height="48" rx="6" fill="${state.realBatches ? "#768C98" : "#EBECE4"}" stroke="#5F7480" stroke-width="1.5"/>
+            <text x="647" y="348" text-anchor="middle" font-size="11" font-weight="700" fill="${state.realBatches ? "#FFFFFF" : "#172B1C"}">multipack_real_batches=True (保 Batch 维)</text>
+            <text x="647" y="366" text-anchor="middle" font-size="10.5" font-family="ui-monospace, monospace" fill="${state.realBatches ? "#EAF0F2" : "#4D6552"}">shape = (${state.mbs}, 1024) · 需 seg_start[:,0]=True</text>
+          </g>
+        </svg>
+      `;
+
+      document.getElementById("canvas-l0").textContent = "Axolotl：编号跳变切段与 pos_ids 重置";
+      document.getElementById("canvas-badges").innerHTML = [
+        `<span class="badge sage">实测 CPU 数据</span>`,
+        `<span class="badge slate">cu=[${unpad.cuSeqlens.join(",")}]</span>`,
+        `<span class="badge terra">shape=(${shape[0]}, ${shape[1]})</span>`,
+        (state.squashPos || state.bad) ? `<span class="badge rust">pos_diff 重置已被破坏</span>` : "",
+      ].join("");
+
+      metricsHtml = `
+        <div class="metric-strip">
+          <div class="metric-box"><div class="metric-k">cu_seqlens</div><div class="metric-v">[${unpad.cuSeqlens.join(",")}]</div></div>
+          <div class="metric-box"><div class="metric-k">非零 indices 数</div><div class="metric-v ${state.bad ? "warn" : "good"}">${state.bad ? `sum()=${unpad.naiveSumBug}!` : `${unpad.indices.length} (max=${unpad.maxSeqlen})`}</div></div>
+          <div class="metric-box"><div class="metric-k">实测 Batch Shape</div><div class="metric-v terra">(${shape[0]}, ${shape[1]})</div></div>
+          <div class="metric-box"><div class="metric-k">pos_diff!=1 检测</div><div class="metric-v ${(state.squashPos || state.bad) ? "warn" : "good"}">${(state.squashPos || state.bad) ? "失效 (0 跳变)" : "正常 (2 处重置)"}</div></div>
+        </div>
+      `;
+      document.getElementById("summary-bar").textContent = `结论：Axolotl 编号 mask 不能用 sum() 求长，必须用相邻跳变 + 行首强制切段；Flash 类默认输出 (1, ${state.mbs * 1024})。`;
+
+      codeSn = {
+        links: [
+          { label: "utils.py#L12-L57", url: URLS.axUnpad },
+          { label: "test_packed_dataset.py#L35-L106", url: URLS.axTestShape },
+        ],
+        lines: [
+          { code: "# [monkeypatch/utils.py#L25-L57]", nodes: ["ly_ids", "ly_cu"] },
+          { code: "seg_start[1:] = flat[1:] != flat[:-1]", nodes: ["ly_ids", "ly_cu"] },
+          { code: "seg_start.view(bsz, slen)[:, 0] = True", nodes: ["ly_cu", "ly_cp"] },
+          { code: "lengths = (end_idx - start_idx)[id != 0]", nodes: ["ly_cu"] },
+          { code: "cu = F.pad(cumsum(lengths, 0), (1, 0))", nodes: ["ly_cu"] },
+          { code: "# [collators/batching.py] squash_position_ids", nodes: ["ly_pos"] },
+          { code: "if squash: pos = np.arange(total_length)", nodes: ["ly_pos"] },
+          { code: "# [test_packed_dataset.py] mbs=8,S=1024->(1,8192)", nodes: ["ly_cp", "ly_lbl"] },
+        ],
+      };
+      codeHl = (state.squashPos || state.bad) ? [2, 7] : [2, 3, 5];
+    }
+
+    document.getElementById("canvas-stage").innerHTML = svgHtml;
+    document.getElementById("canvas-extra").innerHTML = metricsHtml;
+
+    const subControls = (state.layoutMode !== "ax_mask") ? `
+      <div class="slider-row">
+        <label>查看 Pack 范围 <span>${state.packIdx === 2 ? "All THD" : `Pack ${state.packIdx + 1}`}</span></label>
+        <div class="btn-row">
+          <button class="mini-btn slate ${state.packIdx === 0 ? "active" : ""}" data-pidx="0">Pack 1</button>
+          <button class="mini-btn slate ${state.packIdx === 1 ? "active" : ""}" data-pidx="1">Pack 2</button>
+          ${state.layoutMode === "am_cp2" ? `<button class="mini-btn terra ${state.packIdx === 2 ? "active" : ""}" data-pidx="2">合并 24-tok THD</button>` : ""}
+        </div>
+      </div>
+    ` : `
+      <div class="slider-row">
+        <label>micro_batch_size (S=1024) <span>${state.mbs}</span></label>
+        <div class="btn-row">
+          ${[1, 4, 8].map((v) => `<button class="mini-btn slate ${state.mbs === v ? "active" : ""}" data-mbs="${v}">mbs=${v}</button>`).join("")}
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="mini-btn ${state.realBatches ? "slate active" : "active"}" id="btn-rb">real_batches=${state.realBatches ? "True" : "False"}</button>
+        <button class="mini-btn ${state.squashPos ? "rust active" : ""}" id="btn-sq">squash_pos=${state.squashPos ? "ON" : "OFF"}</button>
+      </div>
+    `;
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>实测几何案例切换</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn ${state.layoutMode === "am_cp1" ? "active" : ""}" data-lm="am_cp1">AutoModel cp=1</button>
+            <button class="mini-btn terra ${state.layoutMode === "am_cp2" ? "active" : ""}" data-lm="am_cp2">AutoModel cp=2</button>
+            <button class="mini-btn slate ${state.layoutMode === "ax_mask" ? "active" : ""}" data-lm="ax_mask">Axolotl Mask</button>
+          </div>
+          ${subControls}
+          <div class="status-strip mute-hide">
+            <span>${state.layoutMode === "ax_mask" ? "<code>max_packed_sequence_len</code> 已废弃 (DeprecationWarning) · GPU 端到端未实测" : "范围：CPU 几何实测 · GPU 端到端 TE/CP/PP 未实测"}</span>
+          </div>
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>边界源码对照</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮轨道</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(codeSn, codeHl)}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-lm]").forEach((b) => b.addEventListener("click", () => {
+      state.layoutMode = b.getAttribute("data-lm");
+      state.packIdx = state.layoutMode === "am_cp2" ? 2 : 0;
+      render();
+    }));
+    document.querySelectorAll("[data-pidx]").forEach((b) => b.addEventListener("click", () => {
+      state.packIdx = Number(b.getAttribute("data-pidx"));
+      render();
+    }));
+    document.querySelectorAll("[data-mbs]").forEach((b) => b.addEventListener("click", () => {
+      state.mbs = Number(b.getAttribute("data-mbs"));
+      render();
+    }));
+    const rbBtn = document.getElementById("btn-rb");
+    if (rbBtn) rbBtn.addEventListener("click", () => { state.realBatches = !state.realBatches; render(); });
+    const sqBtn = document.getElementById("btn-sq");
+    if (sqBtn) sqBtn.addEventListener("click", () => { state.squashPos = !state.squashPos; render(); });
+  }
+
+  function renderAlgoView() {
+    const datasets = ALGO_DATASETS;
+    const ds = datasets[state.algoDataset];
+    const cap = Math.max(Math.max(...ds.lengths), state.algoCap);
+    const resFF = packFirstFit(ds.lengths, cap, ds.binSize);
+    const resFFD = packFFD(ds.lengths, cap, ds.binSize);
+    const resNeat = packNeatKnapsack(ds.lengths, cap);
+    const resSeq = packGreedySeq(ds.lengths, cap);
+
+    const samplePalette = ["#778F7A", "#768C98", "#B5765C", "#829C84", "#6B828E", "#9D7E6A", "#687F6A", "#8B7D9B"];
+    const maxBinRows = Math.max(resFF.bins.length, resNeat.bins.length, 2);
+    const binLayout = computeBinLayout(maxBinRows, 64, 14, 178);
+    const topCardH = binLayout.cardH;
+    const botY = 14 + topCardH + 14;
+    const svgH = botY + 220;
+
+    function drawBins(res, x0, width) {
+      const { barH, ys } = binLayout;
+      const fontSz = barH <= 20 ? 8.8 : 9.5;
+      return res.bins.map((bin, bIdx) => {
+        const y = ys[bIdx];
+        let curX = x0 + 36;
+        const innerW = width - 86;
+        const segs = bin.map((sIdx) => {
+          const L = ds.lengths[sIdx];
+          const sw = Math.max(14, (L / cap) * innerW);
+          const col = samplePalette[sIdx % samplePalette.length];
+          const rect = `<rect x="${curX}" y="${y}" width="${sw - 1.5}" height="${barH}" rx="4" fill="${col}"/>
+                        <text x="${curX + (sw - 1.5) / 2}" y="${y + barH / 2 + 3.2}" text-anchor="middle" font-size="${fontSz}" font-weight="700" fill="#FFFFFF">L${L}</text>`;
+          curX += sw;
+          return rect;
+        }).join("");
+        const usedBin = bin.reduce((s, idx) => s + ds.lengths[idx], 0);
+        const padBin = cap - usedBin;
+        const padW = (padBin / cap) * innerW;
+        const padRect = padBin > 0
+          ? `<rect x="${curX}" y="${y}" width="${Math.max(4, padW)}" height="${barH}" rx="4" fill="${state.bad ? "#EFE0DA" : "#EBECE4"}" stroke="${state.bad ? "#91381E" : "#9489A6"}" stroke-dasharray="3 2"/>
+             ${padW >= 24 ? `<text x="${curX + padW / 2}" y="${y + barH / 2 + 3.2}" text-anchor="middle" font-size="8.4" font-weight="700" fill="${state.bad ? "#91381E" : "#5E556B"}">-${padBin}</text>` : ""}`
+          : "";
+        return `
+          <g data-bin-idx="${bIdx}">
+            <text x="${x0}" y="${y + barH / 2 + 3.2}" font-size="9.2" font-weight="700" font-family="ui-monospace, monospace" fill="#4D6552">B${bIdx}</text>
+            ${segs}${padRect}
+            <text x="${x0 + width - 4}" y="${y + barH / 2 + 3.2}" text-anchor="end" font-size="9" font-family="ui-monospace, monospace" fill="#172B1C">${usedBin}/${cap}</text>
+          </g>
+        `;
+      }).join("");
+    }
+
+    const leftBars = drawBins(resFF, 32, 392);
+    const rightBars = drawBins(resNeat, 456, 392);
+
+    // Bottom half: 10x10 Attention Isolation Matrix for Pack 1 [3,4,2] + 1 pad
+    const packLens = [3, 4, 2];
+    const packN = 10;
+    const iso = computeAttentionIsolation(packLens, packN);
+    const sampleOf = [0, 0, 0, 1, 1, 1, 1, 2, 2, -1];
+    const cellSz = 14;
+    const mx0 = 76, my0 = botY + 50;
+    const matCells = [];
+    for (let c = 0; c < packN; c++) {
+      const cx = mx0 + c * (cellSz + 1.5) + cellSz / 2;
+      matCells.push(`<text x="${cx}" y="${my0 - 5}" text-anchor="middle" font-size="8" font-family="ui-monospace, monospace" fill="#4D6552">${sampleOf[c] < 0 ? "P" : `S${sampleOf[c]}`}</text>`);
+    }
+    for (let r = 0; r < packN; r++) {
+      matCells.push(`<text x="${mx0 - 6}" y="${my0 + r * (cellSz + 1.5) + 10}" text-anchor="end" font-size="8.2" font-family="ui-monospace, monospace" fill="#4D6552">${sampleOf[r] < 0 ? "P" : `S${sampleOf[r]}`}</text>`);
+      for (let c = 0; c < packN; c++) {
+        const x = mx0 + c * (cellSz + 1.5);
+        const y = my0 + r * (cellSz + 1.5);
+        const isCausal = c <= r;
+        const sameSample = sampleOf[r] >= 0 && sampleOf[r] === sampleOf[c];
+        let fill = "#EBECE4", stroke = "#D9DFD2";
+        if (isCausal && sameSample) {
+          fill = samplePalette[sampleOf[r]];
+          stroke = "#4D6552";
+        } else if (isCausal && !sameSample) {
+          fill = state.bad ? "#91381E" : "#E8E6EC";
+          stroke = state.bad ? "#732914" : "#9489A6";
+        }
+        matCells.push(`<rect x="${x}" y="${y}" width="${cellSz}" height="${cellSz}" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="0.9"/>`);
+      }
+    }
+
+    const ffCountColor = resFF.bins.length > resNeat.bins.length
+      ? (state.bad ? "#91381E" : "#B5765C")
+      : "#4D6552";
+
+    const svgHtml = `
+      <svg viewBox="0 0 880 ${svgH}" xmlns="http://www.w3.org/2000/svg">
+        <g class="fx-node fx-active" data-node-id="al_ff">
+          <rect x="18" y="14" width="418" height="${topCardH}" rx="9" fill="#E7EAE1" stroke="${state.bad && resFF.bins.length > resNeat.bins.length ? "#91381E" : "#829C84"}" stroke-width="1.5"/>
+          <text x="32" y="36" font-size="11.2" font-weight="700" fill="#172B1C">Axolotl pack_group（实为顺序 First-Fit）</text>
+          <text x="424" y="36" text-anchor="end" font-size="10.2" font-family="ui-monospace, monospace" font-weight="700" fill="${ffCountColor}">${resFF.bins.length} bins · ${(resFF.efficiency * 100).toFixed(1)}%</text>
+          <text x="32" y="53" font-size="9.5" font-family="ui-monospace, monospace" fill="#4D6552">lengths=[${ds.lengths.join(",")}] cap=${cap} (seq贪心=${resSeq.bins.length} bins)</text>
+          ${leftBars}
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="al_ffd">
+          <rect x="444" y="14" width="418" height="${topCardH}" rx="9" fill="#E4E8DE" stroke="#778F7A" stroke-width="1.5"/>
+          <text x="458" y="36" font-size="11.2" font-weight="700" fill="#0C1E11">AutoModel NEAT min-heap / 排序 FFD</text>
+          <text x="850" y="36" text-anchor="end" font-size="10.2" font-family="ui-monospace, monospace" font-weight="700" fill="#4D6552">${resNeat.bins.length} bins · ${(resNeat.efficiency * 100).toFixed(1)}%</text>
+          <text x="458" y="53" font-size="9.5" font-family="ui-monospace, monospace" fill="#4D6552">降序装最不满 bin (NEAT 无 CP · Axolotl ffd_check 未调用)</text>
+          ${rightBars}
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="al_attn">
+          <rect x="18" y="${botY}" width="418" height="208" rx="9" fill="#E7EAE1" stroke="${state.bad ? "#91381E" : "#829C84"}" stroke-width="1.4"/>
+          <text x="32" y="${botY + 22}" font-size="11" font-weight="700" fill="${state.bad ? "#91381E" : "#172B1C"}">Attention 隔离矩阵 (Pack 1: [3,4,2]+1pad)</text>
+          <text x="424" y="${botY + 22}" text-anchor="end" font-size="9.2" font-family="ui-monospace, monospace" fill="${state.bad ? "#91381E" : "#4D6552"}">${state.bad ? `泄漏 ${iso.crossSamplePairs}+pad${iso.padCausalPairs} 对!` : `块内有效 ${iso.validBlockPairs}/${iso.causalPairs}`}</text>
+          ${matCells.join("")}
+          <rect x="256" y="${botY + 46}" width="166" height="148" rx="7" fill="#EBECE4" stroke="#D9DFD2"/>
+          <text x="266" y="${botY + 67}" font-size="10.4" font-weight="700" fill="#172B1C">隔离对账 (Causal=${iso.causalPairs})</text>
+          <text x="266" y="${botY + 89}" font-size="9.8" font-family="ui-monospace, monospace" fill="#4D6552">块对角有效 = ${iso.validBlockPairs} 对</text>
+          <text x="266" y="${botY + 111}" font-size="9.6" font-family="ui-monospace, monospace" font-weight="700" fill="${state.bad ? "#91381E" : "#B5765C"}">须屏蔽 ${iso.leakedPairs}/${iso.causalPairs} (${(iso.leakRatio * 100).toFixed(1)}%)</text>
+          <text x="266" y="${botY + 129}" font-size="9.2" font-family="ui-monospace, monospace" fill="${state.bad ? "#91381E" : "#4D6552"}">(跨样本${iso.crossSamplePairs}+pad${iso.padCausalPairs})</text>
+          <text x="266" y="${botY + 157}" font-size="9.4" fill="#4D6552">AutoModel: cu_seqlens</text>
+          <text x="266" y="${botY + 176}" font-size="9.4" fill="#4D6552">Axolotl: pos_diff != 1</text>
+        </g>
+
+        <g class="fx-node fx-active" data-node-id="al_loss">
+          <rect x="444" y="${botY}" width="418" height="208" rx="9" fill="#E4E8DE" stroke="#768C98" stroke-width="1.4"/>
+          <text x="458" y="${botY + 22}" font-size="11.2" font-weight="700" fill="#0C1E11">Loss 边界与分母对账 (labels=-100 契约)</text>
+          <rect x="458" y="${botY + 38}" width="390" height="44" rx="6" fill="#778F7A"/>
+          <text x="470" y="${botY + 57}" font-size="10.5" font-weight="700" fill="#FFFFFF">AutoModel: MaskedCrossEntropy(ignore_index=-100)</text>
+          <text x="470" y="${botY + 74}" font-size="9.5" font-family="ui-monospace, monospace" fill="#EDF2EE">CP/尾 pad + loss_mask==0 写 -100 · PP 传 cu_seqlens</text>
+
+          <rect x="458" y="${botY + 92}" width="390" height="44" rx="6" fill="#768C98"/>
+          <text x="470" y="${botY + 111}" font-size="10.5" font-weight="700" fill="#FFFFFF">Axolotl: 标准 Causal LM Loss (无专用 cu_seqlens)</text>
+          <text x="470" y="${botY + 128}" font-size="9.5" font-family="ui-monospace, monospace" fill="#EAF0F2">collator label_pad_token_id=-100 · tkps 仅吞吐统计</text>
+
+          <rect x="458" y="${botY + 146}" width="390" height="48" rx="6" fill="${state.bad ? "#91381E" : "#EBECE4"}" stroke="${state.bad ? "#732914" : "#829C84"}"/>
+          <text x="470" y="${botY + 166}" font-size="10.4" font-weight="700" fill="${state.bad ? "#FFFFFF" : "#172B1C"}">${state.bad ? "坏状态：若漏写 -100，pad 进入分母且末 token 跨样本预测" : `Pack 1 有效分母：${iso.validLossTokens} / ${iso.totalLen} tokens（屏蔽 ${iso.padTokens} pad）`}</text>
+          <text x="470" y="${botY + 184}" font-size="9.4" font-family="ui-monospace, monospace" fill="${state.bad ? "#FBEAE4" : "#4D6552"}">边界 A2|B0 与 C1|PAD 须靠 labels/shift 隔离</text>
+        </g>
+      </svg>
+    `;
+
+    document.getElementById("canvas-l0").textContent = `${ds.name}：First-Fit(${resFF.bins.length}) vs 降序(${resNeat.bins.length})与隔离`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${ds.tag === "实测 CPU" ? "sage" : "lavender"}">${ds.tag}</span>`,
+      `<span class="badge terra">cap=${cap}</span>`,
+      `<span class="badge slate">须屏蔽 ${iso.leakedPairs}/${iso.causalPairs} (跨样本${iso.crossSamplePairs}+pad${iso.padCausalPairs})</span>`,
+      state.bad ? `<span class="badge rust">坏状态：无隔离泄漏 ${(iso.leakRatio * 100).toFixed(1)}%</span>` : "",
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = svgHtml;
+    const ffMetricCls = resFF.bins.length > resFFD.bins.length ? (state.bad ? "warn" : "terra") : "";
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="metric-strip">
+        <div class="metric-box"><div class="metric-k">AutoModel 顺序 O(n)</div><div class="metric-v">${resSeq.bins.length} bins · ${(resSeq.efficiency * 100).toFixed(1)}%</div></div>
+        <div class="metric-box"><div class="metric-k">Axolotl First-Fit</div><div class="metric-v ${ffMetricCls}">${resFF.bins.length} bins · ${(resFF.efficiency * 100).toFixed(1)}%</div></div>
+        <div class="metric-box"><div class="metric-k">NEAT min-heap</div><div class="metric-v good">${resNeat.bins.length} bins · ${(resNeat.efficiency * 100).toFixed(1)}%</div></div>
+        <div class="metric-box"><div class="metric-k">效率增益 (降序-乱序)</div><div class="metric-v terra">+${((resNeat.efficiency - resFF.efficiency) * 100).toFixed(1)}%</div></div>
+      </div>
+    `;
+    document.getElementById("summary-bar").textContent = `结论：${ds.name}在 cap=${cap} 下，不排序 first-fit 用 ${resFF.bins.length} 个 bin，降序装箱用 ${resNeat.bins.length} 个 bin；因果掩码须屏蔽 ${iso.leakedPairs}/${iso.causalPairs} 对（跨样本${iso.crossSamplePairs}+pad${iso.padCausalPairs}）。`;
+
+    const algoSn = {
+      links: [
+        { label: "multipack.py#L24-L241", url: URLS.axAlgo },
+        { label: "neat_packing.py#L38-L241", url: URLS.amNeat },
+      ],
+      lines: [
+        { code: "# [Axolotl multipack.py#L85-L107] 无排序", nodes: ["al_ff"] },
+        { code: "for idx, size in enumerate(seq_lengths):", nodes: ["al_ff"] },
+        { code: "    if rem[b] >= size and len(bins[b]) < max_b:", nodes: ["al_ff"] },
+        { code: "        bins[b].append(idx)  # first-fit", nodes: ["al_ff"] },
+        { code: "# [AutoModel neat_packing.py#L52-L77]", nodes: ["al_ffd"] },
+        { code: "order = sorted(range(N), key=lambda i: -L[i])", nodes: ["al_ffd"] },
+        { code: "fill, b = heapq.heappop(heap)  # 最小堆", nodes: ["al_ffd"] },
+        { code: "# [隔离与 Loss] pos_diff!=1 & ignore=-100", nodes: ["al_attn", "al_loss"] },
+      ],
+    };
+
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>语料预设与容量滑块</span></div>
+        <div class="rc-body">
+          <div class="btn-row">
+            <button class="mini-btn ${state.algoDataset === "order_sensitive" ? "terra active" : ""}" data-ds="order_sensitive">[1,4,8,8] 实测</button>
+            <button class="mini-btn ${state.algoDataset === "baseline_24" ? "active" : ""}" data-ds="baseline_24">[10,12,8,6] 实测</button>
+            <button class="mini-btn ${state.algoDataset === "synth_sft" ? "slate active" : ""}" data-ds="synth_sft">SFT 示意数据</button>
+          </div>
+          <div class="slider-row">
+            <label>Bin 容量 capacity <span>${cap} tokens</span></label>
+            <input type="range" id="cap-slider" min="${Math.max(...ds.lengths)}" max="24" step="2" value="${cap}">
+          </div>
+          <div class="status-strip mute-hide">
+            <span><code>ffd_check</code> 未调用 · <code>NEAT</code> 弃 CP · GPU 端到端未实测</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>装箱源码对照</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">悬停联亮面板</span>
+        </div>
+        <div class="rc-body">
+          ${renderCodeWindow(algoSn, [2, 6, 7])}
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-ds]").forEach((b) => b.addEventListener("click", () => {
+      state.algoDataset = b.getAttribute("data-ds");
+      state.algoCap = datasets[state.algoDataset].defaultCap;
+      render();
+    }));
+    document.getElementById("cap-slider").addEventListener("input", (ev) => {
+      state.algoCap = Number(ev.target.value);
+      render();
+    });
+  }
+
+  function renderFaultView() {
+    const f = FAULTS[state.faultIdx];
+    const catName = { hard_error: "硬报错", silent_shift: "静默退化", blind_spot: "认知盲区" };
+    document.getElementById("canvas-l0").textContent = `边界注入：${f.combo}`;
+    document.getElementById("canvas-badges").innerHTML = [
+      `<span class="badge ${f.cat === "hard_error" ? "rust" : (f.cat === "silent_shift" ? "terra" : "lavender")}">${catName[f.cat]}</span>`,
+      `<span class="badge slate">命中：${f.target.join(", ")}</span>`,
+    ].join("");
+    document.getElementById("canvas-stage").innerHTML = renderPipelineSvg(f.target, [], [], true);
+    document.getElementById("canvas-extra").innerHTML = `
+      <div class="status-strip warn mute-hide">
+        <span><b style="color:#91381E">原因：</b>${esc(f.reason)}</span>
+        <a class="drawer-link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">看源码 ↗</a>
+      </div>
+    `;
+    document.getElementById("summary-bar").textContent = `结论（${catName[f.cat]}）：${f.combo} — ${f.fix}`;
+
+    const groups = ["hard_error", "silent_shift", "blind_spot"];
+    document.getElementById("rail-col").innerHTML = `
+      <div class="rail-card">
+        <div class="rc-header"><span>点击注入真实边界（${FAULTS.length} 项）</span></div>
+        <div class="rc-body">
+          ${groups.map((g) => `
+            <div class="fault-group-title">${catName[g]}</div>
+            <div class="fault-list">
+              ${FAULTS.map((it, idx) => it.cat !== g ? "" : `
+                <button class="fault-item ${g} ${idx === state.faultIdx ? "active" : ""}" data-fi="${idx}">
+                  <span>${esc(it.combo)}</span>
+                  <span class="fault-pill ${g}">${catName[g]}</span>
+                </button>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+      <div class="rail-card warm">
+        <div class="rc-header terra">
+          <span>工程选型速查</span>
+          <span class="mute-hide" style="font-size:10px;font-weight:400">CPU 实测 · GPU 未测</span>
+        </div>
+        <div class="rc-body">
+          <div class="pick-grid">
+            <div class="pick-box"><b>CP / PP / TE 原生</b><code>AutoModel THD</code></div>
+            <div class="pick-box"><b>无 CP 追求填充率</b><code>AutoModel NEAT</code></div>
+            <div class="pick-box"><b>单样本缓存 + 重排</b><code>Axolotl + pos_ids</code></div>
+            <div class="pick-box"><b>Remote Code 编号</b><code>get_unpad_data</code></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-fi]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.faultIdx = Number(b.getAttribute("data-fi"));
+        const sel = FAULTS[state.faultIdx];
+        render();
+        openDrawer({
+          title: sel.combo,
+          kv: [["分类", catName[sel.cat]], ["命中节点", sel.target.join(", ")]],
+          text: sel.reason,
+          fix: sel.fix,
+          url: sel.url,
+          file: "GitHub 固定行号",
+        });
+      });
+    });
+  }
+
+  function bindInteractiveNodes() {
+    document.querySelectorAll("[data-node-id]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-node-id");
+        const pn = PIPELINE_NODES.find((x) => x.id === id);
+        const ex = EXTRA_NODES[id];
+        const n = pn || ex;
+        if (!n) return;
+        openDrawer({
+          title: n.label,
+          kv: [["路线/视图", n.lane], ["状态", n.status], ["符号", n.micro], ["定位", n.file]],
+          text: n.detail,
+          url: n.url,
+          file: n.file,
+          drillView: n.drillView,
+          drillLabel: n.drillLabel,
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-code-nodes]").forEach((el) => {
+      const raw = el.getAttribute("data-code-nodes") || "";
+      const ids = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) return;
+      el.addEventListener("mouseenter", () => {
+        ids.forEach((id) => {
+          document.querySelectorAll(`[data-node-id="${id}"]`).forEach((node) => node.classList.add("code-linked"));
+        });
+      });
+      el.addEventListener("mouseleave", () => {
+        document.querySelectorAll(".code-linked").forEach((node) => node.classList.remove("code-linked"));
+      });
+      el.addEventListener("click", () => {
+        const firstId = ids[0];
+        const pn = PIPELINE_NODES.find((x) => x.id === firstId) || EXTRA_NODES[firstId];
+        if (pn) {
+          openDrawer({
+            title: pn.label,
+            kv: [["路线/视图", pn.lane], ["状态", pn.status], ["符号", pn.micro], ["定位", pn.file]],
+            text: pn.detail,
+            url: pn.url,
+            file: pn.file,
+            drillView: pn.drillView,
+            drillLabel: pn.drillLabel,
+          });
+        }
+      });
+    });
+
+    const tt = document.getElementById("tooltip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (ev) => {
+        const d = state.tips.get(el.getAttribute("data-tip"));
+        if (!d) return;
+        tt.innerHTML = `<div class="tt-t">${esc(d.title)}</div>${(d.rows || []).map(([k, v]) => `<div class="tt-r"><span class="tt-k">${esc(k)}</span><span class="tt-v">${esc(v)}</span></div>`).join("")}`;
+        tt.classList.add("show");
+        moveTip(ev);
+      });
+      el.addEventListener("mousemove", moveTip);
+      el.addEventListener("mouseleave", () => tt.classList.remove("show"));
+    });
+  }
+
+  function moveTip(ev) {
+    const tt = document.getElementById("tooltip");
+    const r = tt.getBoundingClientRect();
+    let x = ev.clientX + 12, y = ev.clientY + 12;
+    if (x + r.width > window.innerWidth - 8) x = ev.clientX - r.width - 12;
+    if (y + r.height > window.innerHeight - 8) y = ev.clientY - r.height - 12;
+    tt.style.left = `${Math.max(8, x)}px`;
+    tt.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function render() {
+    state.tips.clear();
+    document.body.classList.toggle("mute-mode", state.mute);
+    document.getElementById("btn-bad").classList.toggle("active", state.bad);
+    document.getElementById("btn-mute").classList.toggle("active", state.mute);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
+
+    if (state.view === "pipeline") renderPipelineView();
+    else if (state.view === "layout") renderLayoutView();
+    else if (state.view === "algo") renderAlgoView();
+    else renderFaultView();
+
+    bindInteractiveNodes();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => { stopPlay(); state.view = b.getAttribute("data-view"); render(); });
+  });
+  document.getElementById("btn-bad").addEventListener("click", () => { state.bad = !state.bad; render(); });
+  document.getElementById("btn-mute").addEventListener("click", () => { state.mute = !state.mute; render(); });
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeDrawer();
+    if (state.view === "pipeline" && ev.key === "ArrowRight") { stopPlay(); state.step = (state.step + 1) % STEPS.length; render(); }
+    if (state.view === "pipeline" && ev.key === "ArrowLeft") { stopPlay(); state.step = (state.step - 1 + STEPS.length) % STEPS.length; render(); }
+    if (state.view === "pipeline" && ev.key === " ") { ev.preventDefault(); togglePlay(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
