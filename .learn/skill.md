@@ -16,6 +16,7 @@
 所有子命令共享以下上下文文件：
 
 - **知识图谱**：`.learn/index/knowledge-graph.json` — repo 中所有文章的元信息和引用关系
+- **技术博客创作规范**：`.learn/index/blog-creation-guide.md` — 源码解读类技术博客创作理念、自包含原则、独立 Subagents 十项验收收敛闭环、直接框架命名、`$technical-visual-guide` SKILL 图解要求，以及 `$chinese-pos-expression-audit` SKILL 中文润色与去英文直译感要求
 - **风格指南**：`.learn/index/style-guide.md` — 从 proposal 分析中提炼的机器可读风格指南
 - **Agent 配置**：`.learn/config.md` — 深度偏好、引用风格等可调参数
 - **文章模板**：`.learn/templates/` — 四种文章类型的模板
@@ -117,6 +118,7 @@
 ├── skill.md                     # 本文件：skill 定义文档
 ├── config.md                    # agent 配置
 ├── index/
+│   ├── blog-creation-guide.md   # 技术博客创作理念与写作规范
 │   ├── knowledge-graph.json     # repo 知识图谱
 │   └── style-guide.md           # 风格指南
 └── templates/

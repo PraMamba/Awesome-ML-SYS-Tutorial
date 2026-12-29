@@ -12,7 +12,7 @@
 
 - 根目录的 AGENTS.md 是仓库级工作规范。当前未发现 AI.md；CLAUDE.md 只有 @AGENTS.md 指针，不要在两个文件中维护两份规则。
 - 涉及 /learn 命令的执行行为，以 .claude/commands/*.md 为准；.learn/skill.md 是命令地图和约束的文档说明，不是另一套实现。
-- 涉及文章风格、学习深度、引用和翻译，以 .learn/config.md、.learn/index/style-guide.md 和对应模板为准；.learn/readme.md 主要记录设计动机和演进背景。
+- 涉及文章风格、学习深度、引用和翻译，以 .learn/index/blog-creation-guide.md、.learn/config.md、.learn/index/style-guide.md 和对应模板为准；.learn/readme.md 主要记录设计动机和演进背景。
 - 文章是否已正式发布，先查 README.md 和 README-cn.md；[Pending Review] 文章不能作为 /learn 的风格参考或知识来源。knowledge-graph.json 只收录满足发布条件的文章，不能反过来替代 README 的发布判断。
 - 源码事实以当前实际源码、固定的 commit 和可复现输出为准。文档与源码冲突时采用源码，并在相关笔记中记录有意义的差异，不要静默照抄旧文档。
 
@@ -89,10 +89,11 @@
 ### 共享上下文的使用顺序
 
 1. .learn/index/knowledge-graph.json：文章元信息、系列、前置关系和引用关系。
-2. .learn/index/style-guide.md：开篇、递进推导、概念拆解、代码引用、格式、语言和翻译细则。
-3. .learn/config.md：topic 的学习深度、目录分类、路径命名、引用和语言设置。
-4. .learn/templates/：按文章类型选择 code-walkthrough、sys-design、paper-reading 或 tutorial，不要把模板占位符直接当成事实。
-5. .learn/readme.md：/learn 的设计说明、历史例子和知识图谱字段解释。
+2. .learn/index/blog-creation-guide.md：技术博客创作理念、三层自包含结构、最小样本推演、独立 Subagents 十项验收闭环、直接框架命名规则、`$technical-visual-guide` SKILL 图解要求，以及 `$chinese-pos-expression-audit` SKILL 中文润色与去英文直译感要求。
+3. .learn/index/style-guide.md：开篇、递进推导、概念拆解、代码引用、格式、语言和翻译细则。
+4. .learn/config.md：topic 的学习深度、目录分类、路径命名、引用和语言设置。
+5. .learn/templates/：按文章类型选择 code-walkthrough、sys-design、paper-reading 或 tutorial，不要把模板占位符直接当成事实。
+6. .learn/readme.md：/learn 的设计说明、历史例子和知识图谱字段解释。
 
 ### /learn 的硬约束
 
@@ -168,6 +169,9 @@ Codex 不把 `.claude/commands/` 当作 shell 命令执行；这些文件是本�
 
 ## 内容与写作规范
 
+- **技术博客创作理念（硬约束）**：后续新增及已有技术博客、源码解读与技术专题文章，均须严格遵循 [.learn/index/blog-creation-guide.md](.learn/index/blog-creation-guide.md) 中的创作理念、问题驱动叙事、可视化优先、最小工作样本贯穿、三层自包含结构（不翻源码可读懂至少 90% 核心内容）与十项质量验收标准（撰写完成后另起独立 Subagents 自检并迭代修改至收敛）。正文直接写框架名称，不刻意强调「本地 fork」「PraMamba fork」「上游克隆」等仓库来源区分标签。
+- **技术图解与图文协同（硬约束）**：后续博客文章和技术专题进行系统性的技术图解设计与图文协同优化，**均必须使用 `$technical-visual-guide` SKILL**。
+- **中文表达润色与去翻译腔（硬约束）**：每篇文章撰写完成后，**必须使用 `$chinese-pos-expression-audit` SKILL** 对中文措辞描述进行词性组合审查与润色，最大限度减少乃至避免从英文直译过来的机械感，且不得改变技术原意与源码事实。
 - 新文章放入与主题匹配的一级目录和 topic 子目录；新增或正式发布文章时同步检查 README.md 与 README-cn.md 的条目、语言链接和 [Pending Review] 标记。
 - 文件命名沿用同目录已有惯例。英文后缀在本仓库并不统一，先查实际文件和知识图谱，不要凭直觉拼出 -en 或 _en。
 - 图片放在文章附近已有的 pics/、pic/、img/、imgs/、figs/、assets/、static/ 或 image/ 目录中，并使用相对路径。
@@ -278,6 +282,7 @@ Codex 不把 `.claude/commands/` 当作 shell 命令执行；这些文件是本�
 | 任务 | 详细入口 |
 | --- | --- |
 | 了解 /learn 的设计背景与知识图谱字段 | [.learn/readme.md](.learn/readme.md) |
+| 技术博客创作理念、Subagents 十项验收、图解与中文润色规范 | [.learn/index/blog-creation-guide.md](.learn/index/blog-creation-guide.md) |
 | 查看命令的实际流程和写入边界 | [.learn/skill.md](.learn/skill.md) 与 [.claude/commands/](.claude/commands/) |
 | 写作、审查或翻译 | [.learn/index/style-guide.md](.learn/index/style-guide.md)、[.learn/config.md](.learn/config.md)、[.learn/templates/](.learn/templates/) |
 | 判断文章是否可被 /learn-add 收录 | [README.md](README.md)、[README-cn.md](README-cn.md)、[.claude/commands/learn-add.md](.claude/commands/learn-add.md) |

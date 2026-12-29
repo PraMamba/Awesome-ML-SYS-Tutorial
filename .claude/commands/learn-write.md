@@ -14,6 +14,10 @@
 6. **一次性输出**：不要等待逐段确认，一次性输出完整内容，由用户事后审阅。
 7. **概念 → 模型 → 代码顺序硬约束**：章节顺序**必须**遵循「概念框架 → 具体模型/场景 → 工程代码」的三阶段结构。先建立概念框架给读者"分析工具"，再介绍模型/场景，最后进入工程代码。**绝对不能**反过来。
 8. **禁止 ASCII 艺术字**：禁止使用 `┌┐└┘│├─` 等字符画。流程图/架构图使用 mermaid，对比/分类使用 markdown 表格，线性结构使用编号列表。
+9. **遵循技术博客创作理念与直接命名**：严格遵循 `.learn/index/blog-creation-guide.md` 的创作理念、三层自包含结构（正文减少内联文件路径与 GitHub 链接，集中至文末附录）、最小工作样本推演与十项质量验收标准。正文直接写框架名称，不刻意强调「本地 fork」「PraMamba fork」「上游克隆」等字眼。
+10. **系统性图解强制使用 `$technical-visual-guide`**：后续博客文章和技术专题进行系统性的技术图解设计与图文协同优化时，均必须使用 `$technical-visual-guide` SKILL。
+11. **撰写后独立 Subagents 十项验收至收敛**：每篇文章撰写完成后，必须另外启动独立 Subagents 对照 `.learn/index/blog-creation-guide.md` 中的十项质量验收标准执行自检与审查，持续修订并复核直到收敛通过。
+12. **撰写后强制使用 `$chinese-pos-expression-audit` 润色并去英文直译感**：每篇文章撰写完成后，必须使用 `$chinese-pos-expression-audit` SKILL 审查并润色中文措辞描述，大幅减少乃至避免从英文直译过来的机械感，同时保证不改变技术原意与源码事实。
 
 ## 禁止模式（从 CUDA Graph 系列文章的实际迭代中总结）
 
@@ -32,9 +36,10 @@
 ### Step 1: 加载上下文
 
 1. 读取知识图谱：`.learn/index/knowledge-graph.json`
-2. 读取风格指南：`.learn/index/style-guide.md`
-3. 读取 agent 配置：`.learn/config.md`
-4. 根据文章类型读取对应模板：`.learn/templates/[type].md`
+2. 读取技术博客创作规范：`.learn/index/blog-creation-guide.md`
+3. 读取风格指南：`.learn/index/style-guide.md`
+4. 读取 agent 配置：`.learn/config.md`
+5. 根据文章类型读取对应模板：`.learn/templates/[type].md`
 
 ### Step 2: 分析输入
 
@@ -210,6 +215,11 @@
 
 1. 将完整文章保存到对应目录（基于学习大纲中的建议路径，或用户指定路径）
 2. 文件名默认为 `readme.md`
+
+### Step 7: 独立 Subagents 十项验收与中文表达润色闭环
+
+1. 启动独立 Subagents 读取已保存文章，逐项对照 `.learn/index/blog-creation-guide.md` 第六节的十项验收标准输出审查意见；根据意见修改并重新启动独立 Subagent 复核，直到全部十项收敛通过。
+2. 使用 `$chinese-pos-expression-audit` SKILL 对定稿全文做词性组合审查与措辞润色，重点清除从英文直译过来的机械感，最后复核所有数值、限定条件与源码事实未发生漂移。
 
 ## 行文风格核心要点
 

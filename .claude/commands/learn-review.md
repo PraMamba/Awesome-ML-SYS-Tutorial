@@ -16,8 +16,9 @@
 ### Step 1: 加载上下文
 
 1. 读取知识图谱：`.learn/index/knowledge-graph.json`
-2. 读取风格指南：`.learn/index/style-guide.md`
-3. 读取 agent 配置：`.learn/config.md`
+2. 读取技术博客创作规范：`.learn/index/blog-creation-guide.md`
+3. 读取风格指南：`.learn/index/style-guide.md`
+4. 读取 agent 配置：`.learn/config.md`
 
 ### Step 2: 分析输入
 
@@ -58,6 +59,10 @@
   - [ ] 语气是否符合"谦逊但自信"？
   - [ ] 是否有适度幽默？
   - [ ] 关键结论是否用加粗/引用块标记？
+  - [ ] 是否已另外启动独立 Subagents 对照 `.learn/index/blog-creation-guide.md` 中的十项文章质量验收标准（独立思考、增量价值、问题意识、设计动机、可视化、具体实例、自包含性、技术严谨性、批判性、知识迁移）完成审查并迭代修改至收敛？
+  - [ ] 是否直接写框架名称，未刻意强调「本地 fork」「PraMamba fork」「上游克隆」等字眼？
+  - [ ] 涉及系统性技术图解设计与图文协同优化时，是否使用 `$technical-visual-guide` SKILL？
+  - [ ] 文章撰写完成后是否已使用 `$chinese-pos-expression-audit` SKILL 对中文措辞描述完成审查润色，且已减少乃至避免从英文直译过来的机械感？
   - [ ] 是否有个人化知识来源引用（真实人物的分享、对话）？
 
 #### 3.2 大纲完成度检查（如有 learn-plan.md）
