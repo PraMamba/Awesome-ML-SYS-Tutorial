@@ -2,35 +2,35 @@
 
 [图解索引与读图约定](pics/readme.md)
 
-我在读 torchtitan 的 Qwen3.5 与 Kimi K3 配置时，第一次看到同一个 KDA 算子下面并排挂着两套 Context Parallelism（CP）实现：`UlyssesInnerKDA` 把序列轴换成 head 轴再算，而 `ContextParallelInnerKDA` 则稳稳握住序列分片不动，只在 GPU 之间传递状态摘要。两者都叫 CP，然而一个把激活从序列维搬到头维，另一个把递推状态压成仿射映射跨 rank 复合。为什么同一条线性递推需要两套截然不同的并行方案？顺着这个问题往 18 个训练与算子仓库的源码里挖下去，本文想回答的核心问题逐渐收敛成一句话：**当一条沿 token 方向串行递推的隐状态被切到多张 GPU 上之后，工程上到底是在搬激活、搬状态，还是在搬布局，每一种选择又由哪条硬约束买单？**
+我在读 torchtitan 的 Qwen3.5 与 Kimi K3 配置时，第一次看到同一个 KDA 算子下面并排挂着两套 Context Parallelism（CP）实现：UlyssesInnerKDA 把序列轴换成 head 轴再算，ContextParallelInnerKDA 则保持序列分片不变，只在 GPU 之间传递状态摘要。两者都叫 CP，但一个把激活从序列维搬到头维，另一个把递推状态压成仿射映射跨 rank 复合。为什么同一条线性递推需要两套不同的并行方案？读完 18 个训练与算子仓库的源码后，本文想回答一个核心问题：**当一条沿 token 方向串行递推的隐状态被切到多张 GPU 上以后，工程上到底是在搬激活、搬状态，还是在搬布局，每一种选择又由哪条约束买单？**
 
-关于 KDA 的 delta rule、chunkwise 分解与 FLA 单卡内核，我已经在 [KDA 线性注意力：从 Delta Rule 快权重到 Kimi Linear 生产内核](../../transformers/kda_linear_attention/deep-dive.md) 里推导过；关于不同训练框架在分布式后端上的整体分工，也可以参照 [同一个设计问题，五种工程答案：训练框架横向调研](../../rlhf/training-backend-landscape/readme.md)。本文直接从 CP 的切分、缝合与代价账出发，不再重复单卡公式。
+关于 KDA 的 delta rule、chunkwise 分解与 FLA 单卡内核，我已经在 [KDA 线性注意力：从 Delta Rule 快权重到 Kimi Linear 生产内核](../../transformers/kda_linear_attention/deep-dive.md) 里推导过；关于不同训练框架在分布式后端上的整体分工，可以参照 [同一个设计问题，五种工程答案：训练框架横向调研](../../rlhf/training-backend-landscape/readme.md)。本文直接从 CP 的切分、缝合与代价账出发，不再重复单卡公式。
 
-全文的推演路线收束为四步：
+全文分四步展开：
 
-1. 先立下一组贯穿全专题的最小数据样本（`S=16`、2 条 packed 文档、`CP=4`、`W=3`、`H_k=4, H_v=8`），亲眼看着朴素切分在哪些具体 token 上算错，再推出 Ulysses 与状态传递两条主路线；
-2. 算清一笔可复算的通信量与显存账，给出两条路线的定量交叉点，并把混合架构里 zigzag 与 contiguous 的布局冲突拆开看；
-3. 用两张全景矩阵把本地 `PraMamba/*` fork 与上游克隆的 9 份分框架文档归位，再沿七个正交工程分岔逐一拆解各家的取舍与隐藏陷阱；
-4. 收束到超长预训练、中等 CP 混合训练与 RL 后训练三种场景的决策树，点出当前生态空白与几条可迁移的分布式系统设计原则。
+1. 建立贯穿全专题的最小数据样本（S=16、2 条 packed 文档、CP=4、W=3、H_k=4 与 H_v=8），先看朴素切分在哪些具体 token 上出错，再推出 Ulysses 与状态传递两条主路线；
+2. 用可复算的通信量与显存账给出两条路线的定量交叉点，并解释混合架构里 zigzag 与 contiguous 的布局冲突；
+3. 用两张总览矩阵把 18 个开源框架与 9 份分框架文档按功能归位，再沿七个正交维度拆解各框架的设计取舍；
+4. 收束到超长预训练、中等 CP 混合训练与 RL 后训练三种场景的选型参考，列出当前生态空白与可迁移的系统设计原则。
 
-照理，感谢各家框架作者把校验、布局转换与内核边界明明白白写进源码；本文涉及的所有类、函数、约束、fork 差异与固定 40 位 commit 溯源，均完整收拢在文末附录里。
+感谢各家框架作者把校验、布局转换与内核边界写进源码。本文涉及的关键内部符号、配置项与固定 40 位 commit 溯源，均集中收拢在文末附录里。
 
 ---
 
 ## 一、从一次算错的切分开始：全专题统一最小样本
 
-谈并行切分最忌讳只用 `B, S, H, K, V` 空转。为了让你不用翻任何源码也能把后面所有框架的通信、置换与边界补齐看得一清二楚，本专题（主文与 9 份分框架文档）统一采用同一套**最小工作样本（Minimal Working Example, MWE）**：
+谈并行切分只用 B, S, H, K, V 容易停留在符号层面。为了让你不用翻任何源码也能看清后面各框架的通信、置换与边界补齐，本专题（主文与 9 份分框架文档）统一采用同一套**最小工作样本（Minimal Working Example, MWE）**：
 
-- **Packed 序列**：总长度 `S = 16`，拼接 2 条长度不等的文档，`Doc A = [A0, A1, A2, A3, A4, A5, A6, A7, A8, A9]`（10 个 token）与 `Doc B = [B0, B1, B2, B3, B4, B5]`（6 个 token），全局文档边界 `cu_seqlens = [0, 10, 16]`；
-- **并行规模**：`CP = 4` 张 GPU（`GPU 0` 到 `GPU 3`），连续切分（contiguous）时每卡分到 `16 / 4 = 4` 个 token；
-- **短卷积核宽**：`W = 3`，即每个 token 的因果短卷积 `conv1d` 需要当前 token 与左侧 `W - 1 = 2` 个前驱 token，同时必须严守 `cu_seqlens` 文档边界，绝不能把 `Doc A` 的尾巴卷进 `Doc B` 的开头；
-- **头配置**：GDN 示例采用 `H_k = 4, H_v = 8`（GVA 比例 2:1，便于同时演示非对称头数与 `CP > H_k` 时的卡死现场）；KDA 示例采用 `H = 4`（后文在需要演练超头数扩展时，再临时把 `CP` 放大到 `8` 或举例 `H=32, P=64`）。
+- **Packed 序列**：总长度 S = 16，拼接 2 条长度不等的文档，Doc A = [A0..A9]（10 个 token）与 Doc B = [B0..B5]（6 个 token），全局文档边界 cu_seqlens = [0, 10, 16]；
+- **并行规模**：CP = 4 张 GPU（GPU 0 到 GPU 3），连续切分（contiguous）时每卡分到 16 / 4 = 4 个 token；
+- **短卷积核宽**：W = 3，每个 token 的因果短卷积 conv1d 需要当前 token 与左侧 W - 1 = 2 个前驱 token，同时必须严守文档边界，不能把 Doc A 的尾巴卷进 Doc B 的开头；
+- **头配置**：GDN 示例采用 H_k = 4、H_v = 8（GVA 比例 2:1，便于同时演示非对称头数与 CP > H_k 时无法整除的约束）；KDA 示例采用 H = 4（后文讨论超头数扩展时，再临时把 CP 放大到 8 或举例 H = 32, P = 64）。
 
 ![连续分片中 R2 的第三格是新文档 B0](pics/shared/cuts.svg)
 
 **图 01**　横读一行，再换到下一张卡。A4、A8、B2 都要向左找历史。B0 与 A9 同卡，却不能继承它。 [高清 PNG](pics/shared/cuts.png) · [源码依据](pics/readme.md#fig-01)
 
-现在先试最直观的朴素方案：把 16 个 token 按顺序切成 4 段塞给 4 张卡，每张卡独立跑 `conv1d` 和线性注意力扫描，不加任何跨卡通信。结果会坏在两处，而且坏得非常具体：
+先试最直观的朴素方案：把 16 个 token 按顺序切成 4 段分给 4 张卡，每张卡独立运行短卷积和线性注意力扫描，不做跨卡通信。这个方案会在两处算错：
 
 ![A8 借 A6、A7 得 24，B0 只读自身得 11](pics/shared/windows.svg)
 
@@ -63,26 +63,26 @@ flowchart LR
 
 </details>
 
-| GPU | 持有 token（Contiguous） | 真实需要的左侧 `conv1d` 历史 (`W-1=2`) | 真实需要的 RNN 入口状态 | 朴素独立运行会算错的具体 token |
+| GPU | 持有 token（Contiguous） | 真实需要的左侧 conv1d 历史 (W-1=2) | 真实需要的 RNN 入口状态 | 朴素独立运行会算错的具体 token |
 | --- | --- | --- | --- | --- |
-| `GPU 0` | `[A0, A1, A2, A3]` | `[0, 0]`（`Doc A` 开头） | `S = 0` | 无（唯一全对的卡） |
-| `GPU 1` | `[A4, A5, A6, A7]` | `[A2, A3]`（来自 `GPU 0`） | `S(A0..A3)`（`Doc A` 累积态） | `conv1d`: `A4, A5`；递推: `A4, A5, A6, A7` |
-| `GPU 2` | `[A8, A9, B0, B1]` | `[A6, A7]`（仅给 `A8, A9`）；`B0` 必须归零 | `S(A0..A7)`（仅给 `A8, A9`）；`B0` 归零 | `conv1d`: `A8, A9`（若忽略文档边界还会污染 `B0, B1`）；递推: `A8, A9` |
-| `GPU 3` | `[B2, B3, B4, B5]` | `[B0, B1]`（来自 `GPU 2` 末尾） | `S(B0..B1)`（**绝不是 `Doc A` 状态**） | `conv1d`: `B2, B3`；递推: `B2, B3, B4, B5` |
+| GPU 0 | [A0, A1, A2, A3] | [0, 0]（Doc A 开头） | S = 0 | 无（唯一全对的卡） |
+| GPU 1 | [A4, A5, A6, A7] | [A2, A3]（来自 GPU 0） | S(A0..A3)（Doc A 累积态） | 卷积: A4, A5；递推: A4, A5, A6, A7 |
+| GPU 2 | [A8, A9, B0, B1] | [A6, A7]（仅给 A8, A9）；B0 必须归零 | S(A0..A7)（仅给 A8, A9）；B0 归零 | 卷积: A8, A9（若忽略文档边界还会污染 B0, B1）；递推: A8, A9 |
+| GPU 3 | [B2, B3, B4, B5] | [B0, B1]（来自 GPU 2 末尾） | S(B0..B1)（不是 Doc A 状态） | 卷积: B2, B3；递推: B2, B3, B4, B5 |
 
-这张表把线性注意力 CP 的全部难点暴露得干干净净。`GPU 2` 是整条流水线最刁钻的一张卡：它左边接的是 `Doc A` 的尾巴 `A8, A9`，右边送出去的却是 `Doc B` 的前缀 `B0, B1`。任何只按 rank 编号盲目往右传递历史与状态的朴素补丁，都会在 `B0` 上把 `Doc A` 的记忆泄漏进 `Doc B`。
+这个样例暴露了两类跨卡依赖：左侧短卷积历史和 RNN 入口状态。GPU 2 是最关键的边界情况，它左侧接续 Doc A 的末尾 A8, A9，右侧向外提供的却是新文档 Doc B 的开头 B0, B1。任何只按 rank 编号向右传递历史和状态的方案，都会在 B0 上把 Doc A 的状态带进 Doc B。
 
-既然序列切开后同时断掉了短卷积历史和 RNN 状态，工程上自然分岔出两条截然不同的修复思路：**要么干脆不切序列、改为切头（Ulysses）；要么保留序列切分、把跨越边界的递推压成可结合的代数摘要再传递（状态传递 CP）。**
+既然切开序列会同时断开短卷积历史和 RNN 状态，工程上自然形成两条修复路线：**不切序列、改为切头（Ulysses）；或者保留序列切分、把跨边界的递推压成可结合的仿射摘要再传递（状态传递 CP）。**
 
 ---
 
 ## 二、两条主路线：同一组最小样本的两种搬运法
 
-### 2.1 路线 A：Ulysses——用头分片换回完整序列
+### 2.1 路线 A：Ulysses，用头分片换回完整序列
 
-最干净的规避方式是问一句：既然序列一刀切下去会把卷积与递推砍断，而各个注意力头（head）之间在卷积和递推阶段彼此完全独立，那我能不能在进卷积和递推之前，**用一次 All-to-All 把「序列分片 × 全头」置换成「全序列 × 头分片」？**
+既然切开序列会断开卷积与递推，而各个注意力头之间在这两个阶段彼此独立，就可以在进入卷积和递推之前，**用一次 All-to-All 把「序列分片 × 全头」置换成「全序列 × 头分片」。**
 
-用上面的 MWE 走一遍 Ulysses 前向（忽略输出门 `z`，假设只搬 GDN 递推需要的 `q, k, v, a, b`，头数 `H_k = 4, H_v = 8`，每张卡的 `H_k/CP = 1`、`H_v/CP = 2`）：
+用上面的 MWE 走一遍 Ulysses 前向（忽略输出门 z，假设只搬 GDN 递推需要的 q, k, v, a, b，头数 H_k = 4, H_v = 8，每张卡分到 H_k/CP = 1 个 key 头和 H_v/CP = 2 个 value 头）：
 
 先把注意力放在 B0 上。下面两张图只跟踪它的第 3 个值头 v2，编号从 0 开始。表中的 (T, H_k, H_v) 是三项规模，Q/K 和 V 各自有独立的头轴。
 
@@ -127,40 +127,93 @@ flowchart TD
 
 </details>
 
-| 阶段 | `GPU 0` 持有内容与 Shape | `GPU 1` | `GPU 2` | `GPU 3` | 对 `A4/A8/B0/B2` 的影响 |
+| 阶段 | GPU 0 持有内容与 Shape | GPU 1 | GPU 2 | GPU 3 | 对 A4/A8/B0/B2 的影响 |
 | --- | --- | --- | --- | --- | --- |
-| 交换前 | `[A0..A3]`, shape `(4, H_k=4, H_v=8)` | `[A4..A7]`, `(4, 4, 8)` | `[A8,A9,B0,B1]`, `(4, 4, 8)` | `[B2..B5]`, `(4, 4, 8)` | 尚未计算，序列仍断开 |
-| Input A2A 后 | 完整 `[A0..A9, B0..B5]`, `(16, H_k=1, H_v=2)` | 完整 16 token, `H_k=1, H_v=2..3` | 完整 16 token, `H_k=2, H_v=4..5` | 完整 16 token, `H_k=3, H_v=6..7` | `A4/A8/B2` 前驱与 `B0` 文档边界均在本地，**零 halo 通信** |
-| 本地 conv+chunk | 全序列本地卷积 + 递推，输出 `(16, H_v=2)` | 同左 (`H_v=2..3`) | 同左 (`H_v=4..5`) | 同左 (`H_v=6..7`) | 只要传入全局 `cu_seqlens=[0,10,16]`，`B0` 自然清零 |
-| Output A2A 后 | `[A0..A3]`, `(4, H_v=8)` | `[A4..A7]`, `(4, 8)` | `[A8,A9,B0,B1]`, `(4, 8)` | `[B2..B5]`, `(4, 8)` | 回到原序列布局，无缝接本地输出门 `z` 与 `o_proj` |
+| 交换前 | [A0..A3], (4, H_k=4, H_v=8) | [A4..A7], (4, 4, 8) | [A8,A9,B0,B1], (4, 4, 8) | [B2..B5], (4, 4, 8) | 尚未计算，序列仍断开 |
+| Input A2A 后 | 完整 [A0..A9, B0..B5], (16, H_k=1, H_v=2) | 完整 16 token, H_k=1, H_v=2..3 | 完整 16 token, H_k=2, H_v=4..5 | 完整 16 token, H_k=3, H_v=6..7 | A4/A8/B2 前驱与 B0 文档边界均在本地，零 halo 通信 |
+| 本地 conv+chunk | 全序列本地卷积 + 递推，输出 (16, H_v=2) | 同左 (H_v=2..3) | 同左 (H_v=4..5) | 同左 (H_v=6..7) | 传入全局 cu_seqlens=[0,10,16] 后，B0 自然清零 |
+| Output A2A 后 | [A0..A3], (4, H_v=8) | [A4..A7], (4, 8) | [A8,A9,B0,B1], (4, 8) | [B2..B5], (4, 8) | 回到原序列布局，接本地输出门 z 与输出投影 |
 
-这套方案的直觉非常迷人：它把「序列上的时间依赖」完全关在单张卡内部消化掉了，所以既不需要状态摘要，也不需要卷积 halo。可是只要追问一个反事实问题，它的硬天花板就会立刻跳出来：**如果我把 `CP` 扩大到 `8`，而模型的 `H_k` 仍然只有 `4`（典型如 Qwen3.5 遇到 `H_k = 16, CP = 32`），Ulysses 会死在哪一步？**
+这套方案将时间依赖全部留在单卡内部处理，因此不需要状态摘要和卷积边界通信。但它有一条严格的头数整除限制：当 CP 扩大到 8，而 H_k 仍为 4 时（典型如 Qwen3.5 的 H_k = 16 遇到 CP = 32），Ulysses 会失效在 Input All-to-All 之后的头分片步骤，因为 H_k / CP = 4 / 8 无法整除。
 
-答案是 Input All-to-All 之后的头分片：`H_k / CP = 4 / 8` 除不尽，你没办法把半个 key head 分给一张卡。有人马上会反问：**Softmax Attention 的 Ulysses 遇到 `CP > n_kv_heads` 时不是用 `repeat_interleave` 复制 KV 头就能跑吗？为什么遍读 18 个仓库，却没有一家给 GDN/KDA 的 Ulysses 做 key head 复制？** 源码事实是：torchtitan、VeOmni、AReaL、ms-swift、unsloth、SkyRL 都对线性 Ulysses 设置了显式头数整除约束，LlamaFactory 虽无独立断言但也会在张量切分时崩溃。从机制上推断，原因在于 GDN/KDA 的 key head、value head、短卷积权重和状态矩阵是成组绑定的，复制一个 key head 必须同步协调它对应的 value head、卷积通道与状态布局，不再是 Softmax 里给 K/V 做一行 `repeat_interleave` 就能等价替代的。
+一个自然的问题是：**Softmax Attention 的 Ulysses 在 CP > n_kv_heads 时可以通过复制 KV 头继续运行，为什么这 18 个仓库里没有一家给 GDN/KDA 的 Ulysses 做 key head 复制？** 源码事实是：torchtitan、VeOmni、AReaL、ms-swift、unsloth、SkyRL 都对线性 Ulysses 设置了显式头数整除检查，LlamaFactory 虽无独立断言但也会在张量切分时报错。从机制上推断，GDN/KDA 的 key head、value head、短卷积权重和状态矩阵是成组绑定的，复制一个 key head 必须同步协调对应的 value head、卷积通道与状态布局，无法像 Softmax 那样仅对 K/V 做一行 repeat_interleave。
 
-### 2.2 路线 B：状态传递 CP——不搬激活，搬仿射摘要
+### 2.2 路线 B：状态传递 CP，不搬激活，搬仿射摘要
 
-既然 Ulysses 绕不开 `H_k` 整除的红线，而且每张卡都要腾出存下完整 `S` 个 token 的显存，那我们就得正面硬解「序列切开后状态怎么续上」。
+既然 Ulysses 绕不开头数整除限制，且每张卡都要为完整 S 个 token 保留激活空间，就需要直接解决序列切开后如何续接状态的问题。
 
-在 chunkwise 线性注意力里，每个长度固定的 chunk 或整段本地序列，不管它内部包含多少个 token，从外部看它对入口状态 $S_{[t]} \in \mathbb{R}^{K\times V}$ 的作用都严格是一个**仿射映射**（具体推导见前序 KDA 深度文章）：
+在 chunkwise 线性注意力里，一段连续的本地序列不管包含多少个 token，从外部看它对入口状态 $S_{[t]} \in \mathbb{R}^{K\times V}$ 的作用都是一个**仿射映射**（完整推导见前序 KDA 深度文章）：
 
 $$
 S_{[t+1]} = M_t S_{[t]} + H_t,\qquad M_t \in \mathbb{R}^{K\times K},\ H_t \in \mathbb{R}^{K\times V}.
 $$
 
-这里的 $M_t$ 编码「旧状态会被本段保留和线性变换多少」（KDA 的逐维衰减门或 GDN 的标量门都已吸收进 $M_t$），$H_t$ 编码「本段自己新写入了多少增量」。于是，两段连续序列的合成不需要重新扫一遍 token，只需要做一次满足结合律的**仿射复合**：
+这里的 $M_t$ 表示旧状态经过本段后的线性保留与变换（KDA 的逐维衰减门或 GDN 的标量门都已吸收进 $M_t$），$H_t$ 表示本段在零入口状态下新写入的增量。两段连续序列的合成不需要重扫 token，只需要做一次**仿射复合**：
 
 $$
 (M_2, H_2) \circ (M_1, H_1) = (M_2 M_1,\ M_2 H_1 + H_2).
 $$
 
-**这就是状态传递 CP 的全部数学核心：Ulysses 交换的是激活张量，状态传递交换的是压缩后的仿射映射。** 用同一套 MWE 推演一次，你会特别清楚 `GPU 2` 这张跨文档边界卡到底是怎么处理 `Doc A` 与 `Doc B` 的：
+#### 用标量退化样例建立直觉
 
-先把一个头的状态缩成一个数。假如 R1 只交出从零起算的结果，R2 能否得到 A8 的正确入口？
+在把公式套回 4 张卡和矩阵之前，先暂时将状态矩阵退化为单个标量、用一组与下文图 05 完全一致的教学整数系数做口算演练（真实 GDN/KDA 的状态 $S \in \mathbb{R}^{K\times V}$ 与摘要 $(M \in \mathbb{R}^{K\times K}, H \in \mathbb{R}^{K\times V})$ 均为矩阵，且衰减门通常会收缩 $M$ 的数值幅度）。
+
+假设 GPU 0（负责 A0..A3）和 GPU 1（负责 A4..A7）各自独立计算出自己的本地摘要：
+
+| GPU | 负责片段 | 本地摘要 | 对应的状态更新规则 |
+| --- | --- | --- | --- |
+| GPU 0 | A0..A3 | $M_0 = 2,\ H_0 = 3$ | $S' = 2S + 3$ |
+| GPU 1 | A4..A7 | $M_1 = 4,\ H_1 = 1$ | $S' = 4S + 1$ |
+
+**第一种计算方式，顺序递推。** 初始状态 $S_0 = 0$，GPU 1 必须等待 GPU 0 算完 $S_1$：
+
+$$
+S_1 = 2 \times 0 + 3 = 3, \qquad S_2 = 4 \times 3 + 1 = 13.
+$$
+
+**第二种计算方式，并行算摘要再提前合并。** GPU 0 和 GPU 1 同时算出各自摘要 $(2, 3)$ 与 $(4, 1)$，随后按时间顺序合并：
+
+$$
+M_{\mathrm{merged}} = 4 \times 2 = 8, \qquad H_{\mathrm{merged}} = 4 \times 3 + 1 = 13.
+$$
+
+代入初始状态 $S_0 = 0$：
+
+$$
+S_2 = 8 \times 0 + 13 = 13.
+$$
+
+两条路径得到完全相同的结果 13。下面用对照图展示两条计算路径的依赖区别：
+
+```mermaid
+flowchart LR
+    subgraph SEQ["方式一: 顺序递推 (后卡必须等待前卡状态)"]
+        A0["初始状态 S0 = 0"] --> A1["GPU 0: 2*0 + 3 = 3"]
+        A1 --> A2["GPU 1: 4*3 + 1 = 13"]
+    end
+    subgraph PAR["方式二: 并行摘要 + 提前合并 (各卡可同时计算)"]
+        B0["GPU 0 本地摘要 (M0=2, H0=3)"] --> BM["合并摘要 (M=4*2=8, H=4*3+1=13)"]
+        B1["GPU 1 本地摘要 (M1=4, H1=1)"] --> BM
+        BS["初始状态 S0 = 0"] --> BR["应用合并摘要: 8*0 + 13 = 13"]
+        BM --> BR
+    end
+```
+
+把这个标量样例推到底，正好能回答读者最容易卡住的五个问题：
+
+1. **为什么传递两个矩阵就够了？** 线性注意力的递推对任意入口状态都是仿射函数，无论本段内部有 4 个还是 4096 个 token，它对入口状态的作用都被斜率 $M$ 和截距 $H$ 唯一确定。
+2. **为什么可以提前计算摘要？** $M_t$ 和 $H_t$ 只依赖本段 token 自己的投影和门控参数，不包含任何上游入口状态 $S_{[t]}$。
+3. **为什么后面的 GPU 不需要等待前面的 GPU 完成递推？** 因为 $M_t, H_t$ 与上游状态无关，所有卡可以在同一时间并行算出各自的本地摘要，只在合成入口状态这一步交换很小的摘要矩阵。
+4. **为什么摘要能够合并，但不能调换顺序？** 仿射复合满足结合律，两段合并后仍然是一个仿射映射。但它**不满足交换律**。反例：如果误把顺序反过来、先算 GPU 1 再算 GPU 0，结果会变成 $2 \times (4 \times 0 + 1) + 3 = 5 \ne 13$，这正是后文第 4 节 zigzag 布局不能直接做状态传递的原因。
+5. **为什么只传递最终状态 $H$ 不够？** 反例：如果 GPU 1 丢弃转移因子 $M_1 = 4$、只把零入口增量 $H_1 = 1$ 传出去，后续就无法仅凭 $H_0 = 3$ 和 $H_1 = 1$ 还原 $4 \times 3 + 1 = 13$，直接相加只会得到错误结果 4。
 
 ![A 的两段仿射复合得到 13，B 从零开始得到 5](pics/shared/affine.svg)
 
 **图 05**　紫格是段的入口和出口。两段按时间合成得到 13，若先跑 R1 再跑 R0 则得到 5。下半部单独计算 R2 的尾段，另一文档的 13 不进入它。系数是教学假设。 [高清 PNG](pics/shared/affine.png) · [源码依据](pics/readme.md#fig-05)
+
+#### 回到 4 卡 MWE：跨文档边界怎么处理
+
+掌握了这个标量直觉后，再回到包含 Doc A 和 Doc B 的 4 卡 MWE。GPU 2 同时持有 Doc A 的末尾 A8, A9 和 Doc B 的开头 B0, B1，它的处理方式决定了整条流水线会不会发生跨文档污染：
 
 <details>
 <summary>展开流程图 · 仿射合成的三个阶段</summary>
@@ -196,20 +249,20 @@ flowchart TD
 
 </details>
 
-| 步骤 | `GPU 0` `[A0..A3]` | `GPU 1` `[A4..A7]` | `GPU 2` `[A8, A9, B0, B1]` | `GPU 3` `[B2..B5]` |
+| 步骤 | GPU 0 [A0..A3] | GPU 1 [A4..A7] | GPU 2 [A8, A9, B0, B1] | GPU 3 [B2..B5] |
 | --- | --- | --- | --- | --- |
-| 1. `conv1d` halo (`W-1=2`) | 本地补 `[0,0]`（无有效前驱） | 借 `GPU 0` 末尾 `[A2, A3]` | 借 `GPU 1` 末尾 `[A6, A7]`，**只作用于 `A8, A9`**；`B0` 处按文档边界重置 | 借 `GPU 2` 末尾 `[B0, B1]` |
-| 2. 本地第一遍摘要（Shape: FP32 `[H_v, K, V+K]`） | 输出 `Doc A` 的 `(M0, H0)` | 输出 `Doc A` 的 `(M1, H1)` | **关键分界**：跨文档卡只把最后一段 `Doc B` 的 `(M_{B0..B1}, H_{B0..B1})` 往后传，并标记 `ends_doc` / 段边界 | 输出 `Doc B` 的 `(M3, H3)` |
-| 3. All-Gather 后前缀合成 | `entry(A0) = 0` | `entry(A4) = M0*0 + H0 = H0` | `entry(A8) = M1*H0 + H1`；**`entry(B0) = 0`** | `entry(B2) = H_{B0..B1}`（因 `GPU 2` 首段是 Doc A 尾、末段是 Doc B 头，合成在此截断） |
-| 4. 省略本步会错的 token | 全对 | `A4..A7` 错失 `S(A0..A3)` | `A8, A9` 错失 `S(A0..A7)`；若不截断，`B0, B1` 会被 `Doc A` 污染 | `B2..B5` 错失 `S(B0..B1)`，或错误继承 `Doc A` 状态 |
+| 1. 卷积左边界 (W-1=2) | 本地补 [0,0] | 借 GPU 0 末尾 [A2, A3] | 借 GPU 1 末尾 [A6, A7]，仅作用于 A8, A9；B0 处按文档边界重置 | 借 GPU 2 末尾 [B0, B1] |
+| 2. 本地第一遍摘要（FP32） | 输出 Doc A 的 (M0, H0) | 输出 Doc A 的 (M1, H1) | 关键分界：跨文档卡只把最后一段 Doc B 的 (M_B01, H_B01) 往后传，并标记段边界 | 输出 Doc B 的 (M3, H3) |
+| 3. All-Gather 后前缀合成 | entry(A0) = 0 | entry(A4) = M0·0 + H0 = H0 | entry(A8) = M1·H0 + H1；entry(B0) = 0 | entry(B2) = H_B01（因 GPU 2 内含新文档起点，合成在此截断） |
+| 4. 省略本步会错的 token | 全对 | A4..A7 丢失 S(A0..A3) | A8, A9 丢失 S(A0..A7)；若不截断，B0, B1 会被 Doc A 污染 | B2..B5 丢失 S(B0..B1)，或错误继承 Doc A 状态 |
 
-这里有两个实现层面的小细节非常值得记牢。第一，不同框架对摘要拼接的矩阵次序约定不同：FLA 的 `hm` 形状是 `[HV, K, V+K]`（FP32，前 `V` 列是 `H`，后 `K` 列是 `M`），而 Attention Gym 使用 `[HV, V+K, K]`，字节数完全一致，只是排布转置。第二，反向传播交换的是同一形状的梯度摘要 `dhm`，只是前缀合成的方向从左向右反转为从右向左。
+不同框架对摘要拼接的矩阵次序约定略有差异：FLA 将摘要拼为 [HV, K, V+K]（FP32，前 V 列是 H，后 K 列是 M），Attention Gym 则采用 [HV, V+K, K]，两者字节数相同，只是排布转置。反向传播交换同一形状的梯度摘要，前缀合成方向从左向右改为从右向左。
 
 ![FLA 横拼 H 和 M，Attention Gym 按转置约定竖拼](pics/shared/summary-axes.svg)
 
 **图 10**　从上图 H 的右上角 3 追到下图第三行第一列。这里只把同一组系数换一个数学约定，并未在框架之间复制缓冲区。FLA 的 state_v_first 不改变 hm 的轴序。 [高清 PNG](pics/shared/summary-axes.png) · [源码依据](pics/readme.md#fig-10)
 
-下面是一段 18 行**等价伪代码**（用于直观展示上述仿射前缀合成的文档截断逻辑，非某个框架的原样复制）：
+下面是一段 18 行**等价伪代码**，用于展示上述仿射前缀合成的文档截断逻辑（非某个框架的原样复制）：
 
 ```python
 # 等价伪代码：FP32 状态摘要 All-Gather 与按文档边界截断的前缀合成
@@ -231,37 +284,37 @@ if cp_rank > 0 and first_doc_continues_from_prev_rank:
 # GPU 3 的 B2..B5 在 start=2 处遇到 all_crosses[2]=True 停住，只扫 r=2，得到 H_{B0..B1}
 ```
 
-逐段看这段逻辑：第 3 行一次性拉齐所有 rank 的 `(H, M)` 摘要和「是否在本卡内重启新文档」的标记；第 7 到 14 行展示了为什么 `GPU 3` 不会吃到 `Doc A` 的状态——回溯在 `start = 2`（`GPU 2` 处）撞见 `all_crosses[2] == True` 立刻停下，随后正序复合只执行 `r = 2` 这一步，算出的就是干净的 `H_{B0..B1}`。实际生产实现（例如 FLA 的 `chunk_delta_h`）用 Triton 内核在寄存器里做正向/反向仿射链并配合 `first_seq` 掩码表达同样的截断语义。
+第 3 行拉齐所有 rank 的 (H, M) 摘要和跨文档标记；第 7 到 14 行解释了 GPU 3 为什么不会吃到 Doc A 的状态：回溯在 start = 2（GPU 2 处）遇到 crosses_doc_boundary 为真时停住，随后正序复合只执行 r = 2 这一步，算出的就是干净的 H_B01。实际生产实现（如 FLA 的仿射合并核）用 Triton 在寄存器里做正反向复合，并配合首段掩码表达相同语义。
 
-把两条路线并排看：**Ulysses 搬激活、不搬状态、不留卷积边界，但被头数整除锁死；状态传递搬 FP32 仿射映射、彻底解耦头数，但引入了摘要 All-Gather 与左卷积 halo。** 那么问题来了：它们在通信量上到底谁更省？
+总结两条路线的分工：**Ulysses 搬激活、不搬状态、没有卷积边界通信，但受头数整除约束；状态传递搬 FP32 仿射映射、将头数与 CP 规模解耦，但引入了摘要 All-Gather 与左侧卷积边界通信。** 接下来算一笔通信与显存账。
 
 ---
 
 ## 三、一笔可复算的通信与显存账
 
-先明确这笔账的**全部假设与边界（公式推导，未做 GPU 实测）**：单个 packed micro-batch 总长 $S$ 个 token，CP 组大小 $P$，无 TP，单层线性注意力前向一次；activation 每元素 $b$ 字节（BF16 取 $b = 2$），状态摘要每元素 $4$ 字节（FP32）；设 $H_k = H_v = H$，key/value head 维分别为 $K, V$；忽略输出门与初始状态；反向通信约为前向的镜像倍数，故仅对比前向集合通信量。
+先明确假设与边界（**公式推导，未做 GPU 实测**）：单个 packed micro-batch 总长 $S$ 个 token，CP 组大小 $P$，无 TP，单层线性注意力前向一次；激活每元素 $b$ 字节（BF16 取 $b = 2$），状态摘要每元素 4 字节（FP32）；设 $H_k = H_v = H$，key/value head 维分别为 $K, V$；忽略输出门与初始状态；反向通信约为前向的镜像倍数，故仅对比前向集合通信量。
 
-- **Ulysses 前向单卡接收字节数**：输入侧每 token 跨 rank 的通道数为 $C_{\mathrm{in}}$，输出侧为 $C_{\mathrm{out}} = H_v V$。以带标量门 `a`、`b` 的 GDN 为例，$C_{\mathrm{in}} = 2HK + HV + 2H$（若输出门 `z` 也被塞进输入 A2A，$C_{\mathrm{in}}$ 再加 $HV$）。令 $C = C_{\mathrm{in}} + C_{\mathrm{out}}$，输入与输出各做一次 All-to-All，每张卡从其余 $P-1$ 个 peer 各收一块 $(S/P)\times(C/P)$，单卡收到量为：
+- **Ulysses 前向单卡接收字节数**：输入侧每 token 跨 rank 的通道数为 $C_{\mathrm{in}}$，输出侧为 $C_{\mathrm{out}} = H_v V$。以带标量门 a, b 的 GDN 为例，$C_{\mathrm{in}} = 2HK + HV + 2H$（若输出门 z 也进入输入 A2A，$C_{\mathrm{in}}$ 再加 $HV$）。令 $C = C_{\mathrm{in}} + C_{\mathrm{out}}$，输入与输出各做一次 All-to-All，每张卡从其余 $P-1$ 个 peer 各收一块 $(S/P)\times(C/P)$，单卡收到量为：
 
 $$
 B_{\mathrm{ulysses}} = b \cdot \frac{(P-1) S C}{P^2}.
 $$
 
-把 $P$ 张卡加总，全组总发送量约为 $b S C (P-1)/P$，即 $O(S)$，随 $P$ 增大而趋近常数 $bSC$；单卡收到量则随 $P$ 按 $1/P$ 下降。
+把 $P$ 张卡加总，全组总发送量约为 $b S C (P-1)/P$，即 $O(S)$，随 $P$ 增大趋近常数 $bSC$；单卡收到量随 $P$ 按 $1/P$ 下降。
 
-- **状态传递前向单卡接收字节数**：走 All-Gather 时，每卡产出 $[H_v, K, V+K]$ 的 FP32 摘要并收取 $P-1$ 份，外加宽为 $W$、通道数 $D_{\mathrm{conv}} = 2HK + HV$ 的卷积 halo（FLA 的 `CausalConv1dFunctionCP` 要求全组参与 All-Gather，即使仅前驱 rank 的 tail 有用）：
+- **状态传递前向单卡接收字节数**：走 All-Gather 时，每卡产出 $[H_v, K, V+K]$ 的 FP32 摘要并收取 $P-1$ 份，外加宽为 $W$、通道数 $D_{\mathrm{conv}} = 2HK + HV$ 的卷积 halo（FLA 的 CP 卷积要求全组参与 All-Gather，即使仅前驱 rank 的末尾有用）：
 
 $$
 B_{\mathrm{state}} = 4(P-1)H_v K(V+K), \qquad B_{\mathrm{conv}} = b(P-1)(W-1)D_{\mathrm{conv}}.
 $$
 
-**核心差异在于 $B_{\mathrm{state}}$ 与序列长度 $S$ 完全无关，却随 $P-1$ 线性上涨。** 令 $B_{\mathrm{ulysses}} = B_{\mathrm{state}}$，分别解出固定 $P$ 时的序列交叉点 $S^*$ 与固定 $S$ 时的并行度交叉点 $P^*$：
+**核心差异在于 $B_{\mathrm{state}}$ 与序列长度 $S$ 无关，却随 $P-1$ 线性增长。** 令 $B_{\mathrm{ulysses}} = B_{\mathrm{state}}$，解出固定 $P$ 时的序列交叉点 $S^*$ 与固定 $S$ 时的并行度交叉点 $P^*$：
 
 $$
 S^{*} = \frac{4P^2 H_v K (V+K)}{b C}, \qquad P^{*} = \sqrt{\frac{S b C}{4 H_v K (V+K)}}.
 $$
 
-代入一组贴近真实训练的数值验算（$H=32, K=V=128, W=4$, BF16 $b=2$, 不含输出门 $z$ 时 $C_{\mathrm{in}}=12352, C_{\mathrm{out}}=4096, C=16448$）：
+代入一组贴近真实训练的数值验算（$H=32, K=V=128, W=4$，BF16 $b=2$，不含输出门 z 时 $C_{\mathrm{in}}=12352, C_{\mathrm{out}}=4096, C=16448$）：
 
 ![P 为 8 时摘要固定 28 MiB，激活在约 8160 token 处追平](pics/shared/bytes.svg)
 
@@ -269,41 +322,41 @@ $$
 
 | 场景假设（单层前向推导，未实测） | Ulysses 单卡收到量 | 状态摘要单卡收到量 | 卷积 halo (All-Gather) | 谁更省通信 / 关键结论 |
 | --- | --- | --- | --- | --- |
-| $S=32768, P=8$ | **112.4 MiB** | **28.0 MiB** | 0.49 MiB | 状态传递约为 Ulysses 的 **1/4**（单份摘要 4 MiB，缓冲 32 MiB） |
-| $S \approx 8{,}160, P=8$（交叉点 $S^*$） | 28.0 MiB | 28.0 MiB | 0.49 MiB | 两条路线持平；低于 4K 时反而是 Ulysses 更省 |
-| $S=32768, P=16$（交叉点 $P^* \approx 16.0$） | 60.2 MiB | 60.0 MiB | 1.05 MiB | $P$ 变大让 Ulysses 摊薄、让 All-Gather 摘要膨胀，双方重新打平 |
-| $S=32768, P=64$（`H=32 < CP=64`） | **不可运行**（除不尽） | **252.0 MiB** | 4.4 MiB | 状态传递能突破头数红线，但单卡收 63 份摘要，膨胀极其凶猛 |
+| $S=32768, P=8$ | **112.4 MiB** | **28.0 MiB** | 0.49 MiB | 状态传递约为 Ulysses 的 1/4（单份摘要 4 MiB，缓冲 32 MiB） |
+| $S \approx 8{,}160, P=8$（交叉点 $S^*$） | 28.0 MiB | 28.0 MiB | 0.49 MiB | 两条路线持平；低于 4K 时 Ulysses 更省 |
+| $S=32768, P=16$（交叉点 $P^* \approx 16.0$） | 60.2 MiB | 60.0 MiB | 1.05 MiB | $P$ 变大摊薄了 Ulysses、推高了 All-Gather 摘要，双方再次打平 |
+| $S=32768, P=64$（H=32 < CP=64） | 不可运行（除不尽） | **252.0 MiB** | 4.4 MiB | 可突破头数限制，但单卡需接收 63 份摘要，接收量从 28 MiB 增至 252 MiB |
 
-显存账同样藏着一个容易看漏的反转。按激活总量算，两条路线在简单等分下都约为 $bSC/P$：Ulysses 是「全序列 × 头分片」，状态传递是「序列分片 × 全头」。但是状态传递多了两笔固定支出：一是 All-Gather 后保留 $P$ 份摘要的缓冲（上例 $P=8$ 时 32 MiB）；二是**每张卡在 chunk 内核里依然看到全部 $H_v$ 个头与完整的 $K\times V$ 状态数组**。任何按 head 数线性上涨的 per-head workspace 都无法靠增大 CP 再往下压，只能靠 TP 或 head chunking。
+显存账同样存在一个容易忽略的反差。按激活总量算，两条路线在简单等分下都约为 $bSC/P$：Ulysses 是全序列乘头分片，状态传递是序列分片乘全头。但状态传递额外包含两项开销：一是 All-Gather 后保留 $P$ 份摘要的缓冲（上例 $P=8$ 时为 32 MiB）；二是**每张卡在 chunk 内核里依然看到全部 $H_v$ 个头与完整的 $K\times V$ 状态数组**。按头数线性增长的工作区无法靠增大 CP 继续压缩，只能依赖 TP 或 head chunking。
 
-因此，我对这两条路线的判断很直接：**「状态传递一定比 Ulysses 省通信」是错的，它只在足够长的 $S$ 与不过分大的 $P$ 区间占优；它真正不可替代的结构性优势，是通信量与 $S$ 解耦以及不受 head 整除约束。**
+因此，「状态传递一定比 Ulysses 省通信」只在长 $S$ 且 $P$ 不过大的区间成立；它真正的结构性优势是通信量与 $S$ 解耦，并且不受 head 整除约束。
 
 ---
 
-## 四、混合架构的布局冲突：为什么 Zigzag 和状态传递天生打架
+## 四、混合架构的布局冲突：为什么 Zigzag 和状态传递冲突
 
-前两节算的都是单层线性注意力。一旦进入真实的混合架构模型（如 Qwen3.5、Kimi Linear 这样把 Full Attention 和 GDN/KDA 交替堆叠），问题立刻从「选哪条路线」升级成「怎么摆 token 布局」。
+前两节分析的是单层线性注意力。一旦进入混合架构模型（如 Qwen3.5、Kimi Linear 交替堆叠 Full Attention 和 GDN/KDA），问题就从「选哪条路线」变成「怎么安排 token 布局」。
 
-把我们前面那套 `S = 16`、`CP = 4` 的 MWE 按因果 Full Attention 最爱的 **zigzag / head-tail 布局**（切成 8 个长度 2 的半块，首尾对称配对给每张卡）摆出来，冲突瞬间肉眼可见：
+把 S = 16、CP = 4 的 MWE 按因果 Full Attention 常用的 **zigzag / head-tail 布局**（切成 8 个长度 2 的半块，首尾对称配对给每张卡）摆开，冲突如下表所示：
 
 ![整行镜像切分后 B0 到 B5 的因果顺序是 R2、R1、R0](pics/shared/head-tail.svg)
 
 **图 06**　上面每行是存储顺序，下面三组是文档 B 的时间顺序。R3 的两块刚好相邻，R0 的两块隔了 12 个位置。底部箭头只表示依赖。 [高清 PNG](pics/shared/head-tail.png) · [源码依据](pics/readme.md#fig-06)
 
-| GPU | Zigzag / Head-Tail 布局（Full Attention 偏好） | 为何因果 Full Attention 喜欢它 | 为何线性状态传递在它上面直接断裂 |
+| GPU | Zigzag / Head-Tail 布局（Full Attention 偏好） | 为何因果 Full Attention 偏好它 | 为何线性状态传递无法直接消费它 |
 | --- | --- | --- | --- |
-| `GPU 0` | `[A0, A1]` + `[B4, B5]` | 最早块 `[A0,A1]` 与最晚块 `[B4,B5]` 互补，单文档有 34 对，当前双文档有 14 对 | 同时握有 `Doc A` 开头和 `Doc B` 结尾！rank 0 的尾摘要不再是 `GPU 1` 的前驱 |
-| `GPU 1` | `[A2, A3]` + `[B2, B3]` | 次早块配次晚块，双文档仍为 14 对 | 两段半块分别属于 `Doc A` 与 `Doc B`，中间被挖空了 `A4..A9, B0..B1` |
-| `GPU 2` | `[A4, A5]` + `[B0, B1]` | 中间块配对，双文档为 14 对，B0 只能看自己 | `B0, B1` 出现在 `GPU 2`，`B2, B3` 却跑到了 `GPU 1` 上，因果方向彻底逆序 |
-| `GPU 3` | `[A6, A7]` + `[A8, A9]` | `Doc A` 后两块合计 34 对 | 前驱 `A4, A5` 在 `GPU 2`，后继 `B0, B1` 却也在 `GPU 2`，无法按 rank 序复合 |
+| GPU 0 | [A0, A1] + [B4, B5] | 最早块与最晚块互补，单文档 34 对，当前双文档 14 对 | 同时持有 Doc A 开头和 Doc B 结尾，rank 0 的尾摘要不是 GPU 1 的前驱 |
+| GPU 1 | [A2, A3] + [B2, B3] | 次早块配次晚块，双文档仍为 14 对 | 两段半块分属两篇文档，中间缺失 A4..A9 与 B0..B1 |
+| GPU 2 | [A4, A5] + [B0, B1] | 中间块配对，双文档 14 对，B0 只能看自身 | B0, B1 在 GPU 2，后续 B2, B3 却在 GPU 1，因果方向逆序 |
+| GPU 3 | [A6, A7] + [A8, A9] | Doc A 后两块合计 34 对 | 前驱 A4, A5 与后续 B0, B1 都在 GPU 2，无法按 rank 序复合 |
 
-把同一组位置分别当作一篇和两篇文档，看看每张卡究竟有多少个可见配对。
+把同一组位置分别当作一篇和两篇文档，可以直观看到每张卡的可见配对数：
 
 ![镜像分片下单文档每卡 34 对，双文档分别为 14、14、14、34 对](pics/shared/causal-pairs.svg)
 
 **图 07**　给每个 Q 数同文档且不晚于它的 K，按整行镜像分片加总。R0 的 1+2+5+6=14，R3 的 7+8+9+10=34。计数含对角，不能据此推算 kernel 用时。 [高清 PNG](pics/shared/causal-pairs.png) · [源码依据](pics/readme.md#fig-07)
 
-全局镜像可以拉平单文档的可见配对数。对 packed 输入要重新计算，按 rank 顺序合成的状态传递也不能直接消费这种布局。各家框架在源码里交出了四类不同的化解路线：
+全局镜像可以拉平单文档的可见配对数，但对 packed 输入需要重新计算，且按 rank 顺序复合的状态传递无法直接消费这种布局。各框架在源码里采用了四类化解方式：
 
 <details>
 <summary>展开流程图 · 混合布局的四种处理方式</summary>
@@ -337,77 +390,73 @@ flowchart LR
 
 </details>
 
-| 化解路线 | 代表实现 | 谁付出了额外代价 | 适合场景 |
+| 化解路线 | 代表实现 | 额外代价 | 适用场景 |
 | --- | --- | --- | --- |
-| 层内置换恢复 | torchtitan 线性 Ulysses、AReaL、miles 非 `--allgather-cp`、pith-train | 每层额外的索引重排与全局 `cu_seqlens` / 位置元数据 | 已有 zigzag 数据管线、不想改动 Full Attention 路径 |
-| 模块边界可微转换 | Megatron-LM（`prepare_module_cp_input`） | 布局不同的层边界各多两次可微 A2A；限制在训练、隐式 mask、无 cross-attention，且 THD 转换与 CUDA graph 互斥 | 大型预训练底座，希望把布局契约显式化、可校验化 |
-| 数据管线强制 contiguous | slime `--allgather-cp`、miles `--allgather-cp` | Full Attention 失去 zigzag 负载均衡，换取线性层零转换 | 线性层占比很高、或 RL 接入不想碰层内重排 |
-| 层内全序列 gather 回退 | Automodel DualChunkSwap（无 `blockdiag_cp` 时） | 显存与通信按 $P$ 放大（每卡持完整序列） | 仅作缺少 contiguous 元数据时的安全兜底，绝非首选 |
+| 层内置换恢复 | torchtitan 线性 Ulysses、AReaL、miles 非 `--allgather-cp`、pith-train | 每层额外的索引重排与全局文档边界元数据 | 已有 zigzag 数据管线，不想改动 Full Attention 路径 |
+| 模块边界可微转换 | Megatron-LM | 布局不同的层边界各多两次可微 A2A；仅限训练、隐式 mask、无 cross-attention，且 THD 转换与 CUDA graph 互斥 | 大型预训练底座，希望布局契约显式化并可校验 |
+| 数据管线强制 contiguous | slime `--allgather-cp`、miles `--allgather-cp` | Full Attention 失去 zigzag 负载均衡，换取线性层零转换 | 线性层占比较高，或 RL 接入不想改层内重排 |
+| 层内全序列 gather 回退 | Automodel DualChunkSwap（无 blockdiag_cp 时） | 显存与通信按 $P$ 放大（每卡持完整序列） | 仅作缺少连续布局元数据时的安全兜底 |
 
-看懂了布局冲突，再去看这 18 个框架的实现，就不会被五花八门的配置名绕晕：**混合模型的 CP 不是简单的「选 Ulysses 还是状态传递」，而是「你愿意在哪个边界为布局转换买单」。**
+混合模型的 CP 不只是「选 Ulysses 还是状态传递」，更是「决定在哪个边界为布局转换支付成本」。
 
 ---
 
-## 五、全量总览：PraMamba fork 与上游克隆
+## 五、框架全景总览
 
-下面两张总览表把本专题覆盖的全部仓库放到同一个坐标系里。阅读前务必分清三个很容易混淆的边界：**「仓库有 CP」不等于「线性注意力有 CP」；「有 Ulysses 注意力」不等于「有 Ulysses 线性注意力」；「叫 `cp`」也不等于「跨卡分布式 CP」（单卡 intra-card 分段是典型反例）。**
+下面两张总览表把本专题覆盖的框架按功能角色放在同一个坐标系里。阅读时需区分三个边界：「仓库有 CP」不等于「线性注意力有 CP」；「有 Ulysses 注意力」不等于「有 Ulysses 线性注意力」；名称含 cp 也不等于跨卡分布式 CP（单卡 intra-card 分段是典型反例）。
 
-### 5.1 本地 `PraMamba/*` fork 主矩阵
+### 5.1 支持分布式线性注意力 CP 的框架
 
-以下项目在本地 checkout 上带有仅限文档或工具配置的 fork 差异，机制与约束均锚定到文末附录列出的固定 40 位上游 commit（`FlashQLA` 单独按本次审计的 `PraMamba/FlashQLA` fork 基线描述，详见附录说明）。
+下表涵盖本专题中具备跨卡分布式线性注意力 CP 实现（或透传入口）的 16 个框架，机制与约束均锚定到文末附录的固定 40 位 commit。
 
-| 项目 | 线性注意力 CP 机制 | 支持算子族 | head 约束与 `CP > H_k` | 布局处理 | 主要内核与边界 | 深入阅读 |
+| 项目 | 线性注意力 CP 机制 | 支持算子族 | head 约束与 CP > H_k | 布局处理 | 主要内核与边界 | 深入阅读 |
 | --- | --- | --- | --- | --- | --- | --- |
-| torchtitan | Ulysses 与 Attention Gym 状态传递双路径 | GDN、KDA | Ulysses 线性路径要求 `TP×CP` 整除 head，无 KV 头复制；状态传递不切头，独有 `num_head_chunks` | contiguous；线性 Ulysses 可用 head-tail permutation，PTRR 被拒 | Attention Gym（外部 `attn-gym[linear]==0.0.21`）；state CP 走 `context_parallel_kda/gdn` | [torchtitan.md](./frameworks/torchtitan.md) |
-| Megatron-LM | `headwise`（Ulysses 式 A2A）与 `chunkwise`（状态摘要 + conv halo） | GDN、KDA、GDP（双模式）；GDN2、Mamba-2（仅 headwise） | headwise 要求 head 整除；chunkwise 不切头；GDP/Mamba 另有 group 复制 | headwise 声明 zigzag，chunkwise 声明 contiguous；模块边界转换 | FLA、cuDNN Frontend、Transformer Engine、Megatron 自有 GDP summary | [megatron-lm.md](./frameworks/megatron-lm.md) |
-| Megatron-Bridge | 透传 Megatron-Core 配置；Kimi K3 的 KDA 禁止 `CP>1` | Qwen3.5、Kimi K3 等 | 取决于底层；Kimi K3 在模型装配层整体拒绝 | 取决于底层 | 取决于底层 | [megatron-lm.md](./frameworks/megatron-lm.md) |
-| flash-linear-attention | 算子级 KCP，只做状态传递 | GDN、KDA、DPLR、RWKV-7 | 不限 head 数，只要求总 token 能被 `P` 整除且不少于 `P`；GVA 仍有 `HV % H` 约束 | 只接受 contiguous，调用方负责切分与重排 | Triton；FlashQLA/FlashKDA 拒绝跨卡 CP；`intracard_cp` 是单卡伪 CP | [flash-linear-attention.md](./frameworks/flash-linear-attention.md) |
-| VeOmni | 纯 Ulysses；CP 白名单覆盖 DeepSeek-V4（`deepseek_v41_vision` 除外）与 Qwen4 系列，本表五套里只有 Qwen4-Exp 开放 | Qwen3.5/MoE、Qwen4-Exp 的 GDN；Kimi K3、GLM-5.3 的 KDA | head 数必须被 Ulysses 大小整除；无 `CP>H` 回退；Qwen3.5/MoE/Kimi/GLM 的 CP 会在建模型时被拒绝 | 序列分片交换为全序列头分片；conv 无边界通信 | FLA、VeOmni 自有 ops、AscendC | [veomni.md](./frameworks/veomni.md) |
+| torchtitan | Ulysses 与 Attention Gym 状态传递双路径 | GDN、KDA | Ulysses 线性路径要求 TP×CP 整除 head，无 KV 头复制；状态传递不切头，独有头分块 | contiguous；线性 Ulysses 可用 head-tail 置换，PTRR 被拒 | 外部 Attention Gym（v0.0.21）；状态传递走外部 CP 内核 | [torchtitan.md](./frameworks/torchtitan.md) |
+| Megatron-LM | headwise（Ulysses 式 A2A）与 chunkwise（状态摘要 + conv halo） | GDN、KDA、GDP（双模式）；GDN2、Mamba-2（仅 headwise） | headwise 要求 head 整除；chunkwise 不切头；GDP/Mamba 另有 group 复制 | headwise 声明 zigzag，chunkwise 声明 contiguous；模块边界转换 | FLA、cuDNN Frontend、Transformer Engine、Megatron 自有 GDP summary | [megatron-lm.md](./frameworks/megatron-lm.md) |
+| Megatron-Bridge | 透传 Megatron-Core 配置；Kimi K3 的 KDA 禁止 CP>1 | Qwen3.5、Kimi K3 等 | 取决于底层；Kimi K3 在模型装配层整体拒绝 | 取决于底层 | 取决于底层 | [megatron-lm.md](./frameworks/megatron-lm.md) |
+| flash-linear-attention | 算子级 KCP，只做状态传递 | GDN、KDA、DPLR、RWKV-7 | 不限 head 数，要求总 token 能被 P 整除且不少于 P；GVA 仍有 HV % H 约束 | 只接受 contiguous，调用方负责切分与重排 | Triton；FlashQLA/FlashKDA 拒绝跨卡 CP；intracard_cp 是单卡伪 CP | [flash-linear-attention.md](./frameworks/flash-linear-attention.md) |
+| VeOmni | 纯 Ulysses；CP 白名单覆盖 DeepSeek-V4（deepseek_v41_vision 除外）与 Qwen4 系列，本表五套里只有 Qwen4-Exp 开放 | Qwen3.5/MoE、Qwen4-Exp 的 GDN；Kimi K3、GLM-5.3 的 KDA | head 数必须被 Ulysses 大小整除；无 CP>H 回退；Qwen3.5/MoE/Kimi/GLM 的 CP 会在建模型时被拒绝 | 序列分片交换为全序列头分片；conv 无边界通信 | FLA、VeOmni 自有 ops、AscendC | [veomni.md](./frameworks/veomni.md) |
 | Automodel | 状态传递为主：GDN 走 FLA KCP，Nemotron GDP 走 cuDNN summary；Mamba-2 走 Ulysses | GDN、KDA、GDP、Mamba-2 | 状态传递不切头；Mamba-2 要求 head 整除并可复制 group；无 head chunking | blockdiag contiguous 路径，否则 DualChunkSwap 全序列 all-gather 回退 | FLA、cuDNN Frontend | [automodel.md](./frameworks/automodel.md) |
-| verl | 全注意力与 Ulysses SP 混合，Qwen3.5 GDN 走 FLA KCP | Qwen3.5/Qwen3.5-MoE 的 GDN | 全注意力 Ulysses 要求 head 整除；GDN 状态传递不切头 | packed 序列连续分片；conv 用前缀交换 | FLA 通信原语 + CUDA `causal_conv1d_fn` | [verl.md](./frameworks/verl.md) |
+| verl | 全注意力与 Ulysses SP 混合，Qwen3.5 GDN 走 FLA KCP | Qwen3.5/Qwen3.5-MoE 的 GDN | 全注意力 Ulysses 要求 head 整除；GDN 状态传递不切头 | packed 序列连续分片；conv 用前缀交换 | FLA 通信原语 + CUDA causal_conv1d_fn | [verl.md](./frameworks/verl.md) |
 | AReaL | Ulysses（Megatron-Core 风格 A2A） | KDA、Lightning Attention | head 数必须被 CP 整除；无 head chunking | 始终 zigzag，A2A 后用缓存 undo/redo | Megatron-Core A2A 与 FLA chunk 内核；FSDP 只支持 softmax Ulysses | [areal.md](./frameworks/areal.md) |
-| slime | 三条路线：GLM-5.3 KDA 走 FLA KCP；Qwen3.5/Qwen3-Next 默认整序列复制；`megatron` 透传 Megatron-Core | KDA、GDN | GLM 路线要求 `TP=1`；默认 Qwen 复制路径不构成真 CP | `--allgather-cp` 强制连续切分 | FLA、Megatron-Core | [slime-and-ms-swift.md](./frameworks/slime-and-ms-swift.md) |
-| ms-swift | HF GDN Ulysses monkeypatch | Qwen3_5*、Qwen4* 的 GDN（直接 Qwen4Exp/Qwen4Moe loader 仅 FSDP2 分支安装 patch；Jev/MiniCPM loader 的类级 patch 另算）；不支持 KDA | head 必须被 `sp_world_size` 整除；`rp_world_size>1` 直接报错 | 5 路独立 `_SeqAllToAll`；输出门 `z` 留本地 | transformers + FlashAttention 路径 | [slime-and-ms-swift.md](./frameworks/slime-and-ms-swift.md) |
-| axolotl | 仓库内无实现，`ContextParallelPlugin` 委托外部 `axolotl-ringmaster`（import 名 `ringmaster`） | 由 ringmaster 决定（含 recurrent/KDA mixer 适配） | 由外部包决定 | 由外部包决定 | 无本地内核 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
-| FlashQLA | 本地 `PraMamba` fork 基线的单卡 intra-card `auto_cp`（注意：上游 `QwenLM/FlashQLA` main 已重构出 `chunk/cp/` inter-card CP） | GDN | 非分布式 CP，无 rank/collective | 卡内子序列分段 | TileLang SM90 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
-| DeepSpeed / RL-Kernel / KDFlow / Liger-Kernel | 无线性注意力 CP | 无 | 不适用 | 不适用 | 有 softmax CP 或 kernel 基础设施，但没有接到线性递推 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
-
-### 5.2 非 `PraMamba` 上游克隆补充矩阵
-
-以下 6 个仓库的本地 `HEAD` 与引用的上游 40 位 commit 完全一致，没有额外 fork 修改。
-
-| 项目 | 线性注意力 CP 机制 | 支持算子族 | head 约束与 `CP > H_k` | 布局处理 | 主要内核 | 深入阅读 |
-| --- | --- | --- | --- | --- | --- | --- |
+| slime | 三条路线：GLM-5.3 KDA 走 FLA KCP；Qwen3.5/Qwen3-Next 默认整序列复制；megatron 透传 Megatron-Core | KDA、GDN | GLM 路线要求 TP=1；默认 Qwen 复制路径不构成真 CP | `--allgather-cp` 强制连续切分 | FLA、Megatron-Core | [slime-and-ms-swift.md](./frameworks/slime-and-ms-swift.md) |
+| ms-swift | HF GDN Ulysses monkeypatch | Qwen3_5*、Qwen4* 的 GDN（直接 Qwen4Exp/Qwen4Moe loader 仅 FSDP2 分支装 patch；Jev/MiniCPM 类级 patch 另算）；无 KDA | head 必须被 sp_world_size 整除；rp_world_size>1 直接报错 | 5 路独立 All-to-All；输出门 z 留本地 | transformers + FlashAttention 路径 | [slime-and-ms-swift.md](./frameworks/slime-and-ms-swift.md) |
 | unsloth | 单次打包 A2A 的 Ulysses | GDN、KDA、MiniMax Lightning | head 数必须被 CP 整除；无 head 复制 | contiguous 序列分片，一次交换到全序列头分片 | FLA/模型自带扫描内核 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
-| pith-train | GDN 状态传递（SM90 CuTe / SM100 TIRx）；softmax 全注意力另有 head exchange | Qwen3.5 GDN | 状态传递不切 head；head exchange 要求可整除 | ring 的 zigzag 先重排为 contiguous；另有 `zigzag <-> contiguous` 自定义算子 | CuTe、TIRx、FP32 状态摘要 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
-| SkyRL | 复用 Megatron-Core A2A 的 Ulysses KDA | KDA | head 数和 TP-local head 数要能被 CP 整除 | Megatron headwise 的 zigzag/布局约束 | FLA `chunk_kda` | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
-| LlamaFactory | 6 路 `SeqAllToAll4D` 的 Ulysses GDN | GDN | head 数按实现需可整除，但 GDN 侧没有独立断言 | 序列分片；输出门 `z` 也进通信 | FLA `chunk_gated_delta_rule` | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
+| pith-train | GDN 状态传递（SM90 CuTe / SM100 TIRx）；softmax 全注意力另有 head exchange | Qwen3.5 GDN | 状态传递不切 head；head exchange 要求可整除 | ring 的 zigzag 先重排为 contiguous；另有 zigzag ↔ contiguous 自定义算子 | CuTe、TIRx、FP32 状态摘要 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
+| SkyRL | 复用 Megatron-Core A2A 的 Ulysses KDA | KDA | head 数和 TP-local head 数要能被 CP 整除 | Megatron headwise 的 zigzag/布局约束 | FLA chunk_kda | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
+| LlamaFactory | 6 路 SeqAllToAll4D 的 Ulysses GDN | GDN | head 数按实现需可整除，GDN 侧无独立断言 | 序列分片；输出门 z 也进通信 | FLA chunk_gated_delta_rule | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
 | prime-rl | Mamba-2 走 Ulysses，Qwen3.5 GDN 走 FLA 状态传递 | Mamba-2、Qwen3.5 GDN | Mamba-2 要求 head 整除；GDN 不切 head | Mamba-2 交换后全序列；GDN 用 FLA 连续分片 | Mamba SSD、FLA GDN | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
-| miles | Megatron zigzag 上再接 FLA KCP 状态传递 | GDN、Kimi K3 KDA（GLM-5.3 的 `.kda` 未接通） | 不切 head；CP 只允许 FLA 后端 | 先 `zigzag_to_packed_shard` 再建 FLA context；`--allgather-cp` 时无需重排 | FLA、可选 FlashQLA（CP 下被拒） | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
+| miles | Megatron zigzag 上再接 FLA KCP 状态传递 | GDN、Kimi K3 KDA（GLM-5.3 的 .kda 未接通） | 不切 head；CP 只允许 FLA 后端 | 先重排为连续分片再建 FLA context；`--allgather-cp` 时无需重排 | FLA、可选 FlashQLA（CP 下被拒） | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
+
+### 5.2 外部委托、单卡分段与阴性对照
+
+| 项目 | 线性注意力 CP 机制 | 支持算子族 | head 约束与 CP > H_k | 布局处理 | 主要内核与边界 | 深入阅读 |
+| --- | --- | --- | --- | --- | --- | --- |
+| axolotl | 仓库内无实现，插件委托外部 axolotl-ringmaster（import 名 ringmaster） | 由 ringmaster 决定（含 recurrent/KDA mixer 适配） | 由外部包决定 | 由外部包决定 | 无本地内核 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
+| FlashQLA | 审计基线 ae953932 为单卡 intra-card auto_cp（上游主线已重构出 chunk/cp/ 跨卡 CP） | GDN | 非分布式 CP，无 rank/collective | 卡内子序列分段 | TileLang SM90 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
+| DeepSpeed / RL-Kernel / KDFlow / Liger-Kernel | 无线性注意力 CP | 无 | 不适用 | 不适用 | 有 softmax CP 或 kernel 基础设施，未接到线性递推 | [ecosystem-reference.md](./frameworks/ecosystem-reference.md) |
 
 ---
 
-## 六、七个正交工程分岔：每一刀切在哪，又付出了什么
+## 六、七个正交工程分岔：各框架的设计取舍
 
-看完全景表之后，把不同仓库的实现拉回同一张设计桌上，它们真正的分歧集中在七个正交维度上。每个维度我只抓核心矛盾、工程答案与代价判断，具体行号和完整代码请按需点进各分篇。
+把不同仓库的实现放在同一张设计桌上，它们的分歧集中在七个正交维度。正文保留机制、因果与代价，具体的内部类名和配置字段集中列在附录 A.3 的速查表以及各框架分篇中。
 
 ### 6.1 机制路线：五种同名不同物的「CP」
 
-| 路线 | 核心机制 | 代表项目 | 主要代价或误读陷阱 |
+| 路线 | 核心机制 | 代表项目 | 主要代价或误读风险 |
 | --- | --- | --- | --- |
 | 纯 Ulysses | 序列分片与 head 分片 All-to-All 互转 | VeOmni、AReaL、ms-swift、unsloth、LlamaFactory、SkyRL | head 整除；每卡持全序列；通信 $O(S)$ |
 | 纯状态传递 | 连续序列分片 + FP32 仿射摘要前缀合成 | FLA、pith-train GDN、miles、Automodel 线性层、verl GDN、slime GLM、prime-rl Qwen3.5 GDN | 摘要 All-Gather 随 $P$ 与 head 增长；需处理卷积 halo |
 | 双模式并存 | 同层提供两套实现，或跨层类型各用一套 | torchtitan、Megatron-LM、Automodel（Mamba-2）、verl（Full Attn + GDN）、prime-rl | 两套配置、两种布局、两套校验约束 |
-| 整序列复制回退 | 每卡 All-Gather 出完整序列后重算整层 | slime 默认 Qwen3.5/Qwen3-Next `HuggingfaceAttention` | 计算与显存按 $P$ 放大，**不构成真 CP** |
-| 单卡分段伪 CP | 单卡内切子序列提高 SM 利用率 | 本次审计基线 `PraMamba/FlashQLA` `auto_cp`、FLA `intracard_cp` | 无进程组、无跨卡 collective，别放进分布式 CP 矩阵 |
+| 整序列复制回退 | 每卡 All-Gather 出完整序列后重算整层 | slime 默认 Qwen3.5/Qwen3-Next | 计算与显存按 $P$ 放大，不构成真 CP |
+| 单卡分段伪 CP | 单卡内切子序列提高 SM 利用率 | FlashQLA（ae953932）、FLA intracard_cp | 无进程组、无跨卡 collective，不应归入分布式 CP |
 
-尤其要提防「整序列复制回退」和「单卡分段伪 CP」这两颗暗雷。slime 的默认 Qwen3.5/Qwen3-Next 路径确实接受 `cp_size > 1`，但每张卡算的是同一整条序列，只有切换到 `--qwen-gdn-implementation megatron`（Qwen3.5）或走 GLM-5.3 的 FLA KCP 路径才是真 CP（Qwen3-Next 没有 native 分支）。Automodel 的 DualChunkSwap 回退则是另一回事：它在线性层内依然做状态传递，只是先 All-Gather 全序列并按位置排序，显存按 $P$ 放大，属于「用显存兜底布局」而非「复制计算」。
+需要特别区分两种容易被误判为分布式 CP 的实现。第一种是 slime 的默认 Qwen3.5/Qwen3-Next 路径，它虽然接受 CP > 1，但每张卡算的是同一整条序列，只有切换到 native Megatron 模式（Qwen3.5）或走 GLM-5.3 的 FLA KCP 路径才是真 CP（Qwen3-Next 没有 native 分支）。第二种是单卡分段路径（如本次基线的 FlashQLA auto_cp 与 FLA intracard_cp），它们没有跨卡通信，仅用于提升单卡 SM 利用率。另外，Automodel 的 DualChunkSwap 回退在线性层内依然做状态传递，只是先 All-Gather 全序列并按位置排序，属于用显存兜底布局而非复制计算。
 
-### 6.2 Ulysses 通信打包与门控载荷：集体次数 vs 跨卡字节数
+### 6.2 Ulysses 通信打包与门控载荷：集体次数与跨卡字节数
 
-选定 Ulysses 后，总字节数由通道数 $C$ 决定，**但集体通信的发起次数与对齐方式由打包决定**。工程上分出四派：
-
-数蓝框时先固定投影种类。相同的五个投影可以一次发完，也可以分五次发。
+选定 Ulysses 后，总字节数由通道数 $C$ 决定，集合通信的发起次数与对齐方式则由打包策略决定：
 
 ![VeOmni 单包和 ms-swift 五包均留 z，LlamaFactory 六路连 z 一起发](pics/shared/packets.svg)
 
@@ -415,64 +464,68 @@ flowchart LR
 
 | 打包策略 | 代表实现 | 输入侧 A2A 次数 | 关键取舍 |
 | --- | --- | --- | --- |
-| 单次融合包 | torchtitan KDA（`q/k/v/gate/beta` 一包）、VeOmni Qwen GDN（五投影 512B 对齐）、unsloth GDN/KDA、VeOmni Kimi K3（2D 单包） | 1 | 省下 collective 启动与框架调度；要求 dtype/shape 兼容，反向要拆包 |
-| head-section 预重排 | Megatron GDN | 1 | 先按 `in_proj_split_sections` 置换 head 维再做一次不分区 A2A，等价于分路交换；极省次数但可读性差，THD/SBHD 需额外置换 |
-| 按投影/按节分路 | torchtitan GDN（2 包）、Megatron KDA（`qkvfg`、`beta` 等）、AReaL、ms-swift（5 路）、LlamaFactory（6 路含 `z`）、Megatron GDP/Mamba-2、Automodel Mamba-2 | 2 到 6 | 支持独立 dtype 与 head 排列，但集合同步开销翻倍 |
+| 单次融合包 | torchtitan KDA（5 项合一）、VeOmni Qwen GDN（512B 对齐）、unsloth GDN/KDA、VeOmni Kimi K3（2D 单包） | 1 | 减少 collective 启动与调度开销；要求 dtype/shape 兼容，反向需要拆包 |
+| head-section 预重排 | Megatron GDN | 1 | 先按分段置换 head 维再发一次不分区 A2A，等价于分路交换；省次数但可读性差，THD/SBHD 需额外置换 |
+| 按投影/按节分路 | torchtitan GDN（2 包）、Megatron KDA、AReaL、ms-swift（5 路）、LlamaFactory（6 路含 z）、Megatron GDP/Mamba-2、Automodel Mamba-2 | 2 到 6 | 支持独立 dtype 与 head 排列，但集合同步次数成倍增加 |
 | 输出门留本地 | VeOmni Qwen/Kimi/GLM、ms-swift、verl、AReaL、unsloth | 随上 | 只跨卡搬递推门（decay/beta），输出门留在序列分片侧 |
 
-**这里的带宽账很实在**：递推门（KDA 逐 key 维 `g` 或 GDN 标量 `a`）参与状态更新，在头分片计算时必须跨卡；但输出门（`z` / `g_post`）只作用于输出归一化之后，完全可以等 Output A2A 回到序列分片再算。按第 3 节 $H=32, V=128$ 的数值算，若把 $H_v V = 4096$ 通道的输出门硬塞进输入侧 A2A，$C_{\mathrm{in}}$ 会从 `12352` 涨到 `16448`（输入侧单卡接收量 **+33%**），整层前向 $C$ 从 `16448` 涨到 `20544`（**+24.9%**）。反例是 Megatron KDA 的 `two_stage_gates`（先做 gated norm 再做 Output A2A，故多搬 `raw_g` 和 `gate`）以及 LlamaFactory（把 `z` 放进六路之一）——这不是算错了，而是「先 norm 再 A2A」与「先 A2A 再 norm」的取舍。另外，VeOmni 的 `_exchange_aligned` 按 `512 // element_size` 对每个 peer packet 补齐，A2A 后去掉 padding（不进入序列）；因为源码没有附带实测带宽，这里只能如实记为减少尾包不对齐的工程设计。
+递推门（KDA 逐 key 维 g 或 GDN 标量 a）参与状态更新，在头分片计算时必须跨卡。输出门（z / g_post）只作用于输出归一化之后，可以等 Output A2A 回到序列分片再算。按第 3 节 H=32, V=128 的数值算，若把输出门 4096 个通道放进输入侧 A2A，输入通道数会从 12352 增至 16448（单卡输入接收量增加约 33%），整层前向总通道数从 16448 增至 20544（增加约 24.9%）。Megatron KDA 在两阶段门控路径下因为先做 gated norm 再做输出 A2A，以及 LlamaFactory 将 z 纳入六路之一，都是「先 norm 再 A2A」与「先 A2A 再 norm」的取舍。VeOmni 则对每个 peer packet 按 512 字节对齐补齐并在 A2A 后去掉 padding（不进入序列）；由于源码没有实测带宽数据，这里只记录为尾包对齐设计。
 
-### 6.3 序列布局与混合架构衔接：把转换塞在哪个边界
+### 6.3 序列布局与混合架构衔接：把转换放在哪个边界
 
-前文第 4 节已经画了四条路线的全局图，各家的精细差异落在元数据边界上：
+第 4 节给出了四类路线的全局对比，各框架在元数据边界上的具体做法如下：
 
-- **torchtitan**：Full Attention Ulysses 拒绝 permutation，但线性 Ulysses 子类专门放行，在 `UlyssesLinearAttentionMetadata` 里存下 head-tail 的 `permutation` 与 `inverse_permutation`，A2A 后先还原再算、算完再映回；状态传递的 `ContextParallelRouting` 把每卡 fragment 限制为 1 槽（contiguous）或 2 槽（head-tail），配置校验直接拒绝 PTRR。
-- **Megatron-LM**：把布局写成模块契约。`_GDNBase` 声明 `headwise -> zigzag`、`chunkwise -> contiguous`，`prepare_module_cp_input` 在层边界调用 `layout.py` 做可微转换（THD 要求双布局 metadata）；但仅限训练、隐式 mask、无 cross-attention，且 THD 转换与 attention/full CUDA graph 互斥。
-- **AReaL 与 miles**：AReaL 假定输入始终 zigzag，把 `_get_zigzag_undo_redo_indices` 挂在 `cu_seqlens` 对象缓存上复用（代价是 packed 总长须被 `2*TP*CP` 整除）；miles 在 Megatron zigzag 上先调 `zigzag_to_packed_shard` 重排再建 FLA context，开 `--allgather-cp` 则省掉重排。
-- **Automodel 与 slime**：Automodel 在有 `blockdiag_cp` 状态时走连续路径，否则在 `CPAwareGatedDeltaNet` 内退回 DualChunkSwap 全序列 All-Gather 排序；slime 的 `--allgather-cp` 则直接在数据管线入口拉齐再连续切片。
+- **torchtitan**：Full Attention Ulysses 拒绝置换输入，线性 Ulysses 子类专门放行，在层内元数据里保存 head-tail 的正逆置换，交换后先还原因果序再计算、输出前映回；状态传递将每卡 fragment 上限设为 1 槽（contiguous）或 2 槽（head-tail），配置校验拒绝 PTRR。
+- **Megatron-LM**：把布局写成模块契约。线性层按模式声明目标布局（headwise 为 zigzag，chunkwise 为 contiguous），模块边界在进入与离开时执行可微转换（THD 要求双布局 metadata）；但仅限训练、隐式 mask、无 cross-attention，且 THD 转换与 CUDA graph 互斥。
+- **AReaL 与 miles**：AReaL 假定输入始终 zigzag，把撤销/重排索引缓存在 cu_seqlens 对象上复用（代价是 packed 总长须被 2×TP×CP 整除）；miles 在 Megatron zigzag 上先重排成连续分片再建 FLA context，开启 `--allgather-cp` 则省掉重排。
+- **Automodel 与 slime**：Automodel 有连续布局状态时直接走 FLA KCP，否则退回 DualChunkSwap 全序列 All-Gather 排序；slime 的 `--allgather-cp` 直接在数据管线入口拉齐后连续切片。
 
-### 6.4 短卷积 `conv1d` 的跨卡补齐：All-Gather 还是单跳 P2P
+### 6.4 短卷积 conv1d 的跨卡补齐：All-Gather 还是单跳 P2P
 
-Ulysses 下序列完整，卷积零边界通信；状态传递必须给每个 rank 的首个 token 补回左侧 $W-1$ 个历史（MWE 里即 `W - 1 = 2`）。源码里出现五种做法：
+Ulysses 下每卡持有完整序列，短卷积没有边界通信；状态传递必须给非首卡补齐左侧 W - 1 个历史 token（MWE 中为 2 个）。源码里存在五种做法：
 
-| 做法 | 代表实现 | 通信模式 | 每层代价（相对 `P`） | 关键边界 |
+| 做法 | 代表实现 | 通信模式 | 每层代价（相对 P） | 关键边界 |
 | --- | --- | --- | --- | --- |
-| 无边界通信 | 各家 Ulysses、Megatron headwise、prime-rl Mamba-2 | 0 | `0` | 依赖全序列头分片 |
-| 全组 All-Gather halo | FLA `CausalConv1dFunctionCP`（Megatron chunkwise、Automodel、verl `cp_context`） | `conv_cp_send_recv_fwd` 内部 All-Gather tails | $b(P-1)(W-1)D$ | 即使 `is_first_rank=True` 也要参会保顺序；`pre_num_conv_tokens` 只控有效长度 |
-| 前缀拼接 + CUDA conv | verl `_ConvPrefixExchange` | 复用 FLA All-Gather 原语取 tail，拼到输入前跑 `causal_conv1d_fn`，输出再切掉 | 同 All-Gather + 临时前缀显存 | 借 `seq_idx` 把前缀标成首段；本地 token 少于 `W-1` 会丢历史 |
-| 单跳 P2P / 分裂 `all_to_all` | pith-train `prepend_conv_state`（`batch_isend_irecv`）；Megatron GDP `causal_conv1d_cp`（`input_splits/output_splits`） | 仅发给 `(r+1)%P`、收自 `(r-1)%P` | $b(W-1)D$（不随 $P$ 涨） | Megatron GDP 用全局 `seq_idx` 算 `initial_state_mask`，更显式守住文档边界 |
-| 左 halo + cuDNN summary | Automodel Nemotron GDP | `left_halo` 走 all-to-all 展开后只取 `rank-1` 段 | 同 All-Gather 级 | `rank 0` 保留空 slice 保证反向集合通信对称 |
+| 无边界通信 | 各家 Ulysses、Megatron headwise、prime-rl Mamba-2 | 0 | 0 | 依赖全序列头分片 |
+| 全组 All-Gather halo | FLA（Megatron chunkwise、Automodel、verl cp_context） | 内部 All-Gather 各卡尾部 | $b(P-1)(W-1)D$ | 首卡也必须参与以保集合顺序；有效长度只决定清零范围 |
+| 前缀拼接 + CUDA conv | verl 前缀交换 | 复用 FLA All-Gather 原语取前驱尾部，拼到输入前运行 CUDA 卷积，输出再裁掉 | 同 All-Gather + 临时前缀显存 | 用扩展后的文档索引把前缀标为首段；本地 token 少于 W-1 会丢历史 |
+| 单跳 P2P / 分裂 All-to-All | pith-train、Megatron GDP chunkwise | 仅发给后继 rank、收自前驱 rank | $b(W-1)D$（不随 P 增长） | Megatron GDP 用全局文档索引生成掩码，显式守住文档边界 |
+| 左 halo + cuDNN summary | Automodel Nemotron GDP | 展开后只取前驱 rank 那一段 | 同 All-Gather 级 | rank 0 保留空 slice 保证反向集合通信对称 |
 
-一个值得反思的命名陷阱：**FLA 的 `conv_cp_send_recv_fwd` 名字长得像点对点，底层其实是全组 All-Gather。** 如果你在大 $P$ 集群上估算卷积边界开销，切记按 $P-1$ 乘而不是按单跳算。
+一个容易产生估算偏差的命名细节是：**FLA 卷积通信函数的名字虽然像点对点 send/recv，底层实现其实是全组 All-Gather。** 在大 $P$ 集群上估算边界开销时，应按 $P-1$ 计算，而不是按单跳计算。
 
-### 6.5 头数约束与 `CP > H_k`：唯一能过线的只有状态传递
+### 6.5 头数约束与 CP > H_k：状态传递解耦头数
 
-把 18 个项目的头约束拉成一张表，结论极其干脆：
+各框架的头数策略可分为四类：
 
-- **Softmax Ulysses 的 KV 头复制**（torchtitan `UlyssesInnerAttention`、verl/AReaL 普通 Ulysses）：支持 `(TP*CP) % n_kv_heads == 0` 时用 `repeat_interleave` 补头。
-- **GDN/KDA Ulysses 的严格整除**（torchtitan `UlyssesInnerKDA/GDN`、Megatron headwise、VeOmni、AReaL、ms-swift、unsloth、SkyRL、LlamaFactory）：均无 key head 复制，超过 `H_k` 即报错（LlamaFactory 只是缺独立断言，把崩溃推迟到了 `SeqAllToAll4D` 运行时）。
-- **Mamba-2 / GDP 的 group 复制**（Megatron 与 Automodel 的 `MambaContextParallel`、Megatron GDP）：当 `n_groups < CP` 时把 B/C 状态组复制 `CP/n_groups` 份，但这倍乘的是 state group，**不改变 `num_heads % CP` 的硬红线**。
-- **状态传递彻底解耦头数**（FLA KCP、Megatron chunkwise、Automodel、verl、miles、slime GLM）：FLA 的分片入口要求总长整除组大小且每卡至少 1 token。卷积还需检查前驱能否提供完整历史，框架也可能另有限制，代价是前面第 3 节算过的 $O(P)$ FP32 摘要 All-Gather。
+- **Softmax Ulysses 的 KV 头复制**（torchtitan 普通 Ulysses、verl/AReaL 普通 Ulysses）：在 (TP×CP) 能整除 KV 头数时通过复制补头。
+- **GDN/KDA Ulysses 的严格整除**（torchtitan 线性 Ulysses、Megatron headwise、VeOmni、AReaL、ms-swift、unsloth、SkyRL、LlamaFactory）：均无 key head 复制，CP 超过 H_k 即报错（LlamaFactory 无独立断言，在运行时张量切分处报错）。
+- **Mamba-2 / GDP 的 group 复制**（Megatron 与 Automodel 的 Mamba CP、Megatron GDP）：当 group 数小于 CP 时复制 B/C 状态组，但这不改变注意力头数必须被 CP 整除的限制。
+- **状态传递解耦头数**（FLA KCP、Megatron chunkwise、Automodel、verl、miles、slime GLM）：FLA 分片入口只要求总长整除组大小且每卡至少 1 个 token（卷积仍需前驱提供完整历史，部分框架另有额外限制），代价是第 3 节算过的 $O(P)$ FP32 摘要 All-Gather。
 
-### 6.6 长序列显存与数值精度控制：六种止血旋钮
+### 6.6 显存与数值精度控制：先回答两个关键问题
 
-状态传递绕开了头数红线，却留下摘要缓冲、完整 head workspace 和 FP32 稳定性三笔账，各家用了六种互补旋钮：
+状态传递绕开了头数限制，但留下了头级工作区、FP32 摘要缓冲以及长链递推的数值稳定性问题。在看各框架的具体开关之前，先回答两个读者最容易产生误解的问题：
 
-1. **Head chunking（全生态仅 torchtitan 独有）**：`num_head_chunks` 把 TP-local key heads 连续切成 $c$ 段串行调 CP kernel，把单次 workspace 压到 $1/c$；但它目前**不是通信旋钮**——每段都会各自触发一次状态摘要交换（源码已留 TODO 待将 shared state exchange 下沉到 Attention Gym）。
-2. **选择性重算**：Megatron 的 `recompute_modules`（如 `gdn_norm_out` 只重算 norm+gate+A2A，`gdn` 重算含 `out_proj` 整层；KDA 仅原子前向）会关闭 two-stage attention；同时 chunkwise 的 CUDA graph、`gdn_conv_pad_alignment`（注释写「without chunkwise CP」，实现仅在 `chunkwise` 且 `CP > 1` 时拒绝）、`gdn_pre_gated_delta_rule_fusion` 与 `overlap_moe_expert_parallel_comm` 存在独立互斥约束，不能全归因于重算。
-3. **FP32 摘要与 TF32x3 仿射链**：FLA 的 `hm`/`dhm` 与 entry state 全程 FP32，但传给 Triton `tl.dot` 的 `AFFINE_CHAIN_PRECISION` 在默认 `use_tf32x3_affine_chain=False` 且支持 TF32 时为 `None`（走 Triton TF32），非 TF32 设备默认静默回退 `"ieee"`；只有显式开启 `use_tf32x3_affine_chain=True` 才改用 TF32x3，且仅在显式开启并遇不支持 TF32 的硬件时告警并回退 `"ieee"`；`compress_h0` 仅保留首段序列减小反向保存；`copy_for_backward` 注释提 `PP_SIZE > 1` 但当前 CP 调用链无调用点。
-4. **FP32 门控参数隔离**：Automodel 的 `SSMGate` 把 `A_log`/`dt_bias` 拆进独立子模块（dtype 由 `mamba_ssm_dtype` 决定，未设置时才默认 FP32），避免被父模块 bulk dtype 意外降精度。
-5. **缓存身份冷启动保护**：FLA 的 `@tensor_cache` 按 tensor identity 命中，PP microbatch 或 recompute 复用同一份 `cu_seqlens` 对象会串台；Automodel 在 GLM-5.3 等路径显式 `cu_seqlens.clone()` 强行冷启动，这是**正确性补丁**而非优化。
-6. **文档内 mask 重排与训练卷积防坑**：Automodel 的 Kimi K3 用 `_valid_first_token_order` 把文档内被 mask 的 token 稳排到行尾，防止夹在中间把 FLA CP 段切碎；用 `KimiTrainingShortConvolution` 绕开全 singleton 文档误走推理更新路径而返回零输出的问题。
+1. **状态以 FP32 存储，是否意味着矩阵乘法也一定使用完整 FP32 精度？** 不是。存储与通信采用 FP32 是为了避免低精度截断破坏状态动态范围，但在支持 TF32 的 NVIDIA GPU 上，Triton 的矩阵乘法默认会对 FP32 输入启用 TF32（尾数仅 10 位）以换取 Tensor Core 吞吐。只有显式开启更高精度选项，仿射链点积才会切换为 TF32x3（三次 TF32 模拟高精度）或 IEEE FP32。
+2. **不同计算精度会怎样影响递推结果与运行效率？** 跨多张 GPU 做仿射复合时，每一跳的舍入误差会沿矩阵连乘累积。TF32 计算更快，但在超长链条或敏感门控下误差漂移可能更明显；TF32x3 以额外的矩阵乘指令换取更高的累积精度。同时，如果混合精度框架把衰减门控参数统一降到 BF16，指数衰减率本身就会先于矩阵乘失去精度。
 
-### 6.7 算子内核后端与生态边界：小心静默回退
+带着这两个判断再看各框架的**显存与精度控制手段**，分工就很清楚：
 
-同一套数学送进不同后端，CP 支持度完全不对等：
+**显存控制方面**，torchtitan 是目前唯一为线性注意力 CP 实现头分块（head chunking）的框架。它把每卡本地的 key head 连续切成 c 段串行调用 CP 内核，使单次工作区降为 1/c；但因为切分发生在外层而非 Attention Gym 内部，每段会各自触发一次摘要交换（源码已标注 TODO），所以它只降低峰值工作区，不减少通信次数。Megatron-LM 提供选择性重算，可只重算归一化、门控与 A2A，或重算含输出投影的整层前向，开启后会自动关闭两阶段注意力路径；此外，chunkwise 模式下还存在 CUDA graph、卷积填充对齐、预门控融合与 MoE 通信重叠等独立互斥约束。
 
-- **FLA `@dispatch` 静默回退（最易中招）**：`chunk_kda` / `chunk_gated_delta_rule` 按优先级调 `verify()`，FlashQLA/FlashKDA verifier 见到 `cp_context` 后返回 `False`，仅写一条 `logger.info` 就**静默退回默认 Triton 实现**；而 `precond_kda` / `precond_gated_delta_rule` 则是硬拒，直接抛 `NotImplementedError`。
-- **Attention Gym 外部边界**：torchtitan 的 `requirements.txt` 符号链接固定 `attn-gym[linear]==0.0.21`，通过懒加载 facade 与 `_MissingKernel` 把缺失导出推迟到构造期报错；状态 CP 内核与摘要组合属于外部包，torchtitan 本身负责 routing、metadata、校验与 `num_head_chunks`。
-- **cuDNN Frontend 与 CuTe/TIRx**：Megatron GDP chunkwise 抽象了 `LinearAttentionCPBackend`（FLA packed summary vs cuDNN transition+update）；Automodel Nemotron GDP 通过 `_CudnnTokenSplit.summary` 调用 cuDNN 的 `torch.ops.cudnn.gated_delta_product_summary` / `gated_delta_product_summary_bwd`（或走 `_LoopTokenSplit.summary`），若把 `gated_delta_product` 配成 `fla` 会在 CP 下因缺 token-split 报错；pith-train 在 SM90 CuTe 与 SM100 TIRx 上自研状态传递与 P2P halo，硬件不匹配直接在入口返回 `False` 或抛错。
-- **把内核优化和 CP 编排分清**：Megatron 的 `gdn_kernel_backend="transformer_engine"` 只换递推算子，CP 仍由外层 A2A 驱动；VeOmni 的 AscendC `_KDA_MAX_FUSED_HEADS=48` 更是单卡 full-head sp1 训练规避 >92 头非有限数值的 2 倍余量守卫，和分布式 CP 毫无关系。
+**数值精度与正确性保护方面**，FLA 的状态摘要与入口状态全程使用 FP32 存储和通信，但仿射链矩阵乘默认按硬件走 TF32（不支持 TF32 的设备静默使用 IEEE）；显式开启高精度选项才切换为 TF32x3，仅在显式开启且硬件不支持 TF32 时发出告警并回退 IEEE。FLA 还会通过只保存首段序列降低反向保存开销。Automodel 则做了三层防护：一是把衰减门控参数拆进独立子模块并默认保留 FP32，防止被父模块批量降精度；二是在部分路径克隆文档边界张量，强制让按对象身份命名的缓存冷启动，避免跨 microbatch 或重算复用旧元数据（属于正确性补丁）；三是针对 Kimi K3 把文档内被 mask 的 token 稳排到行尾以防切碎分段，并用训练专用卷积绕开单 token 文档误走推理更新路径的问题。
+
+以上手段对应的具体内部字段名、环境变量与边界约束，统一收拢在文末附录 A.3。
+
+### 6.7 算子内核后端与生态边界：留意静默回退
+
+同一套数学送进不同算子后端，CP 的实际支持度并不等价：
+
+- **FLA 后端派发的静默回退（最容易被忽略）**：按优先级检查后端时，FlashQLA/FlashKDA 的校验函数见到 CP 上下文会返回拒绝，只记录一条 INFO 日志便静默退回默认 Triton 实现；预条件化变体则直接抛错拒绝。
+- **Attention Gym 外部边界**：torchtitan 通过版本锁定与懒加载占位接入外部 Attention Gym 包，状态传递内核与摘要组合属于外部依赖，torchtitan 本身负责路由、元数据、校验与头分块。
+- **cuDNN Frontend 与 CuTe/TIRx**：Megatron GDP chunkwise 抽象了统一的 CP 后端接口（可在 FLA 打包摘要与 cuDNN 双张量摘要之间切换）；Automodel Nemotron GDP 依赖 cuDNN 的状态摘要自定义算子或 torch 循环（选择 FLA 后端会在 CP 下因缺少 token-split 报错）；pith-train 在 SM90 CuTe 与 SM100 TIRx 上实现自研状态传递和点对点卷积边界，硬件不匹配时直接拒绝。
+- **区分内核优化与 CP 编排**：Megatron 的 Transformer Engine 后端只替换递推算子，CP 仍由外层 A2A 驱动。VeOmni 的 AscendC 分头阈值 48 则是单卡训练规避超过 92 头出现非有限数值的安全余量，与分布式 CP 无关。
 
 ---
 
@@ -480,7 +533,7 @@ Ulysses 下序列完整，卷积零边界通信；状态传递必须给每个 ra
 
 ### 7.1 三种真实工程场景怎么选
 
-把前面的数学、布局与暗雷收束成一棵选型参考。头数决定能否等分，超过交叉点只说明该模型下的激活字节更多，最终还要按目标栈实测：
+下面是一棵选型参考树。头数决定能否等分，超过交叉点仅说明该模型配置下的激活字节数更多，最终性能仍需在目标栈上实测：
 
 <details>
 <summary>展开流程图 · 配置与后端的选型分支</summary>
@@ -490,9 +543,9 @@ flowchart TD
     Start["准备为含 GDN/KDA 的模型开启 CP"] --> Q1{"本地头数不能等分，或 S 超过字节交叉点？"}
     Q1 -->|"是 (区分硬约束与字节估算)"| State["优先评估状态传递 CP"]
     State --> S_env{"训练栈是什么?"}
-    S_env -->|"Megatron-LM"| S_M["chunkwise: 切回 FLA backend, 关 fusion 与 conv_pad_alignment, 接受层边界转换"]
-    S_env -->|"torchtitan"| S_T["ContextParallelInnerKDA/GDN; workspace 紧则开 num_head_chunks (记住通信乘 c)"]
-    S_env -->|"HF/FSDP 或 RL"| S_H["Automodel blockdiag / verl Qwen3.5 GDN / miles FLA KCP (避开 DualChunkSwap 与 slime 默认复制)"]
+    S_env -->|"Megatron-LM"| S_M["chunkwise: 切回 FLA backend, 关融合与卷积填充对齐, 接受层边界转换"]
+    S_env -->|"torchtitan"| S_T["使用外部状态 CP; 工作区紧张时开头分块 (注意摘要交换次数成倍增加)"]
+    S_env -->|"HF/FSDP 或 RL"| S_H["Automodel blockdiag / verl Qwen3.5 GDN / miles FLA KCP (避开全序列回退与复制路径)"]
 
     Q1 -->|"否 (中等 CP 4..8 且 H_k 可被 TP*CP 整除)"| Q2{"全注意力是否已是 zigzag 且需卷积零边界?"}
     Q2 -->|"是"| Uly["选 Ulysses (torchtitan / AReaL / VeOmni 白名单 / ms-swift GDN / unsloth)"]
@@ -504,28 +557,28 @@ flowchart TD
 
 </details>
 
-在 RL 后训练接入时，务必单独核对「有 CP 参数但不构成真线性 CP」的静默陷阱清单：**slime 默认 Qwen3.5/Qwen3-Next**（整序列复制）、**FLA 启用 FlashQLA/FlashKDA**（CP 下静默回退 Triton）、**Automodel 缺 `blockdiag_cp`**（DualChunkSwap 全序列 All-Gather）、**AReaL Archon Qwen3.5**（只打 warning 忽略 CP）、**ms-swift**（无 KDA、直接 Qwen4Exp/Qwen4Moe loader 仅 FSDP2 分支打 patch、`rp_world_size > 1` 抛 `NotImplementedError`）、**unsloth**（KDA/Lightning 不支持 packed varlen）、**Megatron-Bridge Kimi K3**（装配层禁止 `CP>1`）、**miles**（GLM-5.3 只有 `.kda` 没进 `.linear_attn` 扫描）。上线前排除这些陷阱，往往比调 5% 的算子吞吐更有价值。
+在 RL 后训练接入时，建议逐项排查「接受 CP 参数但不构成真线性 CP」的路径：slime 默认 Qwen3.5/Qwen3-Next（整序列复制）、FLA 启用 FlashQLA/FlashKDA（CP 下静默回退 Triton）、Automodel 缺少连续布局状态（DualChunkSwap 全序列 All-Gather）、AReaL Archon Qwen3.5（只记录 warning 并忽略 CP）、ms-swift（无 KDA、直接 Qwen4Exp/Qwen4Moe loader 仅 FSDP2 分支装 patch、rp_world_size > 1 直接报错）、unsloth（KDA/Lightning 不支持 packed varlen）、Megatron-Bridge Kimi K3（装配层禁止 CP > 1）、miles（GLM-5.3 的 .kda 未进入 .linear_attn 扫描）。
 
 ### 7.2 当前生态的七处明显空白
 
-以下判断均基于本次审计的固定 commit 静态证据（哪些已实现、哪些未出现为**源码事实**；对工程优先级的排序属**作者个人判断**）：
+以下判断基于本次审计的固定 commit 静态证据（已实现与未出现属**源码事实**，工程优先级排序属**作者个人判断**）：
 
-1. **只有 torchtitan 实现了线性注意力 CP 的 head chunking**，且尚缺 shared state exchange，调大 $c$ 会把摘要交换次数乘以 $c$。
-2. **GDN/KDA 的 Ulysses 全线不支持 `CP > H_k`**，没有人把 Softmax 的 KV 复制适配到线性注意力的「卷积 + 键值 + 状态」绑定结构上。
-3. **状态摘要通信全部停留在 $O(P)$ 的 All-Gather**，大 $P$（例如 `CP = 64`）下树形前缀合成（tree prefix-scan）在 18 个仓库里无一落地。
-4. **混合架构的布局转换没有统一代价模型**，工程上只能靠读各家源码才知道多了几次 All-Gather 或排序。
-5. **RL 后训练的 KDA 覆盖残缺不全**，查框架前必须先查目标模型的具体层名是否真被 monkeypatch 扫到（例如 slime 的 GLM-5.3 KDA 在 `CP > 1` 时同时要求 `--allgather-cp` 与 `TP=1`，miles 的 GLM-5.3 则只有 `self.kda` 未被 `.linear_attn` 扫到）。
-6. **跨卡分布式 CP 与单卡 intra-card CP 命名混用**（如本次审计基线的 `PraMamba/FlashQLA` `auto_cp` 与 FLA `intracard_cp`），极易误导选型。
-7. **FP32 摘要、TF32 默认点积与 TF32x3 缺少跨框架数值对标协议**；本文未做 GPU 数值实验，只记录哪些位置锁定了 FP32。
+1. **只有 torchtitan 实现了线性注意力 CP 的头分块**，且各分块尚不能共享一次状态交换，调大分块数会将摘要交换次数同步放大。
+2. **GDN/KDA 的 Ulysses 全线不支持 CP > H_k**，目前还没有实现将 Softmax 的 KV 复制方案适配到线性注意力的「卷积 + 键值 + 状态」绑定结构。
+3. **状态摘要通信全部停留在 O(P) 的 All-Gather**，大 P（例如 CP = 64）场景下树形前缀合成在 18 个仓库里尚未出现。
+4. **混合架构的布局转换缺少统一代价模型**，工程上只能逐个读取框架源码来判断额外多了几次 All-Gather 或重排。
+5. **RL 后训练的 KDA 覆盖不完整**，选型前必须核对目标模型的具体层名是否真的被 patch 覆盖（例如 slime 的 GLM-5.3 KDA 在 CP > 1 时同时要求 `--allgather-cp` 与 TP=1，miles 的 GLM-5.3 只有 self.kda 未被扫描到）。
+6. **跨卡分布式 CP 与单卡 intra-card CP 命名混用**（如 FlashQLA ae953932 的 auto_cp 与 FLA intracard_cp），容易在选型时产生误解。
+7. **FP32 摘要、默认 TF32 点积与 TF32x3 缺少跨框架数值对标协议**；本文未做 GPU 数值实验，只记录哪些位置固定了 FP32。
 
-### 7.3 可以带走的四条分布式系统设计原则
+### 7.3 可迁移的四条分布式系统设计原则
 
-抛开 GDN/KDA 这些具体算子，这次横向读完 18 个仓库，有四条思路可以迁移到任何带串行依赖的分布式系统：
+抛开 GDN/KDA 这些具体算子，这次横向调研有四条思路可以迁移到其他带串行依赖的分布式系统：
 
-1. **把状态传递做成「满足结合律的摘要复合」而非串行接力**：仿射映射 $(M_t, H_t)$ 让长链条退化成可并行计算摘要再做前缀扫描的问题；通信形状与序列长度 $S$ 解耦，才是真正应对超长上下文的杠杆，而不是单纯追求更快的点对点内核。
-2. **在混合工作负载里，先显式化「布局契约」，再谈局部算子优化**：Full Attention 要 zigzag、线性递推要 contiguous，谁也别指望隐式假设蒙混过关。把布局写成模块级契约并配双布局校验，虽然牺牲了一点灵活度，却能把最难查的静默顺序错误消灭在建图阶段。
-3. **永远把「通信次数」「跨卡字节数」和「峰值 workspace」拆成三本独立账**：融合包和对齐优化的是发起次数与尾包对齐；把输出门留在本地省的是字节数；`num_head_chunks` 压的是 workspace 却可能推高交换次数——混为一谈就一定会调反旋钮。
-4. **严防「静默降级」吞掉分布式语义**：无论是 `@dispatch` 退回 Triton、`replicated` 假装 CP，还是 `cu_seqlens` identity cache 跨 microbatch 误命中，分布式系统里最贵的 bug 从来不是直接报错，而是安静地用错路径或错布局继续把 loss 降下去。
+1. **把串行状态传递改写为满足结合律的摘要复合**：仿射映射 $(M_t, H_t)$ 让长链条退化为可并行计算摘要再做前缀扫描的问题，通信形状与序列长度 $S$ 解耦才是扩展超长上下文的根本杠杆。
+2. **在混合工作负载里先显式化布局契约，再做局部算子优化**：Full Attention 偏好 zigzag，线性递推要求 contiguous，不能依赖隐式布局假设。把布局写成模块级契约并配双布局校验，能在建图阶段就拦住顺序错误。
+3. **把通信次数、跨卡字节数和峰值工作区拆成三本独立账**：融合打包和对齐优化发起次数与尾包对齐，输出门留本地节省字节数，头分块压缩峰值工作区却可能增加交换次数。三者互相独立，调优时不能混淆。
+4. **防住静默降级比优化吞吐更优先**：无论后端派发悄悄退回默认实现、复制路径冒充 CP，还是对象身份缓存跨 microbatch 误命中，最难排查的分布式故障往往不会直接报错，而是安静地沿错误路径继续训练。
 
 ---
 
@@ -533,39 +586,56 @@ flowchart TD
 
 ### A.1 审计边界声明
 
-本文为**静态源码审计与表达升级**，未运行 GPU 训练、未编译内核、未执行吞吐或显存实测。文中的通信量与显存数字均为基于明确假设的公式推导，不是 benchmark。
+本文为**静态源码审计与教学重构**，未运行 GPU 训练、未编译内核、未执行吞吐或显存实测。文中的通信量与显存数字均为基于明确假设的公式推导，不是 benchmark。
 
-### A.2 全专题仓库 40 位 commit 基线与本地 fork 差异
+### A.2 全专题仓库 40 位 commit 基线
 
-复核方式：在对应仓库根目录执行 `git rev-parse HEAD` 与 `git diff --name-status <commit> HEAD`。以下 fork 差异均不触及本专题引用的源码路径。
+本文所有源码结论均锚定到下表的固定 40 位 commit：
 
-| 框架 | 上游仓库 | 引用 commit（40 位） | 本地 fork 差异（`git diff --name-status`） |
-| --- | --- | --- | --- |
-| torchtitan | `pytorch/torchtitan` | `e57a7673ce03815fcf08097672f6d70590c522dc` | 仅新增 `.claude/` 与 `.codex/` 工具配置（62 个路径），无源码改动 |
-| Megatron-LM | `NVIDIA/Megatron-LM` | `bc01d64b3d3ad453785da8afc1675cae72950b88` | 仅新增 `docs/analysis/` 下 3 份文档 |
-| Megatron-Bridge | `NVIDIA-NeMo/Megatron-Bridge` | `0ccde23a411049f90314d24d2ebb05a0b1cb753c` | 仅新增 `docs/analysis/` 下 4 份文档 |
-| flash-linear-attention | `fla-org/flash-linear-attention` | `6ec09887145d2f51bf203304777770b041374b65` | 本地 HEAD 与引用 commit 一致 |
-| VeOmni | `ByteDance-Seed/VeOmni` | `6534aae35e474e5379877a2ec7b637bbabcd3892` | 新增 `.claude/` 工具文件与 `CLAUDE.md` 类型变更（24 个路径），无 `veomni/` 改动 |
-| Automodel | `NVIDIA-NeMo/Automodel` | `f902f101a7f156592e93a2598b1509bcf11f3469` | 仅新增 `.claude/` 工具文件与工具配置（51 个路径） |
-| verl | `volcengine/verl` | `8fcf000b375835c3e759da8135e1cad11de7f29e` | 新增 `.claude/`、`.codex/`，修改 `.gitignore`（仅追加 `.worktrees/`），`CLAUDE.md` 类型变更（37 个路径） |
-| AReaL | `inclusionAI/AReaL` | `10cecc02d1ed6341ee9f236a6c8d5d1c77f5bfe7` | 仅修改 `CLAUDE.md` |
-| slime | `THUDM/slime` | `7acc88139631af1678dddb2abf7430c29135d26e` | 新增 `.claude/` 与 `CLAUDE.md`（18 个路径） |
-| ms-swift | `modelscope/ms-swift` | `bd4f3b6211a823ce4ef1f9556aba42d95e6a8b63` | 本地 HEAD 与引用 commit 一致 |
-| axolotl | `axolotl-ai-cloud/axolotl` | `d57914cf6cf5f5673faabe150560cfed84775c73` | 新增 `.claude/` 工具文件与 `CLAUDE.md`（28 个路径） |
-| unsloth | `unslothai/unsloth` | `67c1a8d2f94c67667eb6efeecfc9e623d9073bf5` | 本地 HEAD 与引用 commit 一致 |
-| pith-train | `mlc-ai/pith-train` | `3110943ec2366365fd8d7a73f3b15ecc075b4374` | 本地 HEAD 与引用 commit 一致 |
-| SkyRL | `NovaSky-AI/SkyRL` | `cda9d6dca54942acdd681c2f6871a4e05ff42381` | 本地 HEAD 与引用 commit 一致 |
-| LlamaFactory | `hiyouga/LlamaFactory` | `6f0ec85c4aca070985c00aaf9f4984f6d84bc759` | 本地 HEAD 与引用 commit 一致 |
-| prime-rl | `PrimeIntellect-ai/prime-rl` | `43b4e2bd1334267208fb708e830b415a24f94acc` | 本地 HEAD 与引用 commit 一致 |
-| miles | `radixark/miles` | `693d7cb74c022d1805981407df33bc5cef7fc663` | 本地 HEAD 与引用 commit 一致 |
+| 框架 | 仓库 | 固定 commit（40 位） |
+| --- | --- | --- |
+| torchtitan | `pytorch/torchtitan` | `e57a7673ce03815fcf08097672f6d70590c522dc` |
+| Megatron-LM | `NVIDIA/Megatron-LM` | `bc01d64b3d3ad453785da8afc1675cae72950b88` |
+| Megatron-Bridge | `NVIDIA-NeMo/Megatron-Bridge` | `0ccde23a411049f90314d24d2ebb05a0b1cb753c` |
+| flash-linear-attention | `fla-org/flash-linear-attention` | `6ec09887145d2f51bf203304777770b041374b65` |
+| VeOmni | `ByteDance-Seed/VeOmni` | `6534aae35e474e5379877a2ec7b637bbabcd3892` |
+| Automodel | `NVIDIA-NeMo/Automodel` | `f902f101a7f156592e93a2598b1509bcf11f3469` |
+| verl | `volcengine/verl` | `8fcf000b375835c3e759da8135e1cad11de7f29e` |
+| AReaL | `inclusionAI/AReaL` | `10cecc02d1ed6341ee9f236a6c8d5d1c77f5bfe7` |
+| slime | `THUDM/slime` | `7acc88139631af1678dddb2abf7430c29135d26e` |
+| ms-swift | `modelscope/ms-swift` | `bd4f3b6211a823ce4ef1f9556aba42d95e6a8b63` |
+| axolotl | `axolotl-ai-cloud/axolotl` | `d57914cf6cf5f5673faabe150560cfed84775c73` |
+| unsloth | `unslothai/unsloth` | `67c1a8d2f94c67667eb6efeecfc9e623d9073bf5` |
+| pith-train | `mlc-ai/pith-train` | `3110943ec2366365fd8d7a73f3b15ecc075b4374` |
+| SkyRL | `NovaSky-AI/SkyRL` | `cda9d6dca54942acdd681c2f6871a4e05ff42381` |
+| LlamaFactory | `hiyouga/LlamaFactory` | `6f0ec85c4aca070985c00aaf9f4984f6d84bc759` |
+| prime-rl | `PrimeIntellect-ai/prime-rl` | `43b4e2bd1334267208fb708e830b415a24f94acc` |
+| miles | `radixark/miles` | `693d7cb74c022d1805981407df33bc5cef7fc663` |
 
 补充基线说明：
 - **阴性对照 4 仓**：`DeepSpeed` `467da17cf7552a3aac316620d7e295e461f4c0eb`、`RL-Kernel` `b0bf7e8039ebb87b1d037be2903723c7e2b32a79`、`KDFlow` `e9b3ffddded106355fd3a02d4f1982df858929cd`、`Liger-Kernel` `2a42004600d54f8ba43c36740a4b05f45a36071b`。
-- **FlashQLA 来源与范围**：采用 `PraMamba/FlashQLA` fork 基线 `ae9539325893b8638421ad8387dba314195e5483`（本地 HEAD 同号；为 `be5a690` 的 docs-only 子提交，不在 `QwenLM/FlashQLA` main 上）。`QwenLM/FlashQLA` main 在审计时为 `0856fd584528017f1085036df32efe85e0582b1f`，已重构出 `chunk/cp/` 的 inter-card CP；本专题关于「单卡 `auto_cp`」的结论仅描述 `PraMamba/FlashQLA` fork 基线。
-- **Attention Gym 外部依赖**：本地未展开 `attn_gym` 源码；torchtitan 本地 `requirements.txt`（指向 `.ci/docker/requirements.txt` 的符号链接）固定 `attn-gym[linear]==0.0.21`，相关内部行为按上游 tag `8491af2a7f3a6bc619f37f5dc4050fd76695e6ea` 引用。
-- **verl 的 FLA 版本钉扎**：verl 依赖固定 `flash-linear-attention==0.5.2`，故 verl 分文档中部分 FLA 链接指向 tag `9c8e42e762fce087c27b673af4922795d9edb85e`（位于本地 FLA 历史中）；主文与 FLA 分文档主基线仍为 `6ec09887145d2f51bf203304777770b041374b65`。
+- **FlashQLA 版本范围**：本文引用 `ae9539325893b8638421ad8387dba314195e5483`（`be5a690` 的 docs-only 子提交）；上游 `QwenLM/FlashQLA` 主线在审计时为 `0856fd584528017f1085036df32efe85e0582b1f`，已重构出 `chunk/cp/` 跨卡 CP。本专题关于单卡 `auto_cp` 的结论仅适用于 `ae953932` 基线。
+- **Attention Gym 外部依赖**：本地未展开 `attn_gym` 源码；torchtitan 的 `requirements.txt`（指向 `.ci/docker/requirements.txt` 的符号链接）固定 `attn-gym[linear]==0.0.21`，相关内部行为按上游 tag `8491af2a7f3a6bc619f37f5dc4050fd76695e6ea` 引用。
+- **verl 的 FLA 版本钉扎**：verl 依赖固定 `flash-linear-attention==0.5.2`，故 verl 分文档中部分 FLA 链接指向 tag `9c8e42e762fce087c27b673af4922795d9edb85e`；主文与 FLA 分文档主基线仍为 `6ec09887145d2f51bf203304777770b041374b65`。
 
-### A.3 主文关键事实参考源码索引
+### A.3 各框架关键内部符号与配置速查
+
+为降低正文阅读负担，正文 6.3 至 6.7 节涉及的具体内部标识符集中归档如下：
+
+| 框架 | 领域 | 关键类名 / 函数名 / 配置项与边界说明 |
+| --- | --- | --- |
+| torchtitan | 布局、头分块、外部依赖 | `UlyssesLinearAttentionMetadata`（`permutation` / `inverse_permutation`）、`ContextParallelRouting`（1 或 2 槽，拒绝 PTRR）、`UlyssesInnerAttention` vs `UlyssesInnerKDA/GDN`、`num_head_chunks`（TODO：shared state exchange）、`attn-gym[linear]==0.0.21`、`_MissingKernel`、`context_parallel_kda/gdn` |
+| Megatron-LM | 打包、布局、重算与互斥 | `_GDNBase`、`prepare_module_cp_input`、`layout.py`、`in_proj_split_sections`、`two_stage_gates`、`recompute_modules`（`gdn_norm_out`、`gdn`）、`gdn_conv_pad_alignment`（注释写 without chunkwise CP，实现仅在 chunkwise 且 `CP > 1` 时拒绝）、`gdn_pre_gated_delta_rule_fusion`、`overlap_moe_expert_parallel_comm`、`gdn_kernel_backend="transformer_engine"`、`LinearAttentionCPBackend`、`causal_conv1d_cp`（`input_splits/output_splits`、`initial_state_mask`）、`MambaContextParallel` |
+| flash-linear-attention | 摘要、卷积、精度与派发 | `chunk_delta_h`、`hm` / `dhm`（`[HV, K, V+K]`）、`state_v_first`、`CausalConv1dFunctionCP`、`conv_cp_send_recv_fwd`、`pre_num_conv_tokens`、`first_seq`、`tl.dot`、`AFFINE_CHAIN_PRECISION`、`use_tf32x3_affine_chain`、`compress_h0`、`copy_for_backward`（注释提 `PP_SIZE > 1`，当前无调用点）、`@tensor_cache`、`@dispatch`、`verify()`、`precond_kda` / `precond_gated_delta_rule`（`NotImplementedError`）、`intracard_cp` |
+| VeOmni | 对齐交换与 NPU 边界 | `_exchange_aligned`（`512 // element_size` 对齐）、`deepseek_v41_vision`、`_KDA_MAX_FUSED_HEADS=48`（单卡 full-head sp1 规避 >92 头非有限数值的安全余量） |
+| Automodel | 回退、门控隔离与缓存防护 | `blockdiag_cp`、`CPAwareGatedDeltaNet`、`SSMGate`（`A_log`/`dt_bias`，dtype 由 `mamba_ssm_dtype` 决定，未设默认 FP32）、`cu_seqlens.clone()`、`_valid_first_token_order`、`KimiTrainingShortConvolution`、`_CudnnTokenSplit.summary`（调用 `torch.ops.cudnn.gated_delta_product_summary`）、`_CudnnTokenSplit.state_gradient`（调用 `torch.ops.cudnn.gated_delta_product_summary_bwd`）、`_LoopTokenSplit.summary`、`left_halo`、`MambaContextParallel` |
+| AReaL | Zigzag 缓存与 FSDP 边界 | `_get_zigzag_undo_redo_indices`、`cu_seqlens` 对象缓存、Archon Qwen3.5（仅 warning 忽略 CP） |
+| verl | 卷积前缀拼接 | `_ConvPrefixExchange`、`causal_conv1d_fn`、`seq_idx`、`cp_context` |
+| slime / ms-swift | 复制回退与 Patch 范围 | slime `HuggingfaceAttention`、`--qwen-gdn-implementation megatron`、`--allgather-cp`；ms-swift `_SeqAllToAll`、`sp_world_size`、`rp_world_size` |
+| miles / pith-train | 重排与 P2P 卷积 | miles `zigzag_to_packed_shard`、`.kda` / `.linear_attn`；pith-train `prepend_conv_state`（`batch_isend_irecv`）、SM90 CuTe / SM100 TIRx |
+| LlamaFactory / FlashQLA | 通信与伪 CP | LlamaFactory `SeqAllToAll4D`、`chunk_gated_delta_rule`；FlashQLA `auto_cp`（`ae953932`） |
+
+### A.4 主文关键事实参考源码索引
 
 | 主题 | 锁定 40 位 commit 的源码链接 |
 | --- | --- |

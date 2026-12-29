@@ -405,7 +405,7 @@ flowchart TD
 
 ### 版本基线与核验边界
 
-- **源码基线**：`fla-org/flash-linear-attention` 上游 commit `6ec09887145d2f51bf203304777770b041374b65`；本地 PraMamba fork HEAD 与其一致，`git diff --name-status` 为空。
+- **源码基线**：`fla-org/flash-linear-attention` commit `6ec09887145d2f51bf203304777770b041374b65`。
 - **审计方法**：纯静态源码审计，未执行 GPU 训练、推理或分布式测试；所有字节数估算均标注为带假设的公式推导。
 - **未覆盖的外部依赖**：本地环境未安装 `flash_qla`、`flash_kda` 与 TileLang，因此这些外部包在 verifier 通过后的内部编译、调度与 `auto_cp` 行为不在核验范围内。
 - **待运行时确认项**：`intracard_cp` 在 `FLA_INTRACARD_CP=1` 下的数值与性能；`copy_for_backward()` 在真实 `PP_SIZE > 1` 下的行为；`W == 1` 前向退化行为（反向形状不匹配已静态确认）；`test_cp_kda.py` 注释「bf16 state communication」的精确成因。

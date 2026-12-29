@@ -399,19 +399,12 @@ return mod.out_proj(core_attn_out.reshape(batch_size, seq_len, mod.value_dim))
 
 ## 附录：参考源码与核验口径
 
-### 1. 版本基线、Fork 差异与审计边界
+### 1. 版本基线与审计边界
 
-- **slime**：上游仓库 `THUDM/slime`，本文全部源码引用锚定固定 commit `7acc88139631af1678dddb2abf7430c29135d26e`。本地 checkout 相对该 commit 仅多了 `.claude/` 下的一批 agent/command 配置与 `CLAUDE.md`，源代码文件无差异；本地工作树另含未跟踪的 `.worktrees/` 及未提交的 `.gitignore` 修改，均不参与本文结论。
-- **ms-swift**：上游仓库 `modelscope/ms-swift`，本文全部源码引用锚定固定 commit `bd4f3b6211a823ce4ef1f9556aba42d95e6a8b63`。本地 HEAD 与该上游 commit 完全一致，`git diff --name-status` 为空；本地工作树另含未跟踪的 `.worktrees/`，不参与本文结论。
+- **slime**：仓库 `THUDM/slime`，本文全部源码引用锚定固定 commit `7acc88139631af1678dddb2abf7430c29135d26e`。
+- **ms-swift**：仓库 `modelscope/ms-swift`，本文全部源码引用锚定固定 commit `bd4f3b6211a823ce4ef1f9556aba42d95e6a8b63`。
 - **外部依赖（FLA）**：slime 的 GLM5 KDA 状态核调用了 `fla-org/flash-linear-attention`（固定 commit `6ec09887145d2f51bf203304777770b041374b65`）的 `build_cp_context`、`causal_conv1d` 与 `chunk_kda`。
 - **审计方法与未验证边界**：本文为纯静态源码审计，未启动 GPU 训练、通信 benchmark 或内核测试。具体 checkpoint 的 `linear_num_key_heads`、`linear_num_value_heads`、`num_key_value_heads` 能否让 `sp_world_size` 成立取决于实际 config；slime Qwen3.5 `megatron` native 分支内部按 `linear_cp_mode` 选择的 headwise/chunkwise 布局取决于所装 Megatron-Core 版本，均未在本文实测运行。第六节的 `CP = 8` 开销分析为公式推导，未做实测。
-
-复核 fork 差异的参考命令：
-
-```bash
-git -C "$SLIME_REPO" diff --name-status 7acc88139631af1678dddb2abf7430c29135d26e HEAD
-git -C "$MS_SWIFT_REPO" diff --name-status bd4f3b6211a823ce4ef1f9556aba42d95e6a8b63 HEAD
-```
 
 ### 2. 对应测试用例覆盖面（slime）
 

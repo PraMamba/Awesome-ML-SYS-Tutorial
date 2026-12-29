@@ -321,8 +321,7 @@ flowchart TD
 
 ### 版本基线与核验边界
 
-- **上游基线**：`ByteDance-Seed/VeOmni` commit `6534aae35e474e5379877a2ec7b637bbabcd3892`。
-- **本地 fork 差异**：核验基于 PraMamba fork，本地 HEAD `695abc939d3720af78b20b33cd2a2f304524deb0`；`git diff --name-status 6534aae..HEAD` 仅包含 `.claude/` 下 23 个工具文件与类型变化的 `CLAUDE.md`，**没有任何 `veomni/**` 源码改动**，因此所有行号在本地 HEAD 与上游基线上完全一致。本地工作树另有未跟踪的 `.claude/settings.local.json` 与 `.worktrees/`，与本文无关。
+- **VeOmni 审计基线**：`ByteDance-Seed/VeOmni` commit `6534aae35e474e5379877a2ec7b637bbabcd3892`（所引源码路径无额外修改）。
 - **证据等级区分**：
   - **源码事实**：文中类/函数名、断言条件、环境变量、白名单、docstring 与代码差异，均直接对应下方 40 位固定 commit 链接。
   - **公式推导（未实测）**：MWE 512B padding 元素/字节数、输出门 `z / g_post` 通道占比与 `32.0 MiB` 字节数、改变 `world_size` 对齐翻转推导，均仅由张量形状与 dtype 乘法得出，**未运行 GPU/NPU 训练或通信 benchmark**。

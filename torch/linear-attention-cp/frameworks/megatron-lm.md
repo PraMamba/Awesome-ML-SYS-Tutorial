@@ -6,7 +6,7 @@
 
 本文沿用主文 [线性注意力的 Context Parallelism](../readme.md) 的统一最小工作样本（MWE：`S=16`、`Doc A=[A0..A9]`、`Doc B=[B0..B5]`、`cu_seqlens=[0, 10, 16]`、`CP=4`、短卷积宽 `W=3`、GDN `H_k=4, H_v=8`、KDA `H=4`），单卡递推公式见前序 [KDA 线性注意力深度文](../../../transformers/kda_linear_attention/deep-dive.md)；同系列框架对照可参见 [torchtitan](./torchtitan.md)、[Flash Linear Attention](./flash-linear-attention.md) 与 [训练后端横向对比](../../../rlhf/training-backend-landscape/readme.md)。
 
-> **核验口径说明**：本文属于静态源码审计，未在 GPU 上运行任何训练、推理或微基准。文中严格区分四类表述：**源码事实**（锚定文末附录的固定 commit）、**公式推导**（显式写明形状、dtype 与单位，未做 GPU 实测）、**合理推断**（基于代码结构的机制解释）与**作者个人判断**。版本基线、fork 差异与全部 40 位 commit 源码链接统一收拢在文末附录。
+> **核验口径说明**：本文属于静态源码审计，未在 GPU 上运行任何训练、推理或微基准。文中严格区分四类表述：**源码事实**（锚定文末附录的固定 commit）、**公式推导**（显式写明形状、dtype 与单位，未做 GPU 实测）、**合理推断**（基于代码结构的机制解释）与**作者个人判断**。版本基线与全部 40 位 commit 源码链接统一收拢在文末附录。
 
 ---
 
@@ -483,12 +483,12 @@ GDP 之所以只需要**单跳**就能精确补齐 `conv1d` 历史，依赖了�
 
 ## 附录：参考源码与核验口径
 
-### 版本基线与 Fork 差异
+### 版本基线
 
-本文所有主分析行号均固定在以下上游 commit；本地 fork 的 HEAD 仅在此之上新增分析文档，`git diff --name-status` 确认**源码文件零差异**：
+本文所有主分析行号均固定在以下 commit：
 
-- **Megatron-LM** 上游基线：`bc01d64b3d3ad453785da8afc1675cae72950b88`（本地 fork HEAD `fe7913a1a` 相对上游仅新增 `docs/analysis/kernelwiki-training-expansion-report.md`、`docs/analysis/megatron-precision-alignment-full-report.md`、`docs/analysis/megatron-precision-alignment-infrastructure.md`）。
-- **Megatron-Bridge** 上游基线：`0ccde23a411049f90314d24d2ebb05a0b1cb753c`（本地 fork HEAD `6caa9ed50` 相对上游仅新增 `docs/analysis/PROJECT_DESIGN_PHILOSOPHY.md`、`docs/analysis/kernelwiki-training-expansion-report.md`、`docs/analysis/megatron-bridge-source-walkthrough.md`、`docs/analysis/parallelism-aware-conversion.md`）。
+- **Megatron-LM** 基线：`bc01d64b3d3ad453785da8afc1675cae72950b88`。
+- **Megatron-Bridge** 基线：`0ccde23a411049f90314d24d2ebb05a0b1cb753c`。
 - **Bridge 子模块 gitlink 对照基线**：Bridge `0ccde23` 的 `3rdparty/Megatron-LM` 指向 `935fd60fc6234ab98c92437e20f91296e3be5e6a`（下方第五组单独列出全部 4 条对照链接）。
 
 ### 外部依赖与静态审计边界

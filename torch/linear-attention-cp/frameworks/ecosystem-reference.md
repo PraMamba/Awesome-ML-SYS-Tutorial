@@ -42,7 +42,7 @@ flowchart TD
     GB --> ORTHO["正交基础设施 / 无交集 (4 家)"]
 
     DEL --> B1["B1 axolotl: ContextParallelPlugin 委托外部 axolotl-ringmaster (import ringmaster)"]
-    INTRA --> B2["B2 PraMamba/FlashQLA (ae953932): 单卡 auto_cp 启发式, 零跨卡通信"]
+    INTRA --> B2["B2 FlashQLA (ae953932): 单卡 auto_cp 启发式, 零跨卡通信"]
     ORTHO --> B3a["DeepSpeed: Ulysses SP + GLM-DSA full attn CP; GDN/KDA 仅推理"]
     ORTHO --> B3b["RL-Kernel: Megatron packed CP layout; GDN 仅 CPU reference"]
     ORTHO --> B3c["KDFlow: ring_flash_attn 工具; 无线性注意力"]
@@ -62,7 +62,7 @@ flowchart TD
 | **A5 `prime-rl`** | A 组 | Mamba-2（Nemotron-H）；Qwen3.5 GDN | 配置层均声明 `ulysses`；Mamba-2 真走 Ulysses，Qwen3.5 GDN 真走 FLA 状态传递 | Mamba 在 A2A 后 full sequence；GDN 传 `cp_context` 给 `fla_causal_conv1d` | Mamba 调 `mamba_chunk_scan_combined`；GDN 调 FLA `chunk_gated_delta_rule` |
 | **A6 `miles`** | A 组 | GDN、Kimi K3 KDA（GLM-5.3 `.kda` 未接通） | Megatron zigzag 经 `all_gather_into_tensor` 重排为 contiguous，再接 FLA CP | 传 `cp_context` 与 `cu_seqlens` 给 FLA causal conv | GDN 可选 `fla`/`flashqla`（CP 下只准 `fla`）；Kimi K3 KDA 走 FLA |
 | **B1 `axolotl`** | B 组 | 委托支持 GDN/KDA/Mamba | 插件做配置与能力探测，实际 CP 在外部 `axolotl-ringmaster`（import 名 `ringmaster`） | 外部 ringmaster 负责 conv halo 与状态传播 | 本仓仅算 `seq_idx` 并检查内核兼容性，无 CP kernel |
-| **B2 `PraMamba/FlashQLA`** | B 组 | GDN（仅限该 fork 基线） | 单卡卡内 `auto_cp`，无 rank 与 collective | 审计文件 `cp_context.py` 不含 conv | SM90 TileLang `kkt_solve` / `fused_gdr_h` / `fused_gdr_fwd` + `correct_initial_states` |
+| **B2 `FlashQLA`** | B 组 | GDN（`ae953932` 基线） | 单卡卡内 `auto_cp`，无 rank 与 collective | 审计文件 `cp_context.py` 不含 conv | SM90 TileLang `kkt_solve` / `fused_gdr_h` / `fused_gdr_fwd` + `correct_initial_states` |
 | **B3 `DeepSpeed`** | B 组 | GDN/KDA（主要在推理/AutoTP） | 无线性注意力 CP（另有 Ulysses SP 与 GLM-DSA full attn CP） | 推理侧 `segment_ki.py`，未接入 CP group | FLA recurrent/chunk 推理调用，无 CP 参数 |
 | **B3 `RL-Kernel`** | B 组 | GDN（仅 CPU reference） | 无线性注意力 CP（另有 Megatron packed CP token layout/loss） | 无分布式 conv | CPU 单 token step 与 CPU sequence loop |
 | **B3 `KDFlow`** | B 组 | 未发现线性注意力实现 | 无线性注意力 CP（另有 `ring_flash_attn` 工具） | 无 | 仅 full attention ring attention |
@@ -249,8 +249,8 @@ def zigzag_to_packed_shard(x_zigzag, cu_seqlens, cp_group):
 
 ```mermaid
 flowchart LR
-    subgraph T1["陷阱 A: FlashQLA fork 与主线错位"]
-        F1["PraMamba/FlashQLA @ ae953932"] --> F1a["含 cp_context.py (auto_cp=True); 零 rank/collective; 仅单卡内切子序列"]
+    subgraph T1["陷阱 A: FlashQLA 版本基线与主线错位"]
+        F1["FlashQLA @ ae953932"] --> F1a["含 cp_context.py (auto_cp=True); 零 rank/collective; 仅单卡内切子序列"]
         F2["QwenLM/FlashQLA main @ 0856fd58"] --> F2a["无 cp_context.py; 已重构出 chunk/cp/ 跨卡 CP"]
         F1 -.->|"两者不是同一套 CP!"| F2
     end
@@ -272,7 +272,7 @@ flowchart LR
 
 | 陷阱 | 表面看到什么 | 实际源码事实 | 若误判会导致什么后果 |
 | --- | --- | --- | --- |
-| **陷阱 A：`FlashQLA` 版本/fork 错位** | 文件名 `cp_context.py`、参数 `auto_cp=True`、函数名 `intra_card_cp_preprocess` | 在 `PraMamba/FlashQLA@ae953932`（`be5a690` 的 docs-only 子提交，代码树相同，不在 `QwenLM` main 上），只有基于 `MULTI_PROCESSOR_COUNT` 的单卡启发式分段，无 `torch.distributed`、无 CP group、无 rank。同时 `QwenLM/FlashQLA` main 在审计时为 `0856fd58`，已重构出 `chunk/cp/` 跨卡 CP 且删去了 `cp_context.py` | 把单卡 SM 占用率优化当成分布式长序列方案，或者把 fork 基线的阴性结论错误套到 QwenLM main 上 |
+| **陷阱 A：`FlashQLA` 版本基线错位** | 文件名 `cp_context.py`、参数 `auto_cp=True`、函数名 `intra_card_cp_preprocess` | 在 `FlashQLA@ae953932`（`be5a690` 的 docs-only 子提交，不在 `QwenLM` main 上），只有基于 `MULTI_PROCESSOR_COUNT` 的单卡启发式分段，无 `torch.distributed`、无 CP group、无 rank。同时 `QwenLM/FlashQLA` main 在审计时为 `0856fd58`，已重构出 `chunk/cp/` 跨卡 CP 且删去了 `cp_context.py` | 把单卡 SM 占用率优化当成分布式长序列方案，或者把 `ae953932` 基线的阴性结论错误套到 QwenLM main 上 |
 | **陷阱 B：`prime-rl` `CPSupport.reason` 错位** | `Qwen3_5MoePreTrainedModel.cp_support` 与 dense `modeling_qwen3_5.py` 的 `CPSupport.reason` 均写「ulysses' all-to-all on Q/K/V leaves the linear-attention kernel unchanged」 | 严格说它不是 Python `"""` docstring，而是承担文档职责的 `CPSupport.reason` 字段。实际 `Qwen3_5MoeGatedDeltaNet.forward` 没有对 Q/K/V 做 all-to-all，而是把未切分的全局 `cu_seqlens` 传给 FLA `build_cp_context` 走状态传递。此外 `mamba.py` 顶层「每个 rank 需要完整序列」的注释仅对 Mamba-2 准确，不适用于 Qwen3.5 GDN | 误以为 Qwen3.5 在 `prime-rl` 里受限于 Ulysses 头数整除与全序列显存，或按 Ulysses 估算其通信带宽 |
 | **陷阱 C：`miles` KDA 两路径分化** | 仓库里能搜到 `KimiK3KDAAttention` 和 `Glm5NextKDAAttention`，都挂着 KDA 与 CP 相关标志 | Kimi K3 继承 `LinearAttentionLayer`，`cp_group` 来自 `pg_collection.cp`，不经过 `detect_and_setup_hybrid_cp`；GLM-5.3 继承 `HuggingfaceAttention`，只有 `self.kda` 没有 `.linear_attn`，扫描时被跳过导致 `cp_group=None`、`build_gdn_cp_context()` 返回 `None`，但又设了 `hybrid_cp=True`，结果做布局重排却没有状态传递 | 拿 Kimi K3 的 CP 能力外推 GLM-5.3，训练时在 `A4/A8/B2` 等分片边界产生难以察觉的数值断层 |
 
@@ -300,7 +300,7 @@ flowchart LR
 ### 5.2 B 组委托、单卡基线与阴性搜索证据
 
 - **B1 `axolotl`**：`ContextParallelConfig` 含 `size`、`backend`、`ulysses_size`、`ring_size`、`rotate_method`、`load_balance`、`ring_impl`、`shard_in_collator`，并同步平铺字段 `context_parallel_size`；`post_trainer_create` 调 `ringmaster` setup（`RingmasterMesh` 仅在 `ulysses_size > 1 and ring_size > 1` 时组合子 mesh）。硬条件：`micro_batch_size == 1` 或 `batch_flattening: true`；检测到 recurrent layer 时将 `config.use_cache` 临时置为 `False` 并在 unload 恢复；`cfg.deepspeed` 为真时禁用该插件（交回 Accelerate DeepSpeed Ulysses 轴）。版本口径差异：README 写 `torch >= 2.13`，插件调 `require_torch()` 的注释写 `hard gate: torch >= 2.11`，实际门槛在外部 `ringmaster.compat.require_torch` 中。
-- **B2 `PraMamba/FlashQLA`（仅限 fork `ae953932`）**：高层 `chunk_gated_delta_rule` -> `ChunkGatedDeltaRuleFunction` -> `chunk_gated_delta_rule_fwd`（默认 `auto_cp=True`，高层 API 未暴露关闭开关）。启发式阈值：`batch_size > 1` 直接返回原状；仅当 `Be * H <= 40` 或 `Be * H <= 56 and max(num_chunks) >= 128` 才按 `MULTI_PROCESSOR_COUNT` 估算 `max_local_chunks` 并切分 `cp_cu_seqlens` 与映射 `seq_map_c2r`/`seq_map_r2c`，随后用 `warmup_threshold = -10.0`、`fallback_mask`、`fused_gdr_h`、`correct_initial_states` 修正初始态。另有一处 README 与代码差异：本地 README 写支持「SM90 or above」，但该 HEAD 的 import gate 只接受 `9.0`。
+- **B2 `FlashQLA`（仅限 `ae953932` 基线）**：高层 `chunk_gated_delta_rule` -> `ChunkGatedDeltaRuleFunction` -> `chunk_gated_delta_rule_fwd`（默认 `auto_cp=True`，高层 API 未暴露关闭开关）。启发式阈值：`batch_size > 1` 直接返回原状；仅当 `Be * H <= 40` 或 `Be * H <= 56 and max(num_chunks) >= 128` 才按 `MULTI_PROCESSOR_COUNT` 估算 `max_local_chunks` 并切分 `cp_cu_seqlens` 与映射 `seq_map_c2r`/`seq_map_r2c`，随后用 `warmup_threshold = -10.0`、`fallback_mask`、`fused_gdr_h`、`correct_initial_states` 修正初始态。另有一处 README 与代码差异：本地 README 写支持「SM90 or above」，但该 HEAD 的 import gate 只接受 `9.0`。
 
 四家阴性仓库的源码搜索（`rg` 排除 `docs/` 与 `*.md`，分别搜 CP 组 `context_parallel|cp_size|ulysses` 与线性注意力组 `linear_attn|gated_delta|kda` 并检查文件交集）结果如下：
 
@@ -336,11 +336,11 @@ $$
 
 代码复杂度上（**合理推断**），改动非常小：`z` 只在 gated output norm 阶段与 `out` 相乘，而 `unsloth` 已经验证了「把 `z` 留在本地、等 `out` 回到 `[B, S/N, H_v, d_v]` 后再做 gated norm」完全等价。只有当你想把 `o_norm` 融合在 head-sharded 区域内部（如 `SkyRL` 把 `gate` 放进 A2A，在 `a2a_hp_to_cp` 之前算完 `o_norm`）时，才需要把 `gate`/`z` 一起送过去。另外，把 `z` 踢出后 `q, k, v, b, a` 仍然是 5 次独立 collective；若想进一步消减 NCCL launch 延迟，还得像 `unsloth` 或 `SkyRL` 那样做通道打包（从 6 次降到 2 次）。
 
-### 6.2 同名都叫「CP」，为什么 `PraMamba/FlashQLA` 的单卡 `auto_cp` 与分布式 CP 是两个物种？
+### 6.2 同名都叫「CP」，为什么 `FlashQLA`（`ae953932`）的单卡 `auto_cp` 与分布式 CP 是两个物种？
 
 基于**源码事实**，可以把两者沿四个正交维度拉开：
 
-| 对比维度 | 分布式 CP（A 组 6 家；以及 `QwenLM/FlashQLA` 主线 `chunk/cp/`） | 单卡 `auto_cp`（`PraMamba/FlashQLA @ ae953932`） |
+| 对比维度 | 分布式 CP（A 组 6 家；以及 `QwenLM/FlashQLA` 主线 `chunk/cp/`） | 单卡 `auto_cp`（`FlashQLA @ ae953932`） |
 | --- | --- | --- |
 | **显存容量** | 激活按 `CP` 张 GPU 分片，突破单卡显存墙（状态传递全程每卡只持 `S/CP`；Ulysses 投影阶段为 `S/CP`） | 全程位于**同一张 GPU**；完整 `S` token 激活与参数全在单卡，还额外增加 `cp_cu_seqlens`、`seq_map_c2r`/`seq_map_r2c` 及修正态缓冲 |
 | **跨设备通信** | 依赖 NVLink/IB 上的 `All-to-All`、`All-Gather` 或 1-hop `batch_isend_irecv` | **零** `torch.distributed`、**零** CP group、**零** rank 间通信；代价是卡内 HBM 读写与额外 warmup/修正 kernel |
@@ -360,10 +360,10 @@ $$
 
 ## 七、四条可迁移的分布式系统设计原则
 
-1. **按「状态切没切」分类，不要按「名字叫什么」分类。** `unsloth`、`SkyRL`、`LlamaFactory`、`prime-rl`(Mamba-2) 在搬激活，`pith-train`、`miles`、`prime-rl`(GDN) 在搬状态，`PraMamba/FlashQLA` 压根没跨卡。评估任何框架的 CP 能力，先看 `conv1d` 发生在 full sequence 还是 shard 上：要不要 halo，直接暴露了真相。
+1. **按「状态切没切」分类，不要按「名字叫什么」分类。** `unsloth`、`SkyRL`、`LlamaFactory`、`prime-rl`(Mamba-2) 在搬激活，`pith-train`、`miles`、`prime-rl`(GDN) 在搬状态，`FlashQLA`（`ae953932`）压根没跨卡。评估任何框架的 CP 能力，先看 `conv1d` 发生在 full sequence 还是 shard 上：要不要 halo，直接暴露了真相。
 2. **输出门 `z` 的归属位置，应该跟着 `o_norm` 走而不是跟着 `q/k/v` 走。** 在 Ulysses 方案里，如果 gated norm 在输出 A2A 之后执行（`unsloth`），把 `z` 留在本地能白省约 1/4 到 1/3 的前向通信；只有把 `o_norm` 推进 head-sharded 区域时（`SkyRL`），才值得打包携带 `gate`。
 3. **跨层隐式约定是静默 bug 的温床。** `miles` 的 GLM-5.3 只因继承 `HuggingfaceAttention` 且叫 `.kda` 不叫 `.linear_attn`，就同时踩中了「跳过 `cp_group` 注入」和「保留 `hybrid_cp=True` 跳过兜底」两个条件。分布式注入应采用显式接口契约或启动期断言（类似 `prime-rl` 的 `set_context_parallel_attributes`），而不是靠 `hasattr(mod, "linear_attn")` 做 duck-typing。
-4. **文档、fork 与主线基线必须随结论一起锁死。** `prime-rl` 的 `CPSupport.reason`、`axolotl` 的 `torch >= 2.13 vs 2.11`、`PraMamba/FlashQLA` 的 `SM90 or above vs 9.0` 以及它与 `QwenLM/FlashQLA` main 的架构分叉，都说明「静态读码」只有绑定到确切 40 位 commit 和实现行号，才不会在三个月后变成误导人的二手传闻。
+4. **文档与代码基线必须随结论一起锁死。** `prime-rl` 的 `CPSupport.reason`、`axolotl` 的 `torch >= 2.13 vs 2.11`、`FlashQLA` 的 `SM90 or above vs 9.0` 以及 `ae953932` 与 `QwenLM/FlashQLA` main 的架构差异，都说明「静态读码」只有绑定到确切 40 位 commit 和实现行号，才不会在三个月后变成误导人的二手传闻。
 
 ---
 
@@ -372,10 +372,10 @@ $$
 ### A. 核验口径与证据边界
 
 - **审计方法**：全篇结论均来自静态源码阅读与本地 `rg` 搜索（排除 `docs/` 与 `*.md`），**未运行 GPU、未编译 kernel、未验证数值等价性、未做显存/吞吐 benchmark**。源码注释/说明串与实际实现冲突时，一律以实现代码为准并在正文显式记录。
-- **A 组（6 个非 PraMamba 上游克隆仓库）**：本地 `HEAD` 与下表引用 commit 逐一核对一致，无源码修改（工作树仅可能含未跟踪分析文件/`docs/`/`CLAUDE.md`）。
-- **B 组（委托、fork 与阴性边界）**：
-  - `axolotl`：公开链接固定到上游可达 commit `d57914cf6cf5f5673faabe150560cfed84775c73`；本地审计 HEAD 为 `ab4aece2e2d69f98f950ecdded194f80326ddc3d`，`git diff --name-status d57914cf6cf5f5673faabe150560cfed84775c73..HEAD` 仅涉及 `.claude/**` 与 `CLAUDE.md`，源码树与上游审计基线一致。此外，README 写「Requires torch >= 2.13」，插件注释写「hard gate: torch >= 2.11」，实际校验位于外部依赖 `ringmaster.compat.require_torch`；实际 CP kernel 与通信均在外部 `axolotl-ringmaster`（import 名 `ringmaster`）中，不在本仓。
-  - `FlashQLA`：本文链接固定到 **`PraMamba/FlashQLA`** fork commit `ae9539325893b8638421ad8387dba314195e5483`（本地 HEAD 同号；它是 `be5a690...` 的 docs-only 子提交，代码树相同，**不在 `QwenLM` main 上**）。本次审计时 `QwenLM/FlashQLA` main 为 `0856fd584528017f1085036df32efe85e0582b1f`，已重构出 `chunk/cp/` 跨卡 CP 且不存在 `cp_context.py`；本篇 B2 结论不代表 `QwenLM` main 现状。本地 README 写「SM90 or above」，但 `ae953932` 的 import gate 仅接受 `9.0`。
+- **A 组（6 个框架）**：所有引用均锁定下表中的固定 40 位 commit，源码树无额外修改。
+- **B 组（委托、单卡基线与阴性边界）**：
+  - `axolotl`：公开链接固定到 `d57914cf6cf5f5673faabe150560cfed84775c73`。此外，README 写「Requires torch >= 2.13」，插件注释写「hard gate: torch >= 2.11」，实际校验位于外部依赖 `ringmaster.compat.require_torch`；实际 CP kernel 与通信均在外部 `axolotl-ringmaster`（import 名 `ringmaster`）中，不在本仓。
+  - `FlashQLA`：本文链接固定到 commit `ae9539325893b8638421ad8387dba314195e5483`（`be5a690...` 的 docs-only 子提交，不在 `QwenLM` main 上）。本次审计时 `QwenLM/FlashQLA` main 为 `0856fd584528017f1085036df32efe85e0582b1f`，已重构出 `chunk/cp/` 跨卡 CP 且不存在 `cp_context.py`；本篇 B2 结论不代表 `QwenLM` main 现状。本地 README 写「SM90 or above」，但 `ae953932` 的 import gate 仅接受 `9.0`。
   - `DeepSpeed` / `RL-Kernel` / `KDFlow` / `Liger-Kernel`：结论为「在这些本地基线上未找到线性注意力 CP」，不是数学证明，也不排除外部插件或后续提交补齐。
 - **外部依赖边界**：`SkyRL`、`LlamaFactory`、`prime-rl`（Qwen3.5）、`miles` 均依赖外部 FLA（及 `mamba_ssm`）内核，`SkyRL` 还复用 Megatron-Core 的 `a2a_cp_to_hp` / `a2a_hp_to_cp` / `get_parameter_local_cp`；`pith-train` 的底层 CUDA/CuTe/TIRx 实现细节不在本仓核验范围内，本文仅记录 Python 侧分发与形状契约。
 
@@ -390,7 +390,7 @@ $$
 | A5 `PrimeIntellect-ai/prime-rl` | [`43b4e2bd1334267208fb708e830b415a24f94acc`](https://github.com/PrimeIntellect-ai/prime-rl/commit/43b4e2bd1334267208fb708e830b415a24f94acc) | 上游 HEAD 一致 |
 | A6 `radixark/miles` | [`693d7cb74c022d1805981407df33bc5cef7fc663`](https://github.com/radixark/miles/commit/693d7cb74c022d1805981407df33bc5cef7fc663) | 上游 HEAD 一致 |
 | B1 `axolotl-ai-cloud/axolotl` | [`d57914cf6cf5f5673faabe150560cfed84775c73`](https://github.com/axolotl-ai-cloud/axolotl/commit/d57914cf6cf5f5673faabe150560cfed84775c73) | 本地 HEAD `ab4aece2e2d69f98f950ecdded194f80326ddc3d`（仅 `.claude/**` 与 `CLAUDE.md` 差异） |
-| B2 `PraMamba/FlashQLA` | [`ae9539325893b8638421ad8387dba314195e5483`](https://github.com/PraMamba/FlashQLA/commit/ae9539325893b8638421ad8387dba314195e5483) | `be5a690...` 的 docs-only 子提交；`QwenLM/FlashQLA` main 审计时为 `0856fd584528017f1085036df32efe85e0582b1f` |
+| B2 `FlashQLA` | [`ae9539325893b8638421ad8387dba314195e5483`](https://github.com/PraMamba/FlashQLA/commit/ae9539325893b8638421ad8387dba314195e5483) | `be5a690...` 的 docs-only 子提交；`QwenLM/FlashQLA` main 审计时为 `0856fd584528017f1085036df32efe85e0582b1f` |
 | B3 `deepspeedai/DeepSpeed` | [`467da17cf7552a3aac316620d7e295e461f4c0eb`](https://github.com/deepspeedai/DeepSpeed/commit/467da17cf7552a3aac316620d7e295e461f4c0eb) | 本地 HEAD 一致 |
 | B3 `RL-Align/RL-Kernel` | [`b0bf7e8039ebb87b1d037be2903723c7e2b32a79`](https://github.com/RL-Align/RL-Kernel/commit/b0bf7e8039ebb87b1d037be2903723c7e2b32a79) | 本地 HEAD 一致 |
 | B3 `songmzhang/KDFlow` | [`e9b3ffddded106355fd3a02d4f1982df858929cd`](https://github.com/songmzhang/KDFlow/commit/e9b3ffddded106355fd3a02d4f1982df858929cd) | 本地 HEAD 一致 |
@@ -450,7 +450,7 @@ $$
 - `src/axolotl/integrations/context_parallel/plugin.py`：[`L9-L17`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L9-L17)、[`L54-L60`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L54-L60)、[`L69-L75`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L69-L75)、[`L77-L77`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L77-L77)、[`L79-L87`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L79-L87)、[`L89-L160`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L89-L160)、[`L100-L108`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L100-L108)、[`L124-L160`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L124-L160)、[`L140-L160`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L140-L160)、[`L153-L160`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L153-L160)、[`L219-L234`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L219-L234)、[`L267-L277`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L267-L277)、[`L279-L293`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/integrations/context_parallel/plugin.py#L279-L293)
 - `src/axolotl/monkeypatch/models/mamba_utils.py`：[`L16-L31`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/monkeypatch/models/mamba_utils.py#L16-L31)、[`L21-L31`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/monkeypatch/models/mamba_utils.py#L21-L31)、[`L49-L70`](https://github.com/axolotl-ai-cloud/axolotl/blob/d57914cf6cf5f5673faabe150560cfed84775c73/src/axolotl/monkeypatch/models/mamba_utils.py#L49-L70)
 
-#### B2 FlashQLA fork 基线（`PraMamba/FlashQLA`，非 `QwenLM` main）
+#### B2 FlashQLA（`ae953932` 基线，非 `QwenLM` main）
 
 - `flash_qla/ops/gated_delta_rule/chunk/__init__.py`：[`L17-L64`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/__init__.py#L17-L64)、[`L113-L142`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/__init__.py#L113-L142)、[`L181-L235`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/__init__.py#L181-L235)
 - `flash_qla/ops/gated_delta_rule/chunk/cp_context.py`：[`L11-L14`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L11-L14)、[`L17`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L17)、[`L17-L163`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L17-L163)、[`L32-L103`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L32-L103)、[`L82-L103`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L82-L103)、[`L106-L115`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L106-L115)、[`L106-L163`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L106-L163)、[`L121-L131`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L121-L131)、[`L121-L134`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L121-L134)、[`L136-L163`](https://github.com/PraMamba/FlashQLA/blob/ae9539325893b8638421ad8387dba314195e5483/flash_qla/ops/gated_delta_rule/chunk/cp_context.py#L136-L163)

@@ -6,7 +6,7 @@
 
 **verl 面临的独特工程困境在于：Qwen3.5 是全注意力与 GDN 交替堆叠的混合架构，FSDP 引擎却只维护一个序列并行组 `ulysses_parallel_group`。** 每一层的内部通信布局可以完全不同，但每一层吐出的 hidden state 必须原封不动回到同一份本地序列分片。本文基于静态源码事实，沿「朴素失败 → 架构分流 → 统一小样本逐步演练 → 边界与反事实追问」拆解这套混合 CP 实现；系列统一的最小工作样本（MWE）与单卡基础推导见主文 [线性注意力的 Context Parallelism](../readme.md)，KDA 算子与单卡原理见 [KDA 线性注意力：从 Delta Rule 快权重到 Kimi Linear 生产内核](../../../transformers/kda_linear_attention/deep-dive.md)，另一套实现与训练后端全景分别见 [AutoModel 篇](./automodel.md) 与 [同一个设计问题，五种工程答案](../../../rlhf/training-backend-landscape/readme.md)。
 
-> **证据口径提示**：本文为静态源码审计，**未执行 GPU 实测或分布式测试**。涉及通信字节数与显存占用处均标明为**公式推导（未实测）**；涉及设计动机的推测标明为**合理推断**；工程取舍评价标明为**作者个人判断**。固定 commit 基线、本地工作树差异及全部源码行号链接统一收拢于文末附录。
+> **证据口径提示**：本文为静态源码审计，**未执行 GPU 实测或分布式测试**。涉及通信字节数与显存占用处均标明为**公式推导（未实测）**；涉及设计动机的推测标明为**合理推断**；工程取舍评价标明为**作者个人判断**。固定 commit 基线、依赖版本边界及全部源码行号链接统一收拢于文末附录。
 
 ---
 
@@ -390,8 +390,8 @@ flowchart TD
 
 ### 版本基线、依赖差异与验证边界
 
-- **verl 固定基线**：`volcengine/verl` commit `8fcf000b375835c3e759da8135e1cad11de7f29e`。核验时本地工作树 HEAD 为 `42580b2d4cc129fedc461b55c74ff7461d67838d`；两者之间 37 个差异路径仅为新增 `.claude/`、`.codex/`、修改 `.gitignore` 及将 `CLAUDE.md` 由符号链接改为文本文件，`verl/` 目录下无差异，行号完全对齐。工作树另有未跟踪文件 `.claude/settings.local.json`，未作修改。
-- **FLA 固定基线**：`fla-org/flash-linear-attention` tag `v0.5.2`，commit `9c8e42e762fce087c27b673af4922795d9edb85e`（verl 依赖版本）。核验时本地 FLA 工作树 HEAD 处于 `0.6.0` 开发线（含额外总长度校验与 `use_tf32x3_affine_chain` 字段），本文所有 FLA 行号均严格对齐 `v0.5.2`（`9c8e42e...`）。
+- **verl 固定基线**：`volcengine/verl` commit `8fcf000b375835c3e759da8135e1cad11de7f29e`。
+- **FLA 固定基线**：`fla-org/flash-linear-attention` tag `v0.5.2`，commit `9c8e42e762fce087c27b673af4922795d9edb85e`（verl 依赖版本）；本文所有 FLA 行号均严格对齐 `v0.5.2`（`9c8e42e...`）。
 - **transformers 依赖差异**：verl 的 `pyproject.toml` 将 `transformers` 锁在 `5.24.1`；核验时本地安装为 `5.3.0`。本文仅借助本地版本确认 Qwen3.5 的 GDN 类名与 FLA/HF 绑定机制，未将 `5.3.0` 行号充作 `5.24.1` 事实。Qwen3.5 在 `5.24.1` 下是否仍走 `_flash_attention_forward` 与被替换的 `causal_conv1d_fn` hub kernel 路径，以及 text mRoPE `position_ids` 形状，仍需拿到 `5.24.1` 源码或跑一次分布式验证最终确认。
 - **测试与实测边界**：本文未执行 GPU 实测，也未运行 `tests/special_distributed/test_qwen35_linear_attention_ulysses_sp.py`。该测试仅构造 `layer_types=["linear_attention"]` 单层，不覆盖完整 Qwen3.5 模型、full attention 的 Ulysses 路径、`T_local < W-1` 短分片以及 Qwen3-Next。`run_qwen3_next_80b_a3b_fsdp.sh` 示例在真实集群上的行为未经验证。文中所有字节数与倍率均为按 shape × dtype 的公式推导，不含 NCCL 协议开销。
 

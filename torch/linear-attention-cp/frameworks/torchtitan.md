@@ -347,10 +347,9 @@ flowchart LR
 
 ## 附录：参考源码与核验口径
 
-### A. 版本基线与 Fork 差异
+### A. 版本基线
 
-- **上游 TorchTitan 基线**：`pytorch/torchtitan` commit `e57a7673ce03815fcf08097672f6d70590c522dc`。
-- **本地 PraMamba Fork 核对**：HEAD `a95d3db86aebc51560918411bb2a2a93b0bc1d57`。执行 `git diff --name-status e57a7673ce03815fcf08097672f6d70590c522dc HEAD` 共 62 个条目，全部为新增（`A`）且均位于 `.claude/` 与 `.codex/` 开发工具目录下；正文引用的全部源码路径与行号在两个 commit 上完全一致。
+- **TorchTitan 审计基线**：`pytorch/torchtitan` commit `e57a7673ce03815fcf08097672f6d70590c522dc`。
 - **外部依赖 Attention Gym 边界**：仓库根目录 `requirements.txt` 为指向 `.ci/docker/requirements.txt` 的符号链接，第 19 行锁定 `attn-gym[linear]==0.0.21`。Attention Gym **未在本地源码基线中展开**；相关内部符号与行号来自 `v0.0.21` wheel 与同 tag 上游 commit `8491af2a7f3a6bc619f37f5dc4050fd76695e6ea` 的逐行核对，仅作上游 tag 参考，不构成 torchtitan 本地基线事实。
 
 ### B. 审计范围与未验证项

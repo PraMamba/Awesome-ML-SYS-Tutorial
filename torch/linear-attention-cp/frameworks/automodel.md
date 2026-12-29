@@ -403,10 +403,9 @@ flowchart LR
 
 ## 附录：参考源码与核验口径
 
-### 版本基线、Fork 边界与核验口径
+### 版本基线与核验口径
 
-- **上游锁定 commit**：`f902f101a7f156592e93a2598b1509bcf11f3469`（NVIDIA-NeMo/Automodel），下文全部源码链接均固定在此 commit，未使用 `main`/`master`。
-- **Fork vs Upstream 边界**：本地 PraMamba fork 的 HEAD 为 `6b32475a9`；`git diff --name-status f902f101..HEAD` 仅列出 `.claude/` 下新增的工具文件与 `.claude/settings.json` 的一处修改，因此引用的源码路径与行号在两个版本上完全一致。工作树另有未跟踪的 `.claude/settings.local.json` 与 `.worktrees/`，不影响源码结论。
+- **Automodel 锁定 commit**：`f902f101a7f156592e93a2598b1509bcf11f3469`（`NVIDIA-NeMo/Automodel`），下文全部源码链接均固定在此 commit，未使用 `main`/`master`。
 - **测试与实测边界**：本文为纯静态源码审计，未运行 GPU 实测、吞吐或时延 benchmark，也未执行文末列出的 L2 functional test（仅作「源码准备了哪些路径」的旁证）。
 - **外部依赖边界**：Automodel 仓库不含 FLA 源码；FLA 的 `@tensor_cache` 按对象 identity 缓存的机制已在同系列 [flash-linear-attention](./flash-linear-attention.md) 中按 FLA 源码确认，本文仅在 Automodel 调用侧核验 `cu_seqlens.clone()` 与预建 context 的意图。
 - **未确认项**：Qwen3.5 blockdiag 与 Qwen3.8 CP 路径层内未 clone `cu_seqlens` 在 PP 微批交错 + selective AC 下的行为、Kimi Linear 遇到 mid-doc mask 或 1-token 文档时的表现、Dory2 在 FSDP bf16 下的实际参数存储精度、Mamba 组复制真实通信耗时与 Qwen3.5 回退路径真实峰值显存，均待 GPU 对照实测。
