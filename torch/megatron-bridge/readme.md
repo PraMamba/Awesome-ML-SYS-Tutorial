@@ -355,6 +355,6 @@ tied embedding 的导出是另一处值得注意的边界。`stream_weights_mega
 
 ## 复现范围与参考边界
 
-本文源码引用均锁定在公开 fork [`PraMamba/Megatron-Bridge`](https://github.com/PraMamba/Megatron-Bridge)（非 NVIDIA 官方上游仓库）的 commit `804902182cb397e0a3d80d9ad3ef299a54b44915`，正文代码块为源码节选，省略处以 `...` 标出，完整片段可通过固定 commit 链接查看，图示与形状表均依据源码逻辑整理。
+本文源码引用均锁定在 [Megatron-Bridge](https://github.com/PraMamba/Megatron-Bridge) commit `804902182cb397e0a3d80d9ad3ef299a54b44915`，正文代码块为源码节选，省略处以 `...` 标出，完整片段可通过固定 commit 链接查看，图示与形状表均依据源码逻辑整理。
 
 本文未在 GPU 上执行多卡转换或导出实验，因此不提供吞吐、显存或端到端耗时数字；Llama-3.2-1B 的分片形状由公开模型配置与 `QKVMapping`/`GatedMLPMapping` 实现推算得出，功能测试的覆盖情况依据 `tests/` 下的用例声明。与仓库内相邻文章的分工为：训练框架内部的并行拓扑与状态分布见[五个大模型训练框架的逐方法横向调研](../../rlhf/training-backend-landscape/readme.md)，通用权重更新机制见[深入理解权重更新机制](../../rlhf/sys-design/readme-1.md)，FSDP2 基础见[FSDP2 系统学习教程](../fsdp2/readme.md)。
