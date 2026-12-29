@@ -414,7 +414,7 @@ DFT只对逐token的loss做pointwise变换，因此与packing、padding-free、s
 本文涉及的源码引用固定在四个commit：
 
 - verl：`10db40d0da4d59150bb389960b77585f81a89b8d`（`https://github.com/volcengine/verl`），当前基线包含`tests/workers/test_distillation_topk_symmetry_on_cpu.py`、`test_chunked_topk_log_probs_on_cpu.py`、`test_megatron_distillation_only_on_cpu.py`等CPU蒸馏单测，并已接入VeOmni融合kernel与top-k overlap诊断；
-- KDFlow（公开fork）：`657c26a17b32475a4b782233e18bcb15159f70be`（`https://github.com/PraMamba/KDFlow`），当前基线包含`kdflow/loss/chunked_loss.py`分块损失实现，仓库内无`tests/`测试目录；
+- KDFlow：`657c26a17b32475a4b782233e18bcb15159f70be`（`https://github.com/PraMamba/KDFlow`），当前基线包含`kdflow/loss/chunked_loss.py`分块损失实现，仓库内无`tests/`测试目录；
 - ms-swift：`637e8daff7fa787fed005c00e3bd8446758eea77`（`https://github.com/modelscope/ms-swift`），HF路径位于`swift/trainers/seq2seq_trainer.py`、`swift/metrics/utils.py`与`swift/template/base.py`，Megatron路径位于`swift/megatron/trainers/trainer.py`；
 - VeOmni：`e25c72f7c31ad7c315ff3a7ac628e75e50d3105f`（`https://github.com/ByteDance-Seed/VeOmni`），`chunk_topk_distill_function`位于`veomni/ops/kernels/cross_entropy/chunk_topk_distill.py`。
 
@@ -426,4 +426,4 @@ DFT只对逐token的loss做pointwise变换，因此与packing、padding-free、s
 - [16 个开源 RL 框架的异步训练基础设施横向调研](../async-rl-training-landscape/readme.md)：跨框架的rollout、权重同步与一致性比较。
 - [verl 异步 rollout 的恢复、版本准入与权重同步](../verl/async-rollout-recovery/readme.md)：rollout侧的abort/resume、版本准入与IS记账。
 - [ms-swift 的 MCore Bridge 与多维并行](../../torch/ms-swift-parallelism/readme.md)：ms-swift的多维并行与MCore Bridge实现。
-- [verl 源码（fixed commit）](https://github.com/volcengine/verl/tree/10db40d0da4d59150bb389960b77585f81a89b8d)、[KDFlow 公开 fork 源码（fixed commit）](https://github.com/PraMamba/KDFlow/tree/657c26a17b32475a4b782233e18bcb15159f70be)、[ms-swift 源码（fixed commit）](https://github.com/modelscope/ms-swift/tree/637e8daff7fa787fed005c00e3bd8446758eea77)、[VeOmni 源码（fixed commit）](https://github.com/ByteDance-Seed/VeOmni/tree/e25c72f7c31ad7c315ff3a7ac628e75e50d3105f)。
+- [verl 源码（fixed commit）](https://github.com/volcengine/verl/tree/10db40d0da4d59150bb389960b77585f81a89b8d)、[KDFlow 源码（fixed commit）](https://github.com/PraMamba/KDFlow/tree/657c26a17b32475a4b782233e18bcb15159f70be)、[ms-swift 源码（fixed commit）](https://github.com/modelscope/ms-swift/tree/637e8daff7fa787fed005c00e3bd8446758eea77)、[VeOmni 源码（fixed commit）](https://github.com/ByteDance-Seed/VeOmni/tree/e25c72f7c31ad7c315ff3a7ac628e75e50d3105f)。

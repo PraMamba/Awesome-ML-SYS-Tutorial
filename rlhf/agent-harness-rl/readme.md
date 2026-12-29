@@ -220,7 +220,7 @@ Agent Lightning 是微软研究院的项目，v1.0 论文把自己的定位说�
 
 AReaL 是分布式异步 RL 框架，2.0 后的走读文章（[AReaL Code Walk Through](rlhf/areal/code-walk-through_CN.md)）讲的是训练框架本体；本文只盯它的 proxy workflow。它当前文档把 proxy 方式列为首选，把直接使用 `ArealOpenAI` 的方式标为 legacy（docs/en/reference/agent_workflow.md：「Legacy Pattern…should not be used for new projects」）。
 
-**代码链**（本地 fork commit [ad27064e](https://github.com/PraMamba/AReaL/blob/ad27064ee5d2ba40d40df77a884af222f765285c)，上游为 inclusionAI/AReaL，核对口径见「差异与裁决」第 6 条）：
+**代码链**（commit [ad27064e](https://github.com/PraMamba/AReaL/blob/ad27064ee5d2ba40d40df77a884af222f765285c)，核对口径见「差异与裁决」第 6 条）：
 
 ```text
 agent run(...) / subprocess wrapper
@@ -245,7 +245,7 @@ agent run(...) / subprocess wrapper
 
 把 slime 一概归入「用户必须重写 generate loop」已经不准确了。它 v0.3.0 之后在 `examples/coding_agent_rl/` 提供了外部 agent 的完整示例，且经过几轮代码整理（本地 slime 仓库日志中 `add coding_agent_rl: agent-in-sandbox RL minimal demo` 见 2026-05-26 提交 b6764131；v0.3.0 tag 2026-05-31 bf14dc21）。
 
-**代码链**（本地 fork commit [87070741](https://github.com/PraMamba/slime/blob/870707414451aad3525fdd7acb84e7bc3da88469)）：
+**代码链**（commit [87070741](https://github.com/PraMamba/slime/blob/870707414451aad3525fdd7acb84e7bc3da88469)）：
 
 ```text
 examples/coding_agent_rl/generate.py（四段编排：起沙箱/装 CLI → 等 CLI 退出 → diff 到干净沙箱评分 → drain 轨迹）
@@ -349,14 +349,14 @@ Dressage 是 2026 年 6 月开源的 native harness RL 系统（本地 release v
 
 ### 3.8 Polar + slime：独立 rollout service，别把它写成独立 RL trainer
 
-Polar 的仓库在 NVIDIA-NeMo 的 ProRL-Agent-Server（本地 checkout 于 stable 分支，[6a1ead6b](https://github.com/NVIDIA-NeMo/ProRL-Agent-Server/blob/6a1ead6bfac054fce6c1e62d1a77b330d96c58db)），论文 arXiv 2605.24220v1。它也回答「能不能不打开盒子训练 agent」（论文的 central question），答案是把 harness 当黑盒放在隔离 runtime 里，model API proxy 置于 agent 与推理服务之间，gateway 节点异步处理 runtime 预热、harness 执行、轨迹重建、评估与 trainer 回调。下面是论文 Figure 1 的架构总览：Rollout Server（注册会话/负载均衡/健康跟踪）通过 dispatch/callback 与 Gateway Nodes 互动，Gateway 内 INIT/RUN/BUILD/EVAL 四段流水 + API Proxy，上方接着任意 harness，下方 Trainer 异步拿到 trajectories（messages, token_id, logprob, mask, reward），并在推理服务侧做 weight sync。
+Polar 的仓库在 NVIDIA-NeMo 的 ProRL-Agent-Server（`stable` 分支，[6a1ead6b](https://github.com/NVIDIA-NeMo/ProRL-Agent-Server/blob/6a1ead6bfac054fce6c1e62d1a77b330d96c58db)），论文 arXiv 2605.24220v1。它也回答「能不能不打开盒子训练 agent」（论文的 central question），答案是把 harness 当黑盒放在隔离 runtime 里，model API proxy 置于 agent 与推理服务之间，gateway 节点异步处理 runtime 预热、harness 执行、轨迹重建、评估与 trainer 回调。下面是论文 Figure 1 的架构总览：Rollout Server（注册会话/负载均衡/健康跟踪）通过 dispatch/callback 与 Gateway Nodes 互动，Gateway 内 INIT/RUN/BUILD/EVAL 四段流水 + API Proxy，上方接着任意 harness，下方 Trainer 异步拿到 trajectories（messages, token_id, logprob, mask, reward），并在推理服务侧做 weight sync。
 
 <div style="text-align: center;">
   <img src="./references/papers/polar/images/2bc40857936fcabd8fd6c5261cec6f2cfb9e9d7d73c45c7b199f5d10029f90b0.jpg" alt="Polar 架构总览：左侧 Rollout Server（Register Sessions、Load Balancing、Health Tracking）经 dispatch 与 callback 与右侧 Gateway Nodes 交互；Gateway 节点内部依次有 INIT、RUN（Runtime Prewarm）、BUILD（Custom Traj. Build）、EVAL（Custom Evaluator）与 API Proxy，顶层可接任意 Agent Harness；底部 Trainer 与 Rollout Server 之间交换 Async Rollout Request 与 Trajectories（messages、token_id、logprob、mask、reward），Trainer 与 Inference Server（如 SGLang）之间做 weight sync" style="width:95%;">
 </div>
 图注：Polar 论文 Figure 1：架构总览。rollout service 与 trainer 之间只有异步任务接口与轨迹数据，这是「rollout as a service」的完整形态。来源：Polar (arXiv 2605.24220v1)。
 
-**代码链**（本地 stable [6a1ead6b](https://github.com/NVIDIA-NeMo/ProRL-Agent-Server/blob/6a1ead6bfac054fce6c1e62d1a77b330d96c58db)）：
+**代码链**（commit [6a1ead6b](https://github.com/NVIDIA-NeMo/ProRL-Agent-Server/blob/6a1ead6bfac054fce6c1e62d1a77b330d96c58db)）：
 
 ```text
 原生 harness in sandbox（claude_code/codex/pi/... 等 preset，注入 ANTHROPIC_BASE_URL/OPENAI_BASE_URL，API key=session_id）
@@ -830,7 +830,7 @@ flowchart TD
 3. **rllm 四函数归属**：`transform_to_backend_batch` 等是 backend 协议方法（verl/tinker/fireworks 各实现一份），`unified_trainer.py` 是调用方；已按源码改写，并补充「async 路径下 advantage 在 buffer 内先行计算」的细节。
 4. **rllm README 措辞**：草稿称 README「同时包含原生 harness」，实际 README 描述的是 Workflow Engine/Model Gateway/Transform Pipeline/Training Backend 与 10+ CLI harnesses，没有「原生 harness 分层」字样；已按实际表述改写。
 5. **OpenRLHF 文档**：草稿引用的 readthedocs agent_training 页在本地仓库无对应源文件；importance sampling 校正选项在 README（`--algo.advantage.is_correction_enable` 等）与 `openrlhf/models/loss.py` 中核验存在；文中以 README 小节为本地可核验版本。
-6. **fork 口径**：AReaL、slime、verl 本地副本是 PraMamba fork（AReaL 的核对路径为 `areal/experimental/openai/*`），所有结论仅代表该 fork commit 状态；上游 inclusionAI/AReaL、THUDM/slime 与 verl-project/verl 的对应文件可能存在差异，未逐文件比对。
+6. **版本口径**：AReaL（`ad27064e`，核对路径为 `areal/experimental/openai/*`）、slime（`87070741`）与 verl（`9ff05e32`）的所有结论均对应文末锁定的固定 commit；其他分支或较新版本中的对应文件可能存在差异，未逐文件比对。
 7. **verifiers 路径**：代码路径比草稿多一层包前缀（`verifiers/v1/clients/train.py`）；`TrainClient.get_response` 对非 Chat dialect 抛 `NotImplementedError` 已核验（L337/L341-345）。
 8. **NeMo Gym 文档路径**：仓库没有顶层 docs/，教程在 `fern/versions/latest/pages/training-tutorials/external-agent-harnesses.mdx`；四条断言（单链交付、额外链、终端响应归属与 mask、exact-prefix supply 需后端扩展且 stock vLLM 不支持）逐条核验成立。
 9. **uni-agent 异步定性**：framework 代码称 TQ「consumed by sync training」并显式对齐 verl sync trainer，而 README/entry 又宣称 fully async recipes；verl submodule 未检出，verl 侧无法本地核验；文中按「双面证据、取决于组合 trainer 模式」处理。
@@ -856,10 +856,10 @@ flowchart TD
 本地源码（全部以 `git rev-parse HEAD` 复核；链接格式为 `blob/<full-hash>`）：
 
 - microsoft/agent-lightning `218f1f7c`：`agentlightning/server/proxy.py`、`agentlightning/verl/{rollout_adapter,per_rollout_loss,rollout_level_advantage,trainer}.py`、`docs/{25-api-gateway-configuration,35-asynchronous-training}.md`
-- PraMamba/AReaL（fork）`ad27064e`：`areal/experimental/openai/{cache.py,proxy/proxy_rollout_server.py,types.py}`、`docs/en/reference/agent_workflow.md`
-- PraMamba/slime（fork）`87070741`：`slime/agent/{trajectory.py,harness/common.py,adapters/*}`、`examples/coding_agent_rl/{generate.py,README.md}`、`slime/utils/types.py`
+- AReaL `ad27064e`：`areal/experimental/openai/{cache.py,proxy/proxy_rollout_server.py,types.py}`、`docs/en/reference/agent_workflow.md`
+- slime `87070741`：`slime/agent/{trajectory.py,harness/common.py,adapters/*}`、`examples/coding_agent_rl/{generate.py,README.md}`、`slime/utils/types.py`
 - verl-project/uni-agent `bb96eca0`：`uni_agent/gateway/{gateway.py,session/session.py}`、`uni_agent/framework/framework.py`、`uni_agent/framework/entry.py`、`README.md`
-- PraMamba/verl（fork）`9ff05e32`：`verl/experimental/agent_loop/agent_loop.py`、`verl/trainer/ppo/{ray_trainer,core_algos}.py`
+- verl `9ff05e32`：`verl/experimental/agent_loop/agent_loop.py`、`verl/trainer/ppo/{ray_trainer,core_algos}.py`
 - rllm-org/rllm `3b40c37c`：`rllm-model-gateway/src/rllm_model_gateway/{proxy.py,data_process.py,models.py,token_accumulator.py}`、`rllm/trainer/{unified_trainer.py,agent_trainer.py,backend_protocol.py}`、`README.md`
 - Accio-Lab/Dressage `3e3142fe`：`dressage/proxy/{server.py,session_manager.py,generation_controller.py,trajectory_store.py,tito/*}`、`dressage/rollout/{multi_segment.py,artifacts/samples.py,staleness.py}`、`dressage/training/reward_post_process.py`、`blackbox_server/proxy/rollout_llm_proxy.py`、`docs/{proxy,training,staleness}.md`
 - modelscope/AgentJet `25118bbc`：`ajet/tuner_lib/experimental/{swarm_client.py,oai_model_server.py,swarm_server.py,interchange_utils.py}`、`ajet/context_tracker/{multiagent_tracking.py,async_llm_bridge.py}` 与 `context_tracker/timeline_merging/timeline_merging.py`、`ajet/tuner_lib/as_oai_baseurl_apikey.py`

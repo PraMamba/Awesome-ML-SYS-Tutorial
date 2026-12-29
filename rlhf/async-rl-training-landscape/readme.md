@@ -2483,7 +2483,7 @@ ZeRO-1/2 下参数在每个 rank 上是完整的（`enabled=False`），可以�
 
 ### 被调研的 16 个框架
 
-- [AReaL](https://github.com/inclusionAI/AReaL)（本地核对 `PraMamba/AReaL@ad27064`）
+- [AReaL](https://github.com/inclusionAI/AReaL)（`@ad27064`）
 - [ART](https://github.com/OpenPipe/ART)（`@879d336`）
 - [MILES](https://github.com/radixark/miles)（`@3ccc2cb`）
 - [NeMo-RL](https://github.com/NVIDIA-NeMo/RL)（`@90a2a21`）
@@ -2491,9 +2491,9 @@ ZeRO-1/2 下参数在每个 rank 上是完整的（`enabled=False`），可以�
 - [PRIME-RL](https://github.com/PrimeIntellect-ai/prime-rl)（`@43b4e2b`）
 - [ROLL](https://github.com/alibaba/ROLL)（`@192b1a0`）
 - [SkyRL](https://github.com/NovaSky-AI/SkyRL)（`@4f5ccd8`）
-- [SLIME](https://github.com/THUDM/slime)（本地核对 `PraMamba/slime@8707074`）
+- [SLIME](https://github.com/THUDM/slime)（`@8707074`）
 - [Tunix](https://github.com/google/tunix)（`@508eeba`）
-- [verl](https://github.com/volcengine/verl)（本地核对 `PraMamba/verl@67e1c09`）
+- [verl](https://github.com/volcengine/verl)（`@67e1c09`）
 - [verifiers](https://github.com/PrimeIntellect-ai/verifiers)（`@a32cc09`）
 - [labs-molt](https://github.com/NVIDIA-NeMo/labs-molt)（`@07ddf03`）
 - [Meshy](https://github.com/OpenBMB/Meshy)（`@de37c96`）

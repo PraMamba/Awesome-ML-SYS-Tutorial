@@ -79,16 +79,16 @@ for batch in dataloader:
 
 ### 证据口径
 
-- **源码事实**以本地 checkout 为准，引用格式为 `https://github.com/<org>/<repo>/blob/<40 位 commit>/<path>#L<行>`。
-- 正文中的路径与符号全部来自本地源码，五个 commit 及引用口径见文末「引用口径」。
+- **源码事实**以固定 commit 源码为准，引用格式为 `https://github.com/<org>/<repo>/blob/<40 位 commit>/<path>#L<行>`。
+- 正文中的路径与符号均与文末「引用口径」中的五个固定 commit 一一对应。
 - 项目文档、README、示例配置与源码冲突时，以源码为准，冲突只在该维度会影响结论时就地说明。
 - 理论推导、官方报告的性能数据与实测数据在文中分别标注。本文没有做任何实测。
 
 ## 比较对象与设计维度
 
-先把五家的源码基线摆出来，因为后面每一条结论都要回到这些 commit 上去复核。我固定的是**上游仓库的 commit**而不是本地 fork 的 HEAD，理由是前者任何人都能拉到；引用 commit 与本地工作树的关系记在文末「引用口径」，正文里出现的每一个路径与行号都可以在对应 commit 上逐条对回去。
+先把五家的源码基线摆出来，因为后面每一条结论都要回到这些 commit 上去复核；正文里出现的每一个路径与行号都可以在对应固定 commit 上逐条对回去。
 
-| 框架 | 上游仓库 | 引用 commit |
+| 框架 | 仓库 | 引用 commit |
 | --- | --- | --- |
 | Megatron-LM | `NVIDIA/Megatron-LM` | `4fe0daffe4fc45efc231efc7b5bfc3018d81d516` |
 | DeepSpeed | `deepspeedai/DeepSpeed` | `3e486febfcfc3c843a9066619697344d2cb7b9ec` |
@@ -96,7 +96,7 @@ for batch in dataloader:
 | NVIDIA AutoModel | `NVIDIA-NeMo/Automodel` | `dc8f31f2c35e9e98a8721b575037a833807c7ac1` |
 | pith-train | `mlc-ai/pith-train` | `f62378ea3d9fab4533b90a2a3dfbe65e77495e08` |
 
-这五个 commit 就是我在本地工作树上核对源码时用的版本。有一个细节值得写出来，因为它决定了这些行号能不能被信任：除 pith-train 之外，四个仓库的本地工作树各自比引用 commit 多了一个提交，而那些多出的提交**只涉及新增文档与开发工具配置，没有改动正文引用的任何源码文件**（Megatron-LM 与 DeepSpeed 各新增一份分析与报告文档，torchtitan 与 AutoModel 各新增一批开发工具配置，其中 AutoModel 另有一处 `.claude/settings.json` 的本地工具配置改动）。用 `git diff --name-status <引用commit> HEAD` 可以逐条复核，**正文引用的路径与行号在两个版本上一致**，你想用哪个核对都行。
+这五个固定 commit 就是全文核对路径与行号的基线版本，正文引用的路径与符号均与上述 commit 完全一致。
 
 ### 十个维度分别回答什么
 
@@ -1371,14 +1371,14 @@ pith-train 没有确定性开关，但它有一个把正确性验证流程化的
 
 ### 引用口径
 
-五个 commit 与本地 checkout 的关系如下，正文引用的路径与行号均可在对应 commit 上复核。本地 checkout 的 HEAD 比引用 commit 多出的提交只涉及文档或工具配置，不改变正文涉及的源码路径：
+本文所有源码事实均锚定在下表五个固定 commit，正文引用的路径与行号均可在对应 commit 上复核：
 
-| 框架 | 引用 commit | 与本地工作树的关系 |
+| 框架 | 仓库 | 引用 commit |
 | --- | --- | --- |
-| Megatron-LM | `4fe0daffe4fc45efc231efc7b5bfc3018d81d516` | 本地工作树在其上多一个仅新增文档的提交，源码路径与行号不变 |
-| DeepSpeed | `3e486febfcfc3c843a9066619697344d2cb7b9ec` | 同上，多出的提交仅新增一份分析文档 |
-| torchtitan | `56a721b649a9f2e343d9e67deef6958b53acb2dd` | 同上，多出的提交仅新增开发工具配置（`.codex/`、`.claude/`） |
-| NVIDIA AutoModel | `dc8f31f2c35e9e98a8721b575037a833807c7ac1` | 同上，多出的提交仅新增 `.claude/` 工具配置 |
-| pith-train | `f62378ea3d9fab4533b90a2a3dfbe65e77495e08` | 本地工作树与引用 commit 一致 |
+| Megatron-LM | `NVIDIA/Megatron-LM` | `4fe0daffe4fc45efc231efc7b5bfc3018d81d516` |
+| DeepSpeed | `deepspeedai/DeepSpeed` | `3e486febfcfc3c843a9066619697344d2cb7b9ec` |
+| torchtitan | `pytorch/torchtitan` | `56a721b649a9f2e343d9e67deef6958b53acb2dd` |
+| NVIDIA AutoModel | `NVIDIA-NeMo/Automodel` | `dc8f31f2c35e9e98a8721b575037a833807c7ac1` |
+| pith-train | `mlc-ai/pith-train` | `f62378ea3d9fab4533b90a2a3dfbe65e77495e08` |
 
-本文所有源码事实均出自上表 commit 对应的本地工作树。凡属项目文档、README 或示例配置自述的性能数字，正文一律标注为「文档声称」，未作为事实使用。
+凡属项目文档、README 或示例配置自述的性能数字，正文一律标注为「文档声称」，未作为事实使用。
